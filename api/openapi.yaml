@@ -2186,6 +2186,10 @@ components:
         page_token:
           description: Pass the first response token with the same query and display settings for a continuation.
           type: string
+        query_syntax:
+          description: Task predicates (is:issue, repo:owner/repo, status:value), joined by adjacency or OR with parentheses. sort:updated-desc orders by source update time.
+          maxLength: 16384
+          type: string
         required_revision:
           description: Pass the first response revision for a continuation.
           format: int64
