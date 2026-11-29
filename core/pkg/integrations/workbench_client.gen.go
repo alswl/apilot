@@ -1357,6 +1357,9 @@ type WorkbenchTaskQuery struct {
 	// PageToken Pass the first response token with the same query and display settings for a continuation.
 	PageToken *string `json:"page_token,omitempty"`
 
+	// QuerySyntax Task predicates (is:issue, repo:owner/repo, status:value), joined by adjacency or OR with parentheses. sort:updated-desc orders by source update time.
+	QuerySyntax *string `json:"query_syntax,omitempty"`
+
 	// RequiredRevision Pass the first response revision for a continuation.
 	RequiredRevision *int64 `json:"required_revision,omitempty"`
 

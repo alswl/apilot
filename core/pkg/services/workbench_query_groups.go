@@ -5,6 +5,7 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/alswl/apilot/core/pkg/common"
 )
@@ -116,7 +117,7 @@ func (groups workbenchQueryGroups) sorted(stateOrder, includeEmpty bool) []commo
 	return out
 }
 
-func aggregateWorkbenchQuery(result *common.WorkbenchTaskQueryResult, matches []common.WorkbenchQueryItem, display common.WorkbenchQueryDisplay, input common.WorkbenchTaskQuery) {
+func aggregateWorkbenchQuery(result *common.WorkbenchTaskQueryResult, matches []common.WorkbenchQueryItem, display common.WorkbenchQueryDisplay, input common.WorkbenchTaskQuery, updatedDesc bool) {
 	result.QueryTotal = len(matches)
 	slicesByValue, columns, lanes := make(workbenchQueryGroups), make(workbenchQueryGroups), make(workbenchQueryGroups)
 	cells := make(map[[2]string]int)
@@ -155,7 +156,28 @@ func aggregateWorkbenchQuery(result *common.WorkbenchTaskQueryResult, matches []
 	slices.SortFunc(result.Cells, func(a, b common.WorkbenchQueryCell) int {
 		return compareCell(a.Lane, a.Column, b.Lane, b.Column)
 	})
+	var updated map[string]time.Time
+	if updatedDesc {
+		updated = make(map[string]time.Time, len(selected))
+		for _, item := range selected {
+			// GitHub adapters can encode an absent update as the Go zero time.
+			if instant, err := time.Parse(time.RFC3339Nano, item.Task.NativeFields["updated_at"]); err == nil && !instant.IsZero() {
+				updated[item.Task.ID] = instant
+			}
+		}
+	}
 	slices.SortFunc(selected, func(a, b common.WorkbenchQueryItem) int {
+		if updatedDesc {
+			aTime, aValid := updated[a.Task.ID]
+			bTime, bValid := updated[b.Task.ID]
+			if aValid != bValid {
+				if aValid {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(bTime.Compare(aTime), strings.Compare(a.Task.ID, b.Task.ID))
+		}
 		if group := compareCell(a.Lane, a.Column, b.Lane, b.Column); group != 0 {
 			return group
 		}

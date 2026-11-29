@@ -863,12 +863,13 @@ func (m *mockup) taskListControls(c *ui.Context) {
 	m.changeTag(c, "task-search", tr("按来源和状态组合筛选，点击表头排序。"))
 	ui.Row(c.Key("filters")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Symbol(c.Key("search-icon"), "magnifyingglass", c.Theme().TextMuted)
-		search := ui.TextInput(c.Key("search"), &m.search).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Grow(1)
+		search := ui.TextInput(c.Key("search"), &m.search).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).MinWidth(60).Grow(1)
 		if m.keyboard.focusSearch {
 			search.Focus()
 			m.keyboard.focusSearch = false
 		}
 		m.keyboard.editingText = search.Focused()
+		m.taskSyntaxButton(c.Key("syntax-mode"))
 		m.sourceLogoFilters(c.Key("source"))
 		if !compact {
 			m.taskFilterSelects(c.Key("selects"))

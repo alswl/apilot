@@ -102,6 +102,22 @@ func TestWorkbenchTaskQueryHTTP(t *testing.T) {
 	}
 }
 
+func TestWorkbenchTaskQuerySyntaxHTTPDiagnostics(t *testing.T) {
+	runtime, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	remote := services.NewRemote(runtime.SocketPath)
+	_, err = remote.CallWorkbench(t.Context(), "workbench.task.query", json.RawMessage(
+		`{"timezone":"UTC","query_syntax":"is:issue\n(status:Open"}`))
+	problem := common.ProtocolError(err)
+	if err == nil || problem.Code != "INVALID_ARGUMENT" ||
+		problem.Details["line"] != float64(2) || problem.Details["column"] != float64(13) {
+		t.Fatalf("query syntax diagnostics: %+v", problem)
+	}
+}
+
 func TestWorkbenchHTTPDoesNotCacheAuthorizationOrTaskResults(t *testing.T) {
 	service, err := OpenService(t.TempDir())
 	if err != nil {

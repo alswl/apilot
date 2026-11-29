@@ -328,7 +328,7 @@ func (m *mockup) saveCurrentTaskView() {
 		m.saveCustomQuery()
 		return
 	}
-	if !m.taskViewChanged() {
+	if !m.taskViewChanged() && !m.customQueryChanged() {
 		return
 	}
 	current := m.currentSavedView()
@@ -337,13 +337,18 @@ func (m *mockup) saveCurrentTaskView() {
 		return
 	}
 	view := *current
+	view.Query = m.taskQueryDraft()
 	view.State = m.viewState()
 	view.State.Page = 0
 	m.taskViewSaveError = m.saveNamedTaskView(view) != nil
 }
 
 func (m *mockup) openSaveTaskView() {
-	if !m.taskViewChanged() {
+	if view := m.activeTaskQuery(); view != nil {
+		if !m.customQuery.valid || m.customQuery.configConflict {
+			return
+		}
+	} else if !m.taskViewChanged() && !m.customQueryChanged() {
 		return
 	}
 	m.saveTaskViewOpen, m.taskViewName, m.taskViewSaveError = true, "", false
@@ -355,10 +360,18 @@ func (m *mockup) savedTaskViewDialog(c *ui.Context) {
 			components.Title(c, tr("保存视图"))
 			input := ui.TextInput(c.Key("name"), &m.taskViewName).Label(tr("视图名称")).Placeholder(tr("视图名称")).AutoFocus()
 			name := strings.TrimSpace(m.taskViewName)
-			if (input.Submitted() || ui.PrimaryButton(c.Key("save"), tr("保存")).Disabled(name == "").Clicked()) && name != "" {
+			query := m.taskQueryDraft()
+			canSave := name != "" && !m.customQuery.configConflict
+			if query != nil && query.usesCore() {
+				canSave = canSave && m.customQuery.valid && m.customQuery.result != nil
+			}
+			if (input.Submitted() || ui.PrimaryButton(c.Key("save"), tr("保存")).Disabled(!canSave).Clicked()) && canSave {
+				if query != nil && query.usesCore() {
+					query.Dependencies = slices.Clone(m.customQuery.result.FieldDependencies)
+				}
 				state := m.viewState()
 				state.Page = 0
-				saved := savedTaskView{ID: common.ID(), Name: name, State: state}
+				saved := savedTaskView{ID: common.ID(), Name: name, State: state, Query: query}
 				if err := m.saveNamedTaskView(saved); err != nil {
 					m.taskViewSaveError = true
 					return

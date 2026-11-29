@@ -3,6 +3,7 @@ package common
 type WorkbenchTaskQuery struct {
 	Keyword          string                `json:"keyword,omitempty" doc:"Case-insensitive literal substring matched against visible task search fields."`
 	Expression       string                `json:"expression,omitempty" doc:"CEL expression returning bool. An empty expression matches all candidates." maxLength:"16384"`
+	QuerySyntax      string                `json:"query_syntax,omitempty" doc:"Task predicates (is:issue, repo:owner/repo, status:value), joined by adjacency or OR with parentheses. sort:updated-desc orders by source update time." maxLength:"16384"`
 	Fields           []WorkbenchQueryField `json:"fields,omitempty" maxItems:"100"`
 	Timezone         string                `json:"timezone" doc:"IANA workspace timezone."`
 	SourceIDs        []string              `json:"source_ids,omitempty" doc:"Stable scope IDs (task connection_id)."`
