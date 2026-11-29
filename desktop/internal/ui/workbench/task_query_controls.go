@@ -27,10 +27,10 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 	label := tr("更新视图")
 	canSave := !q.configConflict && q.valid && m.customQueryChanged() && (!converting || q.comparison != "")
 	if active == nil {
-		canSave = !q.configConflict && m.taskViewChanged()
-		if saved == nil {
-			label = tr("保存视图")
-		}
+		canSave = !q.configConflict && (m.taskViewChanged() || m.customQueryChanged())
+	}
+	if saved == nil && !converting {
+		label = tr("保存视图")
 	}
 	actions.Button.Label(label).Tooltip(label).Disabled(!canSave).Children(func() {
 		color := c.Theme().TextMuted
@@ -92,7 +92,8 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 			q.page, q.slice = 0, nil
 			m.invalidateTaskQuery()
 		}
-		if menu.Item(tr("另存为新视图…")).Disabled(active != nil || !m.taskViewChanged()).Chosen() && active == nil {
+		canSaveAs := !converting && !q.configConflict && (active != nil && active.SyntaxMode && q.valid || active == nil && (m.taskViewChanged() || m.customQueryChanged()))
+		if menu.Item(tr("另存为新视图…")).Disabled(!canSaveAs).Chosen() && canSaveAs {
 			m.openSaveTaskView()
 		}
 		if menu.Item(tr("另存为 CEL 视图")).Disabled(m.activeTaskQuery() != nil).Chosen() {
@@ -223,21 +224,35 @@ func (m *mockup) applyQueryTabAction() bool {
 func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	m.ensureCustomQuery(view)
+	if view.SyntaxMode {
+		m.taskSyntaxControls(c.Key("syntax"), view)
+		if view.Engine == "legacy-v1" {
+			m.activeTaskFilters(c.Key("active-filters"), true)
+			if q.loading || !m.liveLoaded || m.liveStale {
+				components.Muted(c.Key("loading"), tr("正在读取任务…"))
+			}
+			m.customQueryFeedback(c)
+			return
+		}
+	}
 	wasCondition, wasExpression, wasFields, wasLookup := q.conditionOpen, q.expressionOpen, q.fieldsOpen, q.lookupOpen
 	var lookupButton ui.Element
 	ui.Row(c.Key("query")).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-		input := ui.SearchField(c.Key("keyword"), &view.Keyword).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).MinWidth(60).Grow(1)
-		if m.keyboard.focusSearch {
-			input.Focus()
-			m.keyboard.focusSearch = false
-		}
-		m.keyboard.editingText = input.Focused()
-		if input.Changed() {
-			m.changeTaskQuery(view)
-		}
-		if input.Submitted() {
-			q.loaded = ""
-			m.scheduleCustomQuery(view, 0)
+		if !view.SyntaxMode {
+			input := ui.SearchField(c.Key("keyword"), &view.Keyword).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).MinWidth(60).Grow(1)
+			if m.keyboard.focusSearch {
+				input.Focus()
+				m.keyboard.focusSearch = false
+			}
+			m.keyboard.editingText = input.Focused()
+			if input.Changed() {
+				m.changeTaskQuery(view)
+			}
+			if input.Submitted() {
+				q.loaded = ""
+				m.scheduleCustomQuery(view, 0)
+			}
+			m.taskSyntaxButton(c.Key("syntax-mode"))
 		}
 		lookupButton = ui.Button(c.Key("lookup"), tr("查找 Issue")).Tooltip(tr("按 Issue 精确查找"))
 		if lookupButton.Clicked() {
@@ -248,7 +263,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 			condition.Focus()
 			q.returnFocus = ""
 		}
-		if condition.Clicked() || (!input.Focused() && !m.fullTask && !q.expressionOpen && !q.fieldsOpen && !q.viewOpen && !q.lookupOpen && c.Shortcut(0, ui.KeyF)) {
+		if condition.Clicked() || (!m.keyboard.editingText && !m.fullTask && !q.expressionOpen && !q.fieldsOpen && !q.viewOpen && !q.lookupOpen && c.Shortcut(0, ui.KeyF)) {
 			q.conditionOpen = true
 		}
 		expression := components.IconToggle(c.Key("expression"), "chevron.left.forwardslash.chevron.right", tr("表达式"), q.expressionOpen)
@@ -269,7 +284,11 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 		}
 		m.taskControlsPopover(c.Key("view-popover"), settings, &q.viewOpen, func() { m.customQueryDisplay(c.Key("settings"), view) })
 		if components.IconButton(c.Key("reset"), "xmark.circle", tr("清除筛选"), false).Clicked() {
-			view.Keyword = ""
+			if view.SyntaxMode {
+				view.QuerySyntax = ""
+			} else {
+				view.Keyword = ""
+			}
 			view.clearGitHubLookup()
 			view.editExpression("")
 			q.slice = nil
@@ -344,12 +363,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 			components.Muted(c.Key("comparison-stale"), tr("快照已更改，请重新开始转换"))
 		}
 	}
-	if q.diagnostic != "" {
-		components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.diagnostic, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
-	}
-	if q.problem != "" {
-		components.Muted(c.Key("config-problem"), q.problem)
-	}
+	m.customQueryFeedback(c)
 	ui.Modal(c.Key("editor"), &q.expressionOpen, func() {
 		ui.Column(c).Width(440).Gap(8).Children(func() {
 			components.Title(c, tr("CEL 表达式"))

@@ -65,13 +65,24 @@ type taskQueryWorkspace struct {
 	fieldDelete                                                         bool
 }
 
-func (m *mockup) activeTaskQuery() *taskQueryView {
+func (view taskQueryView) usesCore() bool {
+	return view.Engine == "cel" || view.SyntaxMode
+}
+
+func (m *mockup) taskQueryDraft() *taskQueryView {
 	if draft, exists := m.customQuery.drafts[m.taskView]; exists {
 		return &draft
 	}
-	if saved := m.currentSavedView(); saved != nil && saved.Query != nil && saved.Query.Engine == "cel" {
+	if saved := m.currentSavedView(); saved != nil && saved.Query != nil {
 		value := *saved.Query
 		return &value
+	}
+	return nil
+}
+
+func (m *mockup) activeTaskQuery() *taskQueryView {
+	if view := m.taskQueryDraft(); view != nil && view.usesCore() {
+		return view
 	}
 	return nil
 }
@@ -131,6 +142,9 @@ func (m *mockup) queryInput(view taskQueryView) common.WorkbenchTaskQuery {
 		Timezone: q.config.Timezone, Fields: q.config.Fields, Keyword: view.Keyword, Expression: view.Expression,
 		StableSourceID: view.StableSourceID, IssueRepository: view.IssueRepository, IssueNumber: view.IssueNumber,
 		Display: view.List, SliceValue: q.slice, Limit: 50,
+	}
+	if view.SyntaxMode {
+		input.Keyword, input.QuerySyntax = "", view.QuerySyntax
 	}
 	input.Display.Layout = "list"
 	if m.taskBoard {
@@ -278,7 +292,7 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 		}
 		if err != nil && common.ProtocolError(err).Code == "INVALID_ARGUMENT" {
 			diagnostic = err.Error()
-			if hadFallback && fallback.Expression != input.Expression {
+			if hadFallback && fallback.QuerySyntax == input.QuerySyntax && fallback.Expression != input.Expression {
 				safe := input
 				safe.Expression = fallback.Expression
 				result, actual, err = loadCustomQuery(ctx, remote, safe, page)
@@ -355,7 +369,11 @@ func (m *mockup) armQueryCalendar(window *mygo.Window, tz string) {
 func (m *mockup) customQueryChanged() bool {
 	view := m.activeTaskQuery()
 	saved := m.currentSavedView()
-	return view != nil && (saved == nil || !reflect.DeepEqual(view, saved.Query) || m.taskViewChanged())
+	if view != nil {
+		return saved == nil || !reflect.DeepEqual(view, saved.Query) || m.taskViewChanged()
+	}
+	draft := m.taskQueryDraft()
+	return saved != nil && saved.Query != nil && saved.Query.SyntaxMode && draft != nil && !draft.SyntaxMode
 }
 
 func (m *mockup) setTaskQueryProblem(err error) {
@@ -379,7 +397,11 @@ func (m *mockup) saveCustomQuery() {
 	if converting && q.comparison != "" {
 		saved = &conversion.view
 	}
-	if saved == nil || view == nil || q.configConflict || !q.valid || q.result == nil || !m.customQueryChanged() {
+	if view == nil || q.configConflict || !q.valid || q.result == nil || !m.customQueryChanged() {
+		return
+	}
+	if saved == nil {
+		m.openSaveTaskView()
 		return
 	}
 	update := *saved

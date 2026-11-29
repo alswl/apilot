@@ -213,6 +213,12 @@ func TestWorkbenchTaskQuerySyntaxConnectors(t *testing.T) {
 
 	t.Logf("HTTP socket=%s profile=%s Review=%s Progress=%s tie=%v missing=%s", socket, dir, review, progress, tied, workbenchOnly)
 	if os.Getenv("APILOT_QUERY_FIXTURE_SERVE") == "1" {
+		// The packaged Workbench uses HTTP for Tasks and IPC for automation state.
+		ipc, err := Listen(s, config.SocketPath(dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ipc.Close()
 		ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt)
 		defer stop()
 		fmt.Printf("READY APILOT_DATA_DIR=%s HTTP_SOCKET=%s REVIEW_ID=%s PROGRESS_ID=%s TIE_IDS=%s\n", dir, socket, review, progress, strings.Join(tied, ","))

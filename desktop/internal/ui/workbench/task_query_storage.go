@@ -23,6 +23,8 @@ type taskQueryChip struct {
 type taskQueryView struct {
 	Engine          string                       `json:"queryEngine"`
 	Environment     int                          `json:"environmentVersion,omitempty"`
+	SyntaxMode      bool                         `json:"syntaxMode,omitempty"`
+	QuerySyntax     string                       `json:"querySyntax,omitempty"`
 	Keyword         string                       `json:"keyword,omitempty"`
 	StableSourceID  string                       `json:"stableSourceID,omitempty"`
 	IssueRepository string                       `json:"issueRepository,omitempty"`
@@ -179,7 +181,7 @@ func validateTaskQueryReferences(cfg taskQueryConfig) error {
 	}
 	var problems []string
 	for _, view := range cfg.Views {
-		if view.Query == nil || view.Query.Engine != "cel" {
+		if view.Query == nil || !view.Query.usesCore() {
 			continue
 		}
 
@@ -210,7 +212,7 @@ func taskQueryViewFieldIDs(view taskQueryView) []string {
 func taskQueryFieldReferences(cfg taskQueryConfig, fieldID string) []savedTaskView {
 	var references []savedTaskView
 	for _, view := range cfg.Views {
-		if view.Query != nil && view.Query.Engine == "cel" && slices.Contains(taskQueryViewFieldIDs(*view.Query), fieldID) {
+		if view.Query != nil && view.Query.usesCore() && slices.Contains(taskQueryViewFieldIDs(*view.Query), fieldID) {
 			references = append(references, view)
 		}
 	}
