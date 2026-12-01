@@ -27,7 +27,7 @@ type connectorTaskDetailState struct {
 }
 
 func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDetailState, page string) {
-	if state.loading {
+	if state.loading || m.taskSourceUnconfirmed() {
 		return
 	}
 	state.loading = true
@@ -45,7 +45,7 @@ func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDet
 
 func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskDetailState, cursor string, value common.WorkbenchTaskDetail, err error) {
 	detail := m.taskDetails[taskID]
-	if detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.sourceSegments[state.segment] != state {
+	if m.taskSourceUnconfirmed() || detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.sourceSegments[state.segment] != state {
 		return
 	}
 	state.loading, state.loaded = false, true
@@ -138,7 +138,7 @@ func optionCaption(option protocol.Option) string {
 }
 
 func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScope bool) {
-	if m.live == nil || !m.isManagedConnector(task.Kind) || m.taskDetailUI(task.ID).sourceDenied {
+	if m.live == nil || m.taskSourceUnconfirmed() || !m.isManagedConnector(task.Kind) || m.taskDetailUI(task.ID).sourceDenied {
 		return
 	}
 	detail := m.taskDetailUI(task.ID)
@@ -212,7 +212,9 @@ func (m *mockup) managedTaskDetail(c *ui.Context, task *sourceObject, detail *ta
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		m.sourceSegmentFeedback(c, task.ID, state)
-		sourceURLButton(c.Key("open"), tr("打开原任务"), task.Locator)
+		if state.loaded && state.problem == "" {
+			sourceURLButton(c.Key("open"), tr("打开原任务"), task.Locator)
+		}
 		for _, item := range state.page.Items {
 			if item.Text != nil {
 				components.Body(c.Key(item.ID), sourceFieldText(protocol.FieldValue{Value: item.Text.Content}))
@@ -266,56 +268,79 @@ func (m *mockup) sourceInformationToggle(c *ui.Context, task *sourceObject) {
 		label = tr("收起来源信息")
 	}
 	if ui.Button(c, label).Clicked() {
-		detail.sourceOpen = !detail.sourceOpen
-		if detail.sourceOpen && m.isManagedConnector(task.Kind) {
-			detail.sourceSection = ""
-			for _, state := range detail.sourceSegments {
-				// Existing requests still own their response, including a permission denial.
-				if !state.loading {
-					state.loaded = false
-				}
-			}
-			for _, state := range []*connectorTaskDetailState{detail.connectorDetail, detail.connectorHeader} {
-				if state != nil && state.loaded {
-					m.loadConnectorTaskSegment(task.ID, state, "")
-				}
+		detail.toggleSourceInformation(m.isManagedConnector(task.Kind))
+	}
+}
+
+func (detail *taskDetailUI) toggleSourceInformation(managed bool) {
+	detail.sourceOpen = !detail.sourceOpen
+	if !detail.sourceOpen {
+		return
+	}
+	if detail.sourceOpened && managed {
+		detail.sourceSection = ""
+		for _, state := range detail.sourceSegments {
+			state.revalidate()
+		}
+		for _, state := range []*connectorTaskDetailState{detail.connectorDetail, detail.connectorHeader} {
+			if state != nil {
+				state.revalidate()
 			}
 		}
 	}
+	detail.sourceOpened = true
+}
+
+func (state *connectorTaskDetailState) revalidate() {
+	// Keep ownership of any in-flight denial. An in-flight continuation cannot
+	// merge with the cleared first page.
+	state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
+	state.loaded, state.problem = false, ""
 }
 
 func (m *mockup) sourceInformation(c *ui.Context, task *sourceObject) {
 	detail := m.taskDetailUI(task.ID)
-	if !detail.sourceOpen {
+	if !detail.sourceOpen || m.taskSourceUnconfirmed() {
 		return
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
-		status := task.NativeFields["state_label"]
+		if m.isManagedConnector(task.Kind) {
+			m.managedSourceInformation(c, task, detail)
+			return
+		}
+		sourceOriginalStatus(c.Key("status"), task)
+		if task.Mode == "mock" && task.Locator != "" {
+			components.PropertyRow(c.Key("locator"), tr("来源位置"), task.Locator)
+		}
+		for _, id := range sortedConnectorKeys(task.NativeFields) {
+			value := task.NativeFields[id]
+			if task.Kind == common.WorkbenchObsidianTasks && id == "checkbox" && value == " " {
+				value = ""
+			}
+			sourceField(c.Key("field/"+id), id, protocol.Value(protocol.FieldText, value))
+		}
+	})
+}
+
+func sourceOriginalStatus(c *ui.Context, task *sourceObject) {
+	var status string
+	if task.Kind == common.WorkbenchObsidianTasks {
+		mark, present := task.NativeFields["checkbox"]
+		if present {
+			status = "[" + mark + "]"
+			if mark == " " {
+				status += " · " + tr("未勾选")
+			}
+		}
+	} else {
+		status = task.NativeFields["state_label"]
 		if status == "" {
 			status = task.NativeFields["state"]
 		}
-		if status == "" && task.Kind == common.WorkbenchObsidianTasks {
-			status = task.NativeFields["status"]
-		}
-		if status != "" {
-			components.PropertyRow(c.Key("status"), tr("原始状态"), status)
-		}
-		if !m.isManagedConnector(task.Kind) {
-			if task.Mode == "mock" && task.Locator != "" {
-				components.PropertyRow(c.Key("locator"), tr("来源位置"), task.Locator)
-			}
-			for _, id := range sortedConnectorKeys(task.NativeFields) {
-				value := task.NativeFields[id]
-				if id == "checkbox" && value == " " {
-					// The Obsidian checkbox syntax uses a space for an unset mark.
-					value = ""
-				}
-				sourceField(c.Key("field/"+id), id, protocol.Value(protocol.FieldText, value))
-			}
-			return
-		}
-		m.managedSourceInformation(c, task, detail)
-	})
+	}
+	if status != "" {
+		components.PropertyRow(c, tr("原始状态"), status)
+	}
 }
 
 func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, detail *taskDetailUI) {
@@ -345,7 +370,10 @@ func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, det
 	}
 	m.sourceSegmentFeedback(c, task.ID, state)
 	fields := state.page.Fields
-	if segment == "fields" && state.page.Version != "" && state.page.NextPage == "" {
+	if state.page.Version != "" && !state.page.Cached {
+		sourceOriginalStatus(c.Key("status"), task)
+	}
+	if segment == "fields" && state.page.Version != "" && !state.page.Cached && state.page.NextPage == "" {
 		// The synchronized snapshot can contain fields outside the connector's detail inventory.
 		if nativeVersion := task.NativeFields["source_version"]; nativeVersion == state.page.Version {
 			fields = make(map[string]protocol.FieldValue)
@@ -404,6 +432,12 @@ func sourceURLButton(c *ui.Context, label, raw string) bool {
 	if label == "" {
 		label = raw
 	}
-	openURLButton(c, label, raw)
+	name := label
+	if label != raw {
+		name += " · " + raw
+	}
+	if ui.Button(c, label).Label(name).Tooltip(raw).Clicked() {
+		c.OpenURL(raw)
+	}
 	return true
 }

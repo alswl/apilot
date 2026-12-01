@@ -65,6 +65,8 @@ func (m *mockup) focusTaskConnectionEntry(focus func()) {
 }
 
 func (m *mockup) closeInspector() {
+	m.collapseTaskSourceInformation(m.taskSourceDetailID)
+	m.taskSourceDetailID = ""
 	if m.taskBoard {
 		m.layout.detailExpanded, m.layout.revealSelection = false, false
 	}

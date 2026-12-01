@@ -42,7 +42,7 @@ func (m *mockup) devEvent(kind string) {
 
 func (f *devEventScenario) read(m *mockup) {
 	m.liveError = f.fail
-	m.liveStale = f.fail || m.liveDisconnected
+	m.setLiveStale(f.fail || m.liveDisconnected)
 	if f.fail {
 		return
 	}

@@ -26,7 +26,7 @@ type taskDetailUI struct {
 	sourceSegments                                  map[string]*connectorTaskDetailState
 	sourceIdentity                                  connectorTaskDetailState
 	sourceSection                                   string
-	sourceOpen, sourceDenied                        bool
+	sourceOpen, sourceOpened, sourceDenied          bool
 	tab                                             int
 	draft                                           string
 	labelInput, labelProblem, labelOriginal         string
@@ -57,7 +57,31 @@ func (m *mockup) collapseTaskSourceInformation(id string) {
 	}
 }
 
+func (m *mockup) setLiveStale(stale bool) {
+	if stale && !m.liveStale {
+		for _, detail := range m.taskDetails {
+			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
+		}
+	}
+	m.liveStale = stale
+}
+
+func (m *mockup) taskSourceUnconfirmed() bool {
+	return m.live != nil && (m.liveDisconnected || m.liveStale)
+}
+
+func (m *mockup) taskDetailUnavailable(c *ui.Context) {
+	components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+	if m.taskSourceUnconfirmed() && ui.Button(c.Key("retry"), tr("重试")).Disabled(m.liveBusy).Clicked() {
+		m.refreshLive()
+	}
+}
+
 func (m *mockup) prepareTaskSource(task *sourceObject) bool {
+	if m.taskSourceDetailID != "" && m.taskSourceDetailID != task.ID {
+		m.collapseTaskSourceInformation(task.ID)
+	}
+	m.taskSourceDetailID = task.ID
 	detail := m.taskDetailUI(task.ID)
 	id := detail.sourceIdentity
 	revision := m.connectorMappingRevision(task.ConnectionID)
@@ -66,7 +90,7 @@ func (m *mockup) prepareTaskSource(task *sourceObject) bool {
 		detail.sourceIdentity = *m.newSourceSegment(task, "")
 		detail.sourceSegments, detail.sourceSection, detail.sourceDenied = nil, "", false
 	}
-	return !detail.sourceDenied
+	return !detail.sourceDenied && (task.Kind == common.WorkbenchLocal || !m.taskSourceUnconfirmed())
 }
 
 func (m *mockup) detailSizeButton(c *ui.Context) {

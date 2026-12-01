@@ -96,7 +96,7 @@ func (m *mockup) taskPage(c *ui.Context) {
 			if components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false).KeyShortcuts(0, ui.KeyEscape).Clicked() {
 				m.closeInspector()
 			}
-			components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+			m.taskDetailUnavailable(c.Key("source-status"))
 		})
 		return
 	}
@@ -118,7 +118,6 @@ func (m *mockup) taskPage(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					m.taskPageTitle(c.Key("overview"), o)
 					m.taskPageProperties(c.Key("properties"), o)
-					m.sourceInformationToggle(c.Key("source-information"), o)
 					m.taskDescription(c.Key("description"), o)
 					m.sourceInformation(c.Key("source-sections"), o)
 					m.taskPageBody(c.Key("body"), o)
@@ -130,7 +129,6 @@ func (m *mockup) taskPage(c *ui.Context) {
 			ui.Scroll(c.Key(o.ID + "-body")).Grow(1).MinWidth(0).FillHeight().Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(680).Padding(0, 16).Gap(20).Children(func() {
 					m.taskPageTitle(c.Key("overview"), o)
-					m.sourceInformationToggle(c.Key("source-information"), o)
 					m.taskDescription(c.Key("description"), o)
 					m.sourceInformation(c.Key("source-sections"), o)
 					m.taskPageBody(c.Key("body"), o)
@@ -158,6 +156,7 @@ func (m *mockup) taskPageTitle(c *ui.Context, o *sourceObject) {
 				{ID: "source", Title: sourceLabel, Value: tr(m.connectionName(o.ConnectionID))},
 			}, 2)
 		})
+		m.sourceInformationToggle(c.Key("source-information"), o)
 		m.connectorTaskHeader(c.Key("connector-header"), o, false)
 	})
 }
@@ -219,19 +218,26 @@ func obsidianNoteURL(vault, note string) string {
 
 func (m *mockup) obsidianSourceLink(c *ui.Context, o *sourceObject) {
 	conn := m.taskConnection(*o)
-	if conn == nil {
-		return
-	}
 	link, label, failure := "", "", ""
-	switch conn.SourceKind {
+	switch o.Kind {
 	case common.WorkbenchObsidianTasks:
-		link, label, failure = obsidianNoteURL(conn.VaultPath, o.NativeFields["path"]), "在 Obsidian 中打开", "无法打开 Obsidian"
-	case common.WorkbenchGitHubRepository:
-		link, label, failure = githubIssueURL(conn.Repository, o.NativeID), "在 GitHub 中打开", "无法打开 GitHub"
+		if conn != nil {
+			link, label, failure = obsidianNoteURL(conn.VaultPath, o.NativeFields["path"]), "在 Obsidian 中打开", "无法打开 Obsidian"
+		}
+	case common.WorkbenchGitHubRepository, common.WorkbenchGitHubIssues:
+		if sourceURLButton(c.Key("open"), tr("在 GitHub 中打开"), o.Locator) {
+			return
+		}
+		if conn != nil && o.Kind == common.WorkbenchGitHubRepository && o.Mode != "mock" && o.Locator == "" {
+			sourceURLButton(c.Key("open"), tr("在 GitHub 中打开"), githubIssueURL(conn.Repository, o.NativeID))
+		}
 	}
 	if link != "" {
 		detail := m.taskDetailUI(o.ID)
-		if components.TextAction(c.Key("open"), tr(label)) {
+		button := ui.ButtonBase(c.Key("open")).Label(tr(label)+" · "+o.NativeFields["path"]).
+			Tooltip(tr(label)).MinHeight(28).Padding(4, 0).Justify(ui.Start)
+		button.Children(func() { components.DataText(c, tr(label)).Underline() })
+		if button.Clicked() {
 			detail.sourceOpenFailed = mygo.Shell.OpenExternal(link) != nil
 		}
 		if detail.sourceOpenFailed {

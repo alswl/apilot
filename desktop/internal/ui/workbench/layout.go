@@ -203,10 +203,15 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		object := &m.objects[index]
 		if !m.prepareTaskSource(object) {
 			m.taskBackLink(c.Key("return-to-source"))
-			if !m.taskBoard {
+			if m.taskBoard && m.layout.detailExpanded {
+				if ui.Button(c.Key("back-to-board"), tr("返回看板")).Clicked() {
+					m.leaveTaskDetail()
+					c.Invalidate()
+				}
+			} else if !m.taskBoard {
 				m.detailSizeButton(c.Key("detail-size"))
 			}
-			components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+			m.taskDetailUnavailable(c.Key("source-status"))
 			return
 		}
 		m.taskBackLink(c.Key("return-to-source"))
@@ -251,8 +256,8 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 					if m.live != nil {
 						components.PropertyRow(c.Key("source"), tr("来源"), m.connectionName(object.ConnectionID))
 					}
-					m.connectorTaskHeader(c.Key("connector-header"), object, false)
 					m.sourceInformationToggle(c.Key("source-information"), object)
+					m.connectorTaskHeader(c.Key("connector-header"), object, false)
 					m.taskDescription(c.Key("description"), object)
 					m.taskPageProperties(c.Key("properties"), object)
 					m.sourceInformation(c.Key("source-sections"), object)

@@ -116,3 +116,152 @@ func TestTaskSourceLinksRejectUnsafeTargets(t *testing.T) {
 		t.Fatalf("unexpected source actions: %v", view.Texts())
 	}
 }
+
+func TestTaskSourceRevalidationHidesPreviousPagesAndShowsOnlyConfirmedCache(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	task.NativeFields = map[string]string{
+		"state_label": "Old raw status", "source_version": "v1",
+		"native.extra": `{"type":"text","value":"Old snapshot field"}`,
+	}
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	body := m.newSourceSegment(task, "description")
+	header := m.newSourceSegment(task, "top_fields")
+	fields := m.newSourceSegment(task, "fields")
+	detail.connectorDetail, detail.connectorHeader = body, header
+	detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": fields}
+	bodyPage := common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
+		ID: "body", Text: &protocol.RichText{Content: protocol.Value(protocol.FieldText, "Previously loaded body").Value},
+	}}}
+	headerPage := common.WorkbenchTaskDetail{Version: "v1", TopFields: []common.WorkbenchTaskTopField{{
+		TaskTopField: protocol.TaskTopField{ID: "top", Title: "Key field"},
+		Value:        protocol.Value(protocol.FieldText, "Previously loaded key"),
+	}}}
+	fieldPage := common.WorkbenchTaskDetail{Version: "v1", Fields: map[string]protocol.FieldValue{
+		"extra": protocol.Value(protocol.FieldText, "Previously loaded field"),
+	}}
+	for state, page := range map[*connectorTaskDetailState]common.WorkbenchTaskDetail{body: bodyPage, header: headerPage, fields: fieldPage} {
+		m.finishConnectorTaskSegment(task.ID, state, "", page, nil)
+	}
+	detail.sourceOpen, detail.sourceOpened = true, true
+	detail.toggleSourceInformation(true)
+	detail.toggleSourceInformation(true)
+	body.loading, header.loading, fields.loading = true, true, true
+	render := func() *ui.Tester { return ui.NewTester(m.layoutTaskDetail, 900, 620) }
+	if view := render(); view.HasText("Previously loaded") || view.HasText("Old raw status") || view.HasText("Old snapshot field") {
+		t.Fatalf("unconfirmed content remained visible: %v", view.Texts())
+	}
+	bodyPage.Cached, bodyPage.CapturedAt = true, time.Now()
+	m.finishConnectorTaskSegment(task.ID, body, "", bodyPage, nil)
+	m.finishConnectorTaskSegment(task.ID, fields, "", common.WorkbenchTaskDetail{Version: "v1", Cached: true}, nil)
+	if view := render(); !view.HasText("Cached") || !view.HasText("Previously loaded body") ||
+		view.HasText("Previously loaded key") || view.HasText("Old raw status") || view.HasText("Old snapshot field") {
+		t.Fatalf("cache provenance lost: %v", view.Texts())
+	}
+
+	m.receiveLiveDisconnect()
+	m.finishConnectorTaskSegment(task.ID, header, "", headerPage, nil)
+	if view := render(); !view.HasText("Retry") || view.HasText("Previously loaded") || view.HasText("Cached") {
+		t.Fatalf("disconnected detail showed retained data or lacked recovery: %v", view.Texts())
+	}
+	m.liveDisconnected = false
+	if view := render(); view.HasText("Previously loaded") || !view.HasText("Source details unavailable") {
+		t.Fatalf("unconfirmed reconnect showed retained data: %v", view.Texts())
+	}
+	if detail.connectorHeader != nil || detail.connectorDetail != nil || detail.sourceSegments != nil {
+		t.Fatal("disconnected content could survive reconnection")
+	}
+}
+
+func TestTaskSourceDisclosureFollowsOpenDetail(t *testing.T) {
+	for _, board := range []bool{false, true} {
+		m := connectorUIFixture()
+		m.page, m.taskBoard = tasksPage, board
+		task := &m.objects[0]
+		detail := m.taskDetailUI(task.ID)
+		m.taskSelection = task.ID
+		detail.sourceOpen = true
+		m.openFullTask(0)
+		if detail.sourceOpen {
+			t.Fatalf("preassigned selection opened expanded, board=%v", board)
+		}
+		m.prepareTaskSource(task)
+		detail.sourceOpen = true
+		m.openFullTask(0)
+		if !detail.sourceOpen {
+			t.Fatalf("same open task dropped disclosure, board=%v", board)
+		}
+		m.closeInspector()
+		m.taskSelection = task.ID
+		m.openFullTask(0)
+		if detail.sourceOpen {
+			t.Fatalf("reopened detail retained disclosure, board=%v", board)
+		}
+	}
+
+	m := connectorUIFixture()
+	m.page = tasksPage
+	task := &m.objects[0]
+	m.taskSelection = task.ID
+	m.prepareTaskSource(task)
+	m.taskDetailUI(task.ID).sourceOpen = true
+	m.openCurrentTask()
+	if !m.taskDetailUI(task.ID).sourceOpen {
+		t.Fatal("expanding the visible split inspector reset the disclosure")
+	}
+}
+
+func TestObsidianOriginalStatusUsesCheckbox(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, tc := range []struct{ mark, display string }{{" ", "[ ] · Unchecked"}, {"x", "[x]"}, {"/", "[/]"}} {
+		view := ui.NewTester(func(c *ui.Context) {
+			task := sourceObject{Kind: common.WorkbenchObsidianTasks, NativeFields: map[string]string{"checkbox": tc.mark, "status": "mapped"}}
+			sourceOriginalStatus(c, &task)
+		}, 400, 100)
+		if !view.HasText(tc.display) || view.HasText("mapped") {
+			t.Errorf("checkbox %q displayed as %v", tc.mark, view.Texts())
+		}
+	}
+}
+
+func TestTaskDetailDenialKeepsBoardReturn(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	m.page, m.taskBoard = tasksPage, true
+	m.openFullTask(0)
+	task := &m.objects[0]
+	m.prepareTaskSource(task)
+	m.taskDetailUI(task.ID).sourceDenied = true
+	view := ui.NewTester(m.layoutTaskDetail, 680, 580)
+	if !view.HasText("Source details unavailable") || view.HasText(task.Title) {
+		t.Fatalf("denial rendered an unexpected view: %v", view.Texts())
+	}
+	click(t, view, "Back to board")
+	if m.layout.detailExpanded || m.inspector {
+		t.Fatal("denied detail could not return to the board")
+	}
+}
+
+func TestGitHubDetailUsesValidatedLocatorWithTargetName(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	const target = "https://github.com/owner/repo/issues/42"
+	m := connectorUIFixture()
+	task := sourceObject{Kind: common.WorkbenchGitHubRepository, Locator: target}
+	view := ui.NewTester(func(c *ui.Context) { m.obsidianSourceLink(c, &task) }, 680, 100)
+	click(t, view, "Open in GitHub · "+target)
+	if opened := view.OpenedURLs(); len(opened) != 1 || opened[0] != target {
+		t.Fatalf("wrong outbound target: %v", opened)
+	}
+	task = sourceObject{Kind: common.WorkbenchGitHubIssues, Mode: "mock", Locator: "fixture:alswl/issues#101"}
+	view = ui.NewTester(func(c *ui.Context) { m.obsidianSourceLink(c, &task) }, 680, 100)
+	if view.HasText("Open in GitHub") {
+		t.Fatal("offline fixture acquired an external issue action")
+	}
+}
