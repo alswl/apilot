@@ -133,6 +133,7 @@ type mockup struct {
 	inspector                                                 bool
 	assistantThreads                                          map[string]*assistantThread
 	taskDetails                                               map[string]*taskDetailUI
+	taskSourceDetailID                                        string
 	provider                                                  string
 	objects                                                   []sourceObject
 	feedback                                                  feedback
@@ -686,6 +687,10 @@ func (m *mockup) pageContent(c *ui.Context) {
 func (m *mockup) openTask(index int) {
 	if !m.inspector || m.selected != index {
 		m.editingDue = false
+		id := m.objects[index].ID
+		if m.taskSourceDetailID != id || m.layout.detailHidden {
+			m.collapseTaskSourceInformation(id)
+		}
 	}
 	m.selected, m.inspector = index, true
 	if m.page != tasksPage {
@@ -1128,6 +1133,10 @@ func (m *mockup) unfilteredLiveTaskEmptyState(c *ui.Context) {
 }
 
 func (m *mockup) taskDetail(c *ui.Context, o *sourceObject) {
+	if !m.prepareTaskSource(o) {
+		m.taskDetailUnavailable(c, o)
+		return
+	}
 	components.Title(c, m.sourceText(o.Title))
 	components.Muted(c, m.sourceText(o.Locator))
 	ui.Row(c.Key("facts")).Gap(8).AlignItems(ui.Center).Children(func() {

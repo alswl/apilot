@@ -325,3 +325,32 @@ func TestGitHubConnectionShowsAuthorizationState(t *testing.T) {
 		t.Fatalf("write denial shown incorrectly: %+v", got)
 	}
 }
+
+func TestHostedTasksReachOfflineGitHubDetail(t *testing.T) {
+	m := newMockup()
+	m.hosted, m.live = true, services.NewRemote("")
+	m.page = tasksPage
+	snapshot := common.WorkbenchSnapshot{WorkbenchConnection: common.WorkbenchConnection{
+		ID: "offline", Kind: common.WorkbenchGitHubIssues, Mode: "mock", Name: "QA163 GitHub offline sample",
+		Repository: "alswl/issues", Version: 1,
+	}, Capabilities: common.WorkbenchCapabilities{Read: true}}
+	issue := sourceObject{ID: "issue-101", ConnectionID: snapshot.ID, Kind: snapshot.Kind, Mode: snapshot.Mode,
+		NativeID: "101", Title: "Review release checklist", Summary: "Sample issue for offline acceptance.",
+		Locator: "fixture:alswl/issues#101", State: "open",
+		NativeFields: map[string]string{"repo": "alswl/issues", "state": "open", "status": "open"}}
+	m.applyLive([]common.WorkbenchSnapshot{snapshot}, []sourceObject{issue})
+	rows := m.taskRows()
+	if len(rows) != 1 || m.connectionByID(snapshot.ID) == nil {
+		t.Fatalf("signed offline fixture did not reach hosted Tasks: rows=%v connections=%+v", rows, m.connectionsData)
+	}
+	m.selectTask(rows[0])
+	view := ui.NewTester(m.layoutTaskDetail, 680, 580)
+	if !view.HasText(issue.Summary) {
+		t.Fatal("selected issue did not reach the common inspector")
+	}
+	m.openFullTask(rows[0])
+	view = ui.NewTester(m.taskPage, 1190, 730)
+	if !view.HasText(issue.Summary) {
+		t.Fatal("selected issue did not reach the common full page")
+	}
+}

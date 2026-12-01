@@ -191,6 +191,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 	}
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Padding(12).Gap(8).Children(func() {
 		if index < 0 {
+			m.endTaskSourceVisit()
 			ui.Scroll(c.Key("brief-thread")).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.nowSession().scroll).Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() { m.nowChatContent(c) })
 			})
@@ -201,6 +202,19 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		}
 
 		object := &m.objects[index]
+		if !m.prepareTaskSource(object) {
+			m.taskBackLink(c.Key("return-to-source"))
+			if m.taskBoard && m.layout.detailExpanded {
+				if ui.Button(c.Key("back-to-board"), tr("返回看板")).Clicked() {
+					m.leaveTaskDetail()
+					c.Invalidate()
+				}
+			} else if !m.taskBoard {
+				m.detailSizeButton(c.Key("detail-size"))
+			}
+			m.taskDetailUnavailable(c.Key("source-status"), object)
+			return
+		}
 		m.taskBackLink(c.Key("return-to-source"))
 		ui.Row(c.Key("title-row")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			if m.taskBoard && m.layout.detailExpanded {
@@ -240,9 +254,14 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		ui.Scroll(scrollKey).Grow(1).MinHeight(0).FillWidth().TrackScroll(&thread.scroll).Children(func() {
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
-					m.connectorTaskHeader(c.Key("connector-header"), object, true)
+					if m.live != nil {
+						components.PropertyRow(c.Key("source"), tr("来源"), m.connectionName(object.ConnectionID))
+					}
+					m.sourceInformationToggle(c.Key("source-information"), object)
+					m.connectorTaskHeader(c.Key("connector-header"), object, false)
 					m.taskDescription(c.Key("description"), object)
 					m.taskPageProperties(c.Key("properties"), object)
+					m.sourceInformation(c.Key("source-sections"), object)
 					m.taskDetailTabs(c.Key("body"), object, detail, thread)
 				})
 			})

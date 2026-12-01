@@ -17,7 +17,7 @@ func (m *mockup) startLiveEvents() {
 	if m.live == nil || m.win == nil {
 		return
 	}
-	m.liveStale = m.liveLoaded
+	m.setLiveStale(m.liveLoaded)
 	m.liveGeneration++
 	remote, window := m.live, m.win
 	ctx, cancel := context.WithCancel(context.Background())
@@ -60,7 +60,8 @@ func (m *mockup) receiveLiveDisconnect() {
 	m.clearNowReviews()
 	m.stopPermissionRetry()
 	m.invalidateTaskQuery()
-	m.liveDisconnected, m.liveStale = true, true
+	m.liveDisconnected = true
+	m.setLiveStale(true)
 	if !m.liveLoaded {
 		m.liveError = true
 	}
@@ -284,7 +285,7 @@ func (m *mockup) refreshLiveWithDispatch(dispatch func(func())) {
 				return
 			}
 			if detailAccessChanged {
-				m.liveStale = true
+				m.setLiveStale(true)
 				m.win.Invalidate()
 				if !m.liveQueued {
 					m.schedulePermissionRetry(dispatch)
@@ -314,7 +315,7 @@ func (m *mockup) refreshLiveWithDispatch(dispatch func(func())) {
 			}
 			hadError, wasStale := m.liveError, m.liveStale
 			m.liveError = err != nil
-			m.liveStale = m.liveDisconnected || err != nil || revalidate
+			m.setLiveStale(m.liveDisconnected || err != nil || revalidate)
 			revisionChanged := !m.liveStale && m.customQuery.liveRevision != taskRevision
 			if revisionChanged {
 				m.customQuery.liveRevision = taskRevision
@@ -513,8 +514,10 @@ func (m *mockup) applyLive(snapshots []common.WorkbenchSnapshot, tasks []sourceO
 	m.invalidateTaskQuery()
 	m.liveLoaded = true
 	if m.connectorDesktop() {
-		snapshots = slices.DeleteFunc(slices.Clone(snapshots), func(snapshot common.WorkbenchSnapshot) bool { return !m.visibleConnectorKind(snapshot.Kind) })
-		tasks = slices.DeleteFunc(slices.Clone(tasks), func(task sourceObject) bool { return !m.visibleConnectorKind(task.Kind) })
+		snapshots = slices.DeleteFunc(slices.Clone(snapshots), func(snapshot common.WorkbenchSnapshot) bool {
+			return !m.visibleTaskSource(snapshot.Kind, snapshot.Mode)
+		})
+		tasks = slices.DeleteFunc(slices.Clone(tasks), func(task sourceObject) bool { return !m.visibleTaskSource(task.Kind, task.Mode) })
 	}
 	sourceName, sourceID := m.taskViewSource()
 	visibleGitHub := make(map[string]bool)

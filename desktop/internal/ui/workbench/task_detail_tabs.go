@@ -22,19 +22,25 @@ type taskComment struct {
 }
 
 type taskDetailUI struct {
-	connectorDetail, connectorHeader                *connectorTaskDetailState
-	tab                                             int
-	draft                                           string
-	labelInput, labelProblem, labelOriginal         string
-	labelPair, focusLabel, sourceOpenFailed         bool
-	comments                                        []taskComment
-	annotations                                     []common.WorkbenchAnnotation
-	annotationsLoaded, annotationsLoading           bool
-	annotationSaving                                bool
-	annotationGeneration                            uint64
-	annotationID, annotationBody, annotationProblem string
-	localLabelDraft, localLabelProblem              string
-	localLabelSaving                                bool
+	connectorDetail, connectorHeader                    *connectorTaskDetailState
+	sourceTransportRetry                                *connectorTaskDetailState
+	sourceSegments                                      map[string]*connectorTaskDetailState
+	sourceIdentity                                      connectorTaskDetailState
+	sourceSection                                       string
+	sourceOpen, sourceOpened, sourceDenied, sourceRetry bool
+	sourceVisitNeedsConfirmation                        bool
+	tab                                                 int
+	draft                                               string
+	labelInput, labelProblem, labelOriginal             string
+	labelPair, focusLabel, sourceOpenFailed             bool
+	comments                                            []taskComment
+	annotations                                         []common.WorkbenchAnnotation
+	annotationsLoaded, annotationsLoading               bool
+	annotationSaving                                    bool
+	annotationGeneration                                uint64
+	annotationID, annotationBody, annotationProblem     string
+	localLabelDraft, localLabelProblem                  string
+	localLabelSaving                                    bool
 }
 
 func (m *mockup) taskDetailUI(id string) *taskDetailUI {
@@ -45,6 +51,107 @@ func (m *mockup) taskDetailUI(id string) *taskDetailUI {
 		m.taskDetails[id] = &taskDetailUI{}
 	}
 	return m.taskDetails[id]
+}
+
+func (m *mockup) collapseTaskSourceInformation(id string) {
+	if detail := m.taskDetails[id]; detail != nil {
+		detail.sourceOpen = false
+	}
+}
+
+func (m *mockup) endTaskSourceVisit() {
+	if detail := m.taskDetails[m.taskSourceDetailID]; detail != nil {
+		detail.sourceOpen, detail.sourceOpened, detail.sourceDenied, detail.sourceRetry = false, false, false, false
+		detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
+		detail.sourceSection = ""
+		detail.sourceTransportRetry = nil
+		detail.sourceVisitNeedsConfirmation = true
+	}
+	m.taskSourceDetailID = ""
+}
+
+func (m *mockup) setLiveStale(stale bool) {
+	if stale && !m.liveStale {
+		for _, detail := range m.taskDetails {
+			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
+			detail.sourceRetry = false
+			detail.sourceTransportRetry = nil
+			detail.sourceVisitNeedsConfirmation = true
+		}
+	}
+	m.liveStale = stale
+}
+
+func (m *mockup) taskSourceUnconfirmed() bool {
+	return m.live != nil && (m.liveDisconnected || m.liveStale)
+}
+
+func (m *mockup) taskDetailUnavailable(c *ui.Context, task *sourceObject) {
+	detail := m.taskDetailUI(task.ID)
+	switch {
+	case m.taskSourceUnconfirmed():
+		components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+		if ui.Button(c.Key("retry"), tr("重试")).Disabled(m.liveBusy).Clicked() {
+			m.refreshLive()
+		}
+	case detail.sourceDenied:
+		components.Muted(c.Key("denied"), tr("来源详情不可用")+" · "+tr("来源访问被拒绝"))
+		if ui.Button(c.Key("retry"), tr("重试")).Disabled(detail.sourceRetry).Clicked() {
+			m.retryTaskSourceAccess(task, detail)
+		}
+		if ui.Button(c.Key("connections"), tr("前往连接")).Clicked() {
+			m.openTaskConnections()
+		}
+	case detail.sourceTransportRetry != nil:
+		state := detail.sourceTransportRetry
+		components.Muted(c.Key("unconfirmed"), tr("无法确认来源访问"))
+		if ui.Button(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
+			m.loadConnectorTaskSegment(task.ID, state, state.retryPage)
+		}
+	default:
+		components.Muted(c.Key("pending"), tr("正在读取来源详情"))
+	}
+}
+
+func (m *mockup) retryTaskSourceAccess(task *sourceObject, detail *taskDetailUI) {
+	detail.sourceRetry, detail.sourceVisitNeedsConfirmation = true, true
+	detail.connectorDetail = m.newSourceSegment(task, "description")
+	m.loadConnectorTaskSegment(task.ID, detail.connectorDetail, "")
+}
+
+func (m *mockup) prepareTaskSource(task *sourceObject) bool {
+	if m.taskSourceDetailID != "" && m.taskSourceDetailID != task.ID {
+		m.endTaskSourceVisit()
+		m.collapseTaskSourceInformation(task.ID)
+	}
+	m.taskSourceDetailID = task.ID
+	detail := m.taskDetailUI(task.ID)
+	id := detail.sourceIdentity
+	revision := m.connectorMappingRevision(task.ConnectionID)
+	if id.version != task.TargetVersion || id.scopeID != task.ConnectionID ||
+		id.connectionVersion != task.ConnectionVersion || id.mappingRevision != revision {
+		if id.scopeID != "" {
+			detail.connectorDetail, detail.connectorHeader = nil, nil
+		}
+		detail.sourceIdentity = *m.newSourceSegment(task, "")
+		detail.sourceSegments, detail.sourceSection = nil, ""
+		detail.sourceDenied, detail.sourceRetry = false, false
+		detail.sourceTransportRetry = nil
+	}
+	if detail.sourceDenied || detail.sourceTransportRetry != nil || task.Kind != common.WorkbenchLocal && m.taskSourceUnconfirmed() {
+		return false
+	}
+	if detail.sourceVisitNeedsConfirmation && m.live != nil && m.isManagedConnector(task.Kind) {
+		header, body := m.taskHeaderState(task), m.taskDescriptionState(task, detail)
+		for _, state := range []*connectorTaskDetailState{header, body} {
+			if !state.loaded {
+				m.loadConnectorTaskSegment(task.ID, state, "")
+			}
+		}
+		detail.sourceVisitNeedsConfirmation = !header.loaded || !body.loaded
+		return !detail.sourceVisitNeedsConfirmation
+	}
+	return true
 }
 
 func (m *mockup) detailSizeButton(c *ui.Context) {
