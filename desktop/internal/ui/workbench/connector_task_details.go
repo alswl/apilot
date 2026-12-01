@@ -65,11 +65,9 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 			detail.sourceTransportRetry = nil
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 		case "IPC_TIMEOUT", "IPC_UNAVAILABLE":
-			if cursor != "" {
-				detail.sourceTransportRetry = state
-				if state.keepContinuation(cursor) {
-					return
-				}
+			detail.sourceTransportRetry = state
+			if state.keepContinuation(cursor) {
+				return
 			}
 		case "SOURCE_UNAVAILABLE", "RATE_LIMITED":
 			if state.keepContinuation(cursor) {

@@ -426,3 +426,69 @@ func TestTaskSourceContinuationRequiresCoreAuthorityAfterTransportFailure(t *tes
 		})
 	}
 }
+
+func TestTaskSourceFirstOptionalPageTransportFailureMasksLoadedDetail(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, code := range []string{"IPC_TIMEOUT", "IPC_UNAVAILABLE"} {
+		t.Run(code, func(t *testing.T) {
+			m := connectorUIFixture()
+			m.page, m.taskBoard = tasksPage, true
+			m.openFullTask(0)
+			task := &m.objects[0]
+			task.Kind = "qa-jira"
+			m.connectorParents[0].Connection.ConnectorID = task.Kind
+			task.Locator = "https://jira.qa.invalid/browse/QA163-1"
+			m.prepareTaskSource(task)
+			detail := m.taskDetailUI(task.ID)
+			body, header := m.taskDescriptionState(task, detail), m.taskHeaderState(task)
+			m.finishConnectorTaskSegment(task.ID, body, "", common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
+				ID: "body", Text: &protocol.RichText{Content: protocol.Value(protocol.FieldText, "Protected body").Value},
+			}}}, nil)
+			m.finishConnectorTaskSegment(task.ID, header, "", common.WorkbenchTaskDetail{Version: "v1", TopFields: []common.WorkbenchTaskTopField{{
+				TaskTopField: protocol.TaskTopField{ID: "key", Title: "Key"},
+				Value:        protocol.Value(protocol.FieldText, "Protected key"),
+			}}}, nil)
+			view := ui.NewTester(m.layoutTaskDetail, 900, 620)
+			if !view.HasText("Protected body") || !view.HasText("Protected key") || !view.HasText(task.Locator) {
+				t.Fatalf("fixture did not load the default source detail: %v", view.Texts())
+			}
+
+			detail.sourceOpen, detail.sourceSection = true, "来源评论"
+			view.Frame()
+			comments := detail.sourceSegments["comments"]
+			if comments == nil || !comments.loading {
+				t.Fatal("first Comments request did not start")
+			}
+			m.finishConnectorTaskSegment(task.ID, comments, "", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture transport failure"))
+			view.Frame()
+			if view.HasText("Protected") || view.HasText(task.Locator) || !view.HasText("Could not confirm source access") ||
+				!view.HasText("Back to board") || m.liveStale || m.liveDisconnected {
+				t.Fatalf("optional transport failure escaped the task guard: %v", view.Texts())
+			}
+			click(t, view, "Retry")
+			if detail.sourceTransportRetry != comments || !comments.loading || comments.retryPage != "" ||
+				body.loading || header.loading || view.HasText("Protected") {
+				t.Fatal("retry did not target the first Comments page while keeping prior data masked")
+			}
+
+			if code == "IPC_TIMEOUT" {
+				m.finishConnectorTaskSegment(task.ID, comments, "", common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
+					ID: "comment", Label: "Newly confirmed comment",
+				}}}, nil)
+				view.Frame()
+				if detail.sourceTransportRetry != nil || !view.HasText("Protected body") || !view.HasText("Protected key") ||
+					!view.HasText(task.Locator) || !view.HasText("Newly confirmed comment") {
+					t.Fatalf("confirmed first page did not restore the source detail: %v", view.Texts())
+				}
+			} else {
+				m.finishConnectorTaskSegment(task.ID, comments, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Scope revoked"))
+				view.Frame()
+				if detail.sourceTransportRetry != nil || detail.connectorDetail != nil || detail.connectorHeader != nil || detail.sourceSegments != nil ||
+					view.HasText("Protected") || view.HasText(task.Locator) || !view.HasText("Source access denied") || !view.HasText("Back to board") {
+					t.Fatalf("denial did not clear the source detail: %v", view.Texts())
+				}
+			}
+		})
+	}
+}
