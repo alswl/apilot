@@ -358,3 +358,71 @@ func TestTaskSourceContinuationRetryRetainsVerifiedPages(t *testing.T) {
 		t.Fatal("denial did not clear all source segments")
 	}
 }
+
+func TestTaskSourceContinuationRequiresCoreAuthorityAfterTransportFailure(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, code := range []string{"SOURCE_UNAVAILABLE", "IPC_TIMEOUT", "IPC_UNAVAILABLE"} {
+		t.Run(code, func(t *testing.T) {
+			m := connectorUIFixture()
+			m.page, m.taskBoard = tasksPage, true
+			m.openFullTask(0)
+			task := &m.objects[0]
+			task.Locator = "https://github.com/example/pay/issues/42"
+			m.prepareTaskSource(task)
+			detail := m.taskDetailUI(task.ID)
+			body, header := m.taskDescriptionState(task, detail), m.taskHeaderState(task)
+			fields := m.newSourceSegment(task, "fields")
+			detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": fields}
+			detail.sourceOpen = true
+			m.finishConnectorTaskSegment(task.ID, body, "", common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
+				ID: "body", Text: &protocol.RichText{Content: protocol.Value(protocol.FieldText, "Previous source body").Value},
+			}}}, nil)
+			m.finishConnectorTaskSegment(task.ID, header, "", common.WorkbenchTaskDetail{Version: "v1", TopFields: []common.WorkbenchTaskTopField{{
+				TaskTopField: protocol.TaskTopField{ID: "key", Title: "Key"},
+				Value:        protocol.Value(protocol.FieldText, "Previous key field"),
+			}}}, nil)
+			m.finishConnectorTaskSegment(task.ID, fields, "", common.WorkbenchTaskDetail{Version: "v1", NextPage: "page2", Fields: map[string]protocol.FieldValue{
+				"first": protocol.Value(protocol.FieldText, "Previous field page"),
+			}}, nil)
+
+			m.finishConnectorTaskSegment(task.ID, fields, "page2", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture error"))
+			view := ui.NewTester(m.layoutTaskDetail, 900, 620)
+			if fields.retryPage != "page2" || len(fields.page.Fields) != 1 || !view.HasText("Retry") {
+				t.Fatalf("continuation was not recoverable: %+v, %v", fields, view.Texts())
+			}
+			if code == "SOURCE_UNAVAILABLE" {
+				if !view.HasText("Previous field page") || !view.HasText("Showing previously loaded pages") || !view.HasText(task.Locator) {
+					t.Fatalf("structured provider failure lost confirmed content: %v", view.Texts())
+				}
+				return
+			}
+			if view.HasText("Previous") || view.HasText(task.Locator) || view.HasText("Cached") ||
+				view.HasText("Showing previously loaded pages") || !view.HasText("Could not confirm source access") || !view.HasText("Back to board") {
+				t.Fatalf("transport error showed unconfirmed data or lost navigation: %v", view.Texts())
+			}
+			click(t, view, "Retry")
+			if !fields.loading || fields.retryPage != "page2" || view.HasText("Previous") {
+				t.Fatalf("retry revealed unconfirmed pages: %v", view.Texts())
+			}
+			cached := code == "IPC_UNAVAILABLE"
+			m.finishConnectorTaskSegment(task.ID, fields, "page2", common.WorkbenchTaskDetail{Version: "v1", NextPage: "page3",
+				Cached: cached, CapturedAt: time.Now(), Fields: map[string]protocol.FieldValue{
+					"second": protocol.Value(protocol.FieldText, "Confirmed continuation"),
+				}}, nil)
+			view.Frame()
+			if detail.sourceTransportRetry != nil || !view.HasText("Previous field page") || !view.HasText("Confirmed continuation") ||
+				!view.HasText(task.Locator) || view.HasText("Cached") != cached {
+				t.Fatalf("confirmed result did not restore merged pages with accurate provenance: %v", view.Texts())
+			}
+
+			m.finishConnectorTaskSegment(task.ID, fields, "page3", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture error"))
+			m.finishConnectorTaskSegment(task.ID, fields, "page3", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Scope revoked"))
+			view.Frame()
+			if detail.sourceTransportRetry != nil || len(fields.page.Fields) != 0 || view.HasText("Previous") ||
+				view.HasText(task.Locator) || !view.HasText("Source access denied") || !view.HasText("Back to board") {
+				t.Fatalf("denial did not clear transport-retained content: %v", view.Texts())
+			}
+		})
+	}
+}

@@ -62,10 +62,17 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		switch problem.Code {
 		case "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND":
 			detail.sourceDenied = true
+			detail.sourceTransportRetry = nil
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
-		case "SOURCE_UNAVAILABLE", "RATE_LIMITED", "IPC_TIMEOUT", "IPC_UNAVAILABLE":
-			if cursor != "" && state.page.Version != "" && state.page.NextPage == cursor {
-				state.retryPage = cursor
+		case "IPC_TIMEOUT", "IPC_UNAVAILABLE":
+			if cursor != "" {
+				detail.sourceTransportRetry = state
+				if state.keepContinuation(cursor) {
+					return
+				}
+			}
+		case "SOURCE_UNAVAILABLE", "RATE_LIMITED":
+			if state.keepContinuation(cursor) {
 				return
 			}
 		}
@@ -87,6 +94,17 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		value = mergeTaskDetailPages(state.page, value)
 	}
 	state.page = value
+	if detail.sourceTransportRetry == state {
+		detail.sourceTransportRetry = nil
+	}
+}
+
+func (state *connectorTaskDetailState) keepContinuation(cursor string) bool {
+	if cursor == "" || state.page.Version == "" || state.page.NextPage != cursor {
+		return false
+	}
+	state.retryPage = cursor
+	return true
 }
 
 func mergeTaskDetailPages(first, next common.WorkbenchTaskDetail) common.WorkbenchTaskDetail {

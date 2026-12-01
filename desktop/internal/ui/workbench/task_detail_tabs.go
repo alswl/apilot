@@ -23,6 +23,7 @@ type taskComment struct {
 
 type taskDetailUI struct {
 	connectorDetail, connectorHeader                    *connectorTaskDetailState
+	sourceTransportRetry                                *connectorTaskDetailState
 	sourceSegments                                      map[string]*connectorTaskDetailState
 	sourceIdentity                                      connectorTaskDetailState
 	sourceSection                                       string
@@ -63,6 +64,7 @@ func (m *mockup) endTaskSourceVisit() {
 		detail.sourceOpen, detail.sourceOpened, detail.sourceDenied, detail.sourceRetry = false, false, false, false
 		detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 		detail.sourceSection = ""
+		detail.sourceTransportRetry = nil
 		detail.sourceVisitNeedsConfirmation = true
 	}
 	m.taskSourceDetailID = ""
@@ -73,6 +75,7 @@ func (m *mockup) setLiveStale(stale bool) {
 		for _, detail := range m.taskDetails {
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 			detail.sourceRetry = false
+			detail.sourceTransportRetry = nil
 			detail.sourceVisitNeedsConfirmation = true
 		}
 	}
@@ -98,6 +101,12 @@ func (m *mockup) taskDetailUnavailable(c *ui.Context, task *sourceObject) {
 		}
 		if ui.Button(c.Key("connections"), tr("前往连接")).Clicked() {
 			m.openTaskConnections()
+		}
+	case detail.sourceTransportRetry != nil:
+		state := detail.sourceTransportRetry
+		components.Muted(c.Key("unconfirmed"), tr("无法确认来源访问"))
+		if ui.Button(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
+			m.loadConnectorTaskSegment(task.ID, state, state.retryPage)
 		}
 	default:
 		components.Muted(c.Key("pending"), tr("正在读取来源详情"))
@@ -127,8 +136,9 @@ func (m *mockup) prepareTaskSource(task *sourceObject) bool {
 		detail.sourceIdentity = *m.newSourceSegment(task, "")
 		detail.sourceSegments, detail.sourceSection = nil, ""
 		detail.sourceDenied, detail.sourceRetry = false, false
+		detail.sourceTransportRetry = nil
 	}
-	if detail.sourceDenied || task.Kind != common.WorkbenchLocal && m.taskSourceUnconfirmed() {
+	if detail.sourceDenied || detail.sourceTransportRetry != nil || task.Kind != common.WorkbenchLocal && m.taskSourceUnconfirmed() {
 		return false
 	}
 	if detail.sourceVisitNeedsConfirmation && m.live != nil && m.isManagedConnector(task.Kind) {
