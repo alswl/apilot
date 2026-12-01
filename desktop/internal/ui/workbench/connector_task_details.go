@@ -15,15 +15,15 @@ import (
 )
 
 type connectorTaskDetailState struct {
-	version           string
-	connectionVersion int64
-	scopeID           string
-	mappingRevision   int64
-	segment           string
-	loading, loaded   bool
-	problem           string
-	page              common.WorkbenchTaskDetail
-	cursors           map[string]bool
+	version            string
+	connectionVersion  int64
+	scopeID            string
+	mappingRevision    int64
+	segment            string
+	loading, loaded    bool
+	problem, retryPage string
+	page               common.WorkbenchTaskDetail
+	cursors            map[string]bool
 }
 
 func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDetailState, page string) {
@@ -49,19 +49,27 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		return
 	}
 	state.loading, state.loaded = false, true
-	state.problem = ""
+	state.problem, state.retryPage = "", ""
+	if detail.sourceRetry && detail.connectorDetail == state {
+		detail.sourceRetry = false
+		if err == nil {
+			detail.sourceDenied = false
+		}
+	}
 	if err != nil {
 		problem := common.ProtocolError(err)
-		state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
 		state.problem = problem.Message
 		switch problem.Code {
 		case "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND":
 			detail.sourceDenied = true
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
-			if m.win != nil {
-				m.refreshLive()
+		case "SOURCE_UNAVAILABLE", "RATE_LIMITED", "IPC_TIMEOUT", "IPC_UNAVAILABLE":
+			if cursor != "" && state.page.Version != "" && state.page.NextPage == cursor {
+				state.retryPage = cursor
+				return
 			}
 		}
+		state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
 		return
 	}
 	if cursor == "" {
@@ -141,15 +149,7 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 	if m.live == nil || m.taskSourceUnconfirmed() || !m.isManagedConnector(task.Kind) || m.taskDetailUI(task.ID).sourceDenied {
 		return
 	}
-	detail := m.taskDetailUI(task.ID)
-	state := detail.connectorHeader
-	revision := m.connectorMappingRevision(task.ConnectionID)
-	if state == nil || state.version != task.TargetVersion || state.scopeID != task.ConnectionID ||
-		state.connectionVersion != task.ConnectionVersion || state.mappingRevision != revision {
-		state = &connectorTaskDetailState{version: task.TargetVersion, scopeID: task.ConnectionID,
-			connectionVersion: task.ConnectionVersion, mappingRevision: revision, segment: "top_fields"}
-		detail.connectorHeader = state
-	}
+	state := m.taskHeaderState(task)
 	if !state.loading && !state.loaded {
 		m.loadConnectorTaskSegment(task.ID, state, "")
 	}
@@ -184,6 +184,19 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 	}
 }
 
+func (m *mockup) taskHeaderState(task *sourceObject) *connectorTaskDetailState {
+	detail := m.taskDetailUI(task.ID)
+	state := detail.connectorHeader
+	revision := m.connectorMappingRevision(task.ConnectionID)
+	if state == nil || state.version != task.TargetVersion || state.scopeID != task.ConnectionID ||
+		state.connectionVersion != task.ConnectionVersion || state.mappingRevision != revision {
+		state = &connectorTaskDetailState{version: task.TargetVersion, scopeID: task.ConnectionID,
+			connectionVersion: task.ConnectionVersion, mappingRevision: revision, segment: "top_fields"}
+		detail.connectorHeader = state
+	}
+	return state
+}
+
 func (m *mockup) connectorTaskScope(scopeID string) *common.WorkbenchConnectorScopeOverview {
 	for _, parent := range m.connectorParents {
 		for i := range parent.Scopes {
@@ -203,13 +216,7 @@ func (m *mockup) connectorMappingRevision(scopeID string) int64 {
 }
 
 func (m *mockup) managedTaskDetail(c *ui.Context, task *sourceObject, detail *taskDetailUI) {
-	state := detail.connectorDetail
-	mappingRevision := m.connectorMappingRevision(task.ConnectionID)
-	if state == nil || state.version != task.TargetVersion || state.mappingRevision != mappingRevision ||
-		state.connectionVersion != task.ConnectionVersion || state.scopeID != "" && state.scopeID != task.ConnectionID {
-		state = m.newSourceSegment(task, "description")
-		detail.connectorDetail = state
-	}
+	state := m.taskDescriptionState(task, detail)
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		m.sourceSegmentFeedback(c, task.ID, state)
 		if state.loaded && state.problem == "" {
@@ -222,6 +229,17 @@ func (m *mockup) managedTaskDetail(c *ui.Context, task *sourceObject, detail *ta
 		}
 		m.sourceSegmentMore(c, task.ID, state)
 	})
+}
+
+func (m *mockup) taskDescriptionState(task *sourceObject, detail *taskDetailUI) *connectorTaskDetailState {
+	state := detail.connectorDetail
+	mappingRevision := m.connectorMappingRevision(task.ConnectionID)
+	if state == nil || state.version != task.TargetVersion || state.mappingRevision != mappingRevision ||
+		state.connectionVersion != task.ConnectionVersion || state.scopeID != "" && state.scopeID != task.ConnectionID {
+		state = m.newSourceSegment(task, "description")
+		detail.connectorDetail = state
+	}
+	return state
 }
 
 func (m *mockup) newSourceSegment(task *sourceObject, segment string) *connectorTaskDetailState {
@@ -241,8 +259,11 @@ func (m *mockup) sourceSegmentFeedback(c *ui.Context, taskID string, state *conn
 	if state.problem != "" {
 		components.Muted(c.Key("error"), tr("来源详情不可用")+" · "+state.problem)
 		if ui.Button(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
-			m.loadConnectorTaskSegment(taskID, state, "")
+			m.loadConnectorTaskSegment(taskID, state, state.retryPage)
 		}
+	}
+	if state.retryPage != "" {
+		components.Muted(c.Key("earlier"), tr("暂时显示之前读取的页面"))
 	}
 	if state.page.Cached {
 		components.Muted(c.Key("cached"), tr("已缓存")+" · "+state.page.CapturedAt.Local().Format(time.DateTime))
@@ -253,7 +274,7 @@ func (m *mockup) sourceSegmentFeedback(c *ui.Context, taskID string, state *conn
 }
 
 func (m *mockup) sourceSegmentMore(c *ui.Context, taskID string, state *connectorTaskDetailState) {
-	if state.page.NextPage != "" && ui.Button(c.Key("more"), tr("加载更多")).Disabled(state.loading).Clicked() {
+	if state.retryPage == "" && state.page.NextPage != "" && ui.Button(c.Key("more"), tr("加载更多")).Disabled(state.loading).Clicked() {
 		m.loadConnectorTaskSegment(taskID, state, state.page.NextPage)
 	}
 }
@@ -295,7 +316,7 @@ func (state *connectorTaskDetailState) revalidate() {
 	// Keep ownership of any in-flight denial. An in-flight continuation cannot
 	// merge with the cleared first page.
 	state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
-	state.loaded, state.problem = false, ""
+	state.loaded, state.problem, state.retryPage = false, "", ""
 }
 
 func (m *mockup) sourceInformation(c *ui.Context, task *sourceObject) {

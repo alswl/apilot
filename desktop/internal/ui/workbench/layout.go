@@ -191,6 +191,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 	}
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Padding(12).Gap(8).Children(func() {
 		if index < 0 {
+			m.endTaskSourceVisit()
 			ui.Scroll(c.Key("brief-thread")).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.nowSession().scroll).Children(func() {
 				ui.Column(c).FillWidth().Gap(8).Children(func() { m.nowChatContent(c) })
 			})
@@ -211,7 +212,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 			} else if !m.taskBoard {
 				m.detailSizeButton(c.Key("detail-size"))
 			}
-			m.taskDetailUnavailable(c.Key("source-status"))
+			m.taskDetailUnavailable(c.Key("source-status"), object)
 			return
 		}
 		m.taskBackLink(c.Key("return-to-source"))

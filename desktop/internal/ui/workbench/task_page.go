@@ -96,7 +96,7 @@ func (m *mockup) taskPage(c *ui.Context) {
 			if components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false).KeyShortcuts(0, ui.KeyEscape).Clicked() {
 				m.closeInspector()
 			}
-			m.taskDetailUnavailable(c.Key("source-status"))
+			m.taskDetailUnavailable(c.Key("source-status"), o)
 		})
 		return
 	}

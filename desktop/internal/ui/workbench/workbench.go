@@ -1134,7 +1134,7 @@ func (m *mockup) unfilteredLiveTaskEmptyState(c *ui.Context) {
 
 func (m *mockup) taskDetail(c *ui.Context, o *sourceObject) {
 	if !m.prepareTaskSource(o) {
-		m.taskDetailUnavailable(c)
+		m.taskDetailUnavailable(c, o)
 		return
 	}
 	components.Title(c, m.sourceText(o.Title))

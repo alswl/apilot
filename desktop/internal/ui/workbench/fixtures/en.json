@@ -762,6 +762,8 @@
   "暂无来源详情": "No source details",
   "来源详情已变化，请重试": "Source details changed. Try again.",
   "来源详情不可用": "Source details unavailable",
+  "来源访问被拒绝": "Source access denied",
+  "暂时显示之前读取的页面": "Showing previously loaded pages",
   "收起来源信息": "Hide Source Information",
   "来源信息": "Source Information",
   "原始状态": "Original status",

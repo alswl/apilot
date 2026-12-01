@@ -25,6 +25,7 @@ func (m *mockup) navigate(page int) {
 		m.nowLibraryOpen = false
 	}
 	if m.page != page {
+		m.endTaskSourceVisit()
 		if m.page == nowPage {
 			m.clearNowReviews()
 		}
@@ -65,8 +66,7 @@ func (m *mockup) focusTaskConnectionEntry(focus func()) {
 }
 
 func (m *mockup) closeInspector() {
-	m.collapseTaskSourceInformation(m.taskSourceDetailID)
-	m.taskSourceDetailID = ""
+	m.endTaskSourceVisit()
 	if m.taskBoard {
 		m.layout.detailExpanded, m.layout.revealSelection = false, false
 	}

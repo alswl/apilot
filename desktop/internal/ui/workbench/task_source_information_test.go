@@ -265,3 +265,96 @@ func TestGitHubDetailUsesValidatedLocatorWithTargetName(t *testing.T) {
 		t.Fatal("offline fixture acquired an external issue action")
 	}
 }
+
+func TestTaskSourceFreshVisitRechecksProviderAccessWithoutVersionChange(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	m.page = tasksPage
+	task := &m.objects[0]
+	task.Locator = "https://github.com/example/pay/issues/42"
+	m.openFullTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	body := m.taskDescriptionState(task, detail)
+	header := m.taskHeaderState(task)
+	response := common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
+		ID: "body", Text: &protocol.RichText{Content: protocol.Value(protocol.FieldText, "Protected source body").Value},
+	}}}
+	headerResponse := common.WorkbenchTaskDetail{Version: "v1", TopFields: []common.WorkbenchTaskTopField{{
+		TaskTopField: protocol.TaskTopField{ID: "key", Title: "Protected key"},
+		Value:        protocol.Value(protocol.FieldText, "Protected key value"),
+	}}}
+	m.finishConnectorTaskSegment(task.ID, body, "", response, nil)
+	m.finishConnectorTaskSegment(task.ID, header, "", headerResponse, nil)
+	view := ui.NewTester(m.layoutTaskDetail, 900, 620)
+	if !view.HasText("Protected source body") || !view.HasText("Protected key value") || !view.HasText(task.Locator) {
+		t.Fatalf("initial visit never rendered its authorized data: %v", view.Texts())
+	}
+
+	m.closeInspector()
+	m.taskSelection = task.ID
+	m.openFullTask(0)
+	view = ui.NewTester(m.layoutTaskDetail, 900, 620)
+	if detail.connectorDetail == body || detail.connectorHeader == header ||
+		!detail.connectorDetail.loading || !detail.connectorHeader.loading ||
+		view.HasText("Protected") || view.HasText(task.Locator) || !view.HasText("Loading source details") {
+		t.Fatalf("an unchanged snapshot bypassed visit revalidation: %v", view.Texts())
+	}
+	m.finishConnectorTaskSegment(task.ID, body, "", response, nil)
+	m.finishConnectorTaskSegment(task.ID, detail.connectorHeader, "", headerResponse, nil)
+	m.finishConnectorTaskSegment(task.ID, detail.connectorDetail, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Fixture ACL denied"))
+	view.Frame()
+	if view.HasText("Protected") || view.HasText(task.Locator) || !view.HasText("Source access denied") ||
+		!view.HasText("Go to Connections") || !view.HasText("Retry") {
+		t.Fatalf("denial lost recovery or revealed protected data: %v", view.Texts())
+	}
+
+	click(t, view, "Retry")
+	if !detail.sourceRetry || !detail.sourceDenied || detail.connectorDetail.scopeID != task.ConnectionID || view.HasText(task.Locator) {
+		t.Fatalf("retry did not keep the scope and protect the link: %+v", detail.connectorDetail)
+	}
+	m.finishConnectorTaskSegment(task.ID, detail.connectorDetail, "", response, nil)
+	view.Frame()
+	m.finishConnectorTaskSegment(task.ID, detail.connectorHeader, "", headerResponse, nil)
+	view.Frame()
+	if detail.sourceDenied || !view.HasText("Protected source body") || !view.HasText("Protected key value") || !view.HasText(task.Locator) {
+		t.Fatalf("successful scoped retry did not recover the detail: %v", view.Texts())
+	}
+}
+
+func TestTaskSourceContinuationRetryRetainsVerifiedPages(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	detail := m.taskDetailUI(task.ID)
+	state := m.newSourceSegment(task, "fields")
+	detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": state}
+	detail.connectorDetail = m.newSourceSegment(task, "description")
+	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{
+		Version: "v1", NextPage: "page2", CapturedAt: time.Now(),
+		Fields: map[string]protocol.FieldValue{"zero": protocol.Value(protocol.FieldNumber, 0)},
+		Items:  []protocol.DetailItem{{ID: "first"}},
+	}, nil)
+	m.finishConnectorTaskSegment(task.ID, state, "page2", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Temporary fixture outage"))
+	view := ui.NewTester(func(c *ui.Context) {
+		m.sourceSegmentFeedback(c, task.ID, state)
+		m.sourceSegmentMore(c, task.ID, state)
+	}, 680, 200)
+	if state.retryPage != "page2" || state.page.NextPage != "page2" || len(state.page.Fields) != 1 || len(state.page.Items) != 1 ||
+		!view.HasText("Showing previously loaded pages") || view.HasText("Load more") || detail.connectorDetail == nil {
+		t.Fatalf("continuation lost verified pages, retry cursor or an independent segment: %+v %v", state, view.Texts())
+	}
+	click(t, view, "Retry")
+	m.finishConnectorTaskSegment(task.ID, state, "page2", common.WorkbenchTaskDetail{
+		Version: "v1", NextPage: "page3", Items: []protocol.DetailItem{{ID: "second"}},
+	}, nil)
+	if state.retryPage != "" || state.page.NextPage != "page3" || len(state.page.Items) != 2 || len(state.page.Fields) != 1 {
+		t.Fatalf("retry did not merge with verified pages: %+v", state.page)
+	}
+	m.finishConnectorTaskSegment(task.ID, state, "page3", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Revoked"))
+	if !detail.sourceDenied || detail.sourceSegments != nil || detail.connectorDetail != nil || len(state.page.Items) != 0 {
+		t.Fatal("denial did not clear all source segments")
+	}
+}
