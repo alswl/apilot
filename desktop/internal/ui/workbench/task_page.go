@@ -91,6 +91,15 @@ func (m *mockup) taskPreview(c *ui.Context) {
 func (m *mockup) taskPage(c *ui.Context) {
 	o := &m.objects[m.selected]
 	width, _ := c.Size()
+	if !m.prepareTaskSource(o) {
+		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
+			if components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false).KeyShortcuts(0, ui.KeyEscape).Clicked() {
+				m.closeInspector()
+			}
+			components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+		})
+		return
+	}
 	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Background(c.Theme().Surface).Padding(16).Gap(12).Children(func() {
 		m.taskBackLink(c.Key("return-to-source"))
 		ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
@@ -109,7 +118,9 @@ func (m *mockup) taskPage(c *ui.Context) {
 				ui.Column(c).FillWidth().Gap(16).Children(func() {
 					m.taskPageTitle(c.Key("overview"), o)
 					m.taskPageProperties(c.Key("properties"), o)
+					m.sourceInformationToggle(c.Key("source-information"), o)
 					m.taskDescription(c.Key("description"), o)
+					m.sourceInformation(c.Key("source-sections"), o)
 					m.taskPageBody(c.Key("body"), o)
 				})
 			})
@@ -119,7 +130,9 @@ func (m *mockup) taskPage(c *ui.Context) {
 			ui.Scroll(c.Key(o.ID + "-body")).Grow(1).MinWidth(0).FillHeight().Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(680).Padding(0, 16).Gap(20).Children(func() {
 					m.taskPageTitle(c.Key("overview"), o)
+					m.sourceInformationToggle(c.Key("source-information"), o)
 					m.taskDescription(c.Key("description"), o)
+					m.sourceInformation(c.Key("source-sections"), o)
 					m.taskPageBody(c.Key("body"), o)
 				})
 			})

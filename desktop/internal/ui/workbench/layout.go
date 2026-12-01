@@ -201,6 +201,14 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		}
 
 		object := &m.objects[index]
+		if !m.prepareTaskSource(object) {
+			m.taskBackLink(c.Key("return-to-source"))
+			if !m.taskBoard {
+				m.detailSizeButton(c.Key("detail-size"))
+			}
+			components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
+			return
+		}
 		m.taskBackLink(c.Key("return-to-source"))
 		ui.Row(c.Key("title-row")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			if m.taskBoard && m.layout.detailExpanded {
@@ -240,9 +248,14 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		ui.Scroll(scrollKey).Grow(1).MinHeight(0).FillWidth().TrackScroll(&thread.scroll).Children(func() {
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(760).Gap(12).Children(func() {
-					m.connectorTaskHeader(c.Key("connector-header"), object, true)
+					if m.live != nil {
+						components.PropertyRow(c.Key("source"), tr("来源"), m.connectionName(object.ConnectionID))
+					}
+					m.connectorTaskHeader(c.Key("connector-header"), object, false)
+					m.sourceInformationToggle(c.Key("source-information"), object)
 					m.taskDescription(c.Key("description"), object)
 					m.taskPageProperties(c.Key("properties"), object)
+					m.sourceInformation(c.Key("source-sections"), object)
 					m.taskDetailTabs(c.Key("body"), object, detail, thread)
 				})
 			})

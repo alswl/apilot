@@ -60,6 +60,11 @@ func (m *mockup) visibleConnectorKind(kind string) bool {
 	}
 }
 
+// The offline sample is a legacy, read-only source with no account access state.
+func (m *mockup) visibleTaskSource(kind, mode string) bool {
+	return kind == common.WorkbenchGitHubIssues && mode == "mock" || m.visibleConnectorKind(kind)
+}
+
 func (m *mockup) isManagedConnector(kind string) bool {
 	if isManagedConnector(kind) || m.connectorRelease(kind) != nil {
 		return true

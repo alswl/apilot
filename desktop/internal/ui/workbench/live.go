@@ -513,8 +513,10 @@ func (m *mockup) applyLive(snapshots []common.WorkbenchSnapshot, tasks []sourceO
 	m.invalidateTaskQuery()
 	m.liveLoaded = true
 	if m.connectorDesktop() {
-		snapshots = slices.DeleteFunc(slices.Clone(snapshots), func(snapshot common.WorkbenchSnapshot) bool { return !m.visibleConnectorKind(snapshot.Kind) })
-		tasks = slices.DeleteFunc(slices.Clone(tasks), func(task sourceObject) bool { return !m.visibleConnectorKind(task.Kind) })
+		snapshots = slices.DeleteFunc(slices.Clone(snapshots), func(snapshot common.WorkbenchSnapshot) bool {
+			return !m.visibleTaskSource(snapshot.Kind, snapshot.Mode)
+		})
+		tasks = slices.DeleteFunc(slices.Clone(tasks), func(task sourceObject) bool { return !m.visibleTaskSource(task.Kind, task.Mode) })
 	}
 	sourceName, sourceID := m.taskViewSource()
 	visibleGitHub := make(map[string]bool)

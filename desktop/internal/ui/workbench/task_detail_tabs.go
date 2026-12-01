@@ -23,6 +23,10 @@ type taskComment struct {
 
 type taskDetailUI struct {
 	connectorDetail, connectorHeader                *connectorTaskDetailState
+	sourceSegments                                  map[string]*connectorTaskDetailState
+	sourceIdentity                                  connectorTaskDetailState
+	sourceSection                                   string
+	sourceOpen, sourceDenied                        bool
 	tab                                             int
 	draft                                           string
 	labelInput, labelProblem, labelOriginal         string
@@ -45,6 +49,24 @@ func (m *mockup) taskDetailUI(id string) *taskDetailUI {
 		m.taskDetails[id] = &taskDetailUI{}
 	}
 	return m.taskDetails[id]
+}
+
+func (m *mockup) collapseTaskSourceInformation(id string) {
+	if detail := m.taskDetails[id]; detail != nil {
+		detail.sourceOpen = false
+	}
+}
+
+func (m *mockup) prepareTaskSource(task *sourceObject) bool {
+	detail := m.taskDetailUI(task.ID)
+	id := detail.sourceIdentity
+	revision := m.connectorMappingRevision(task.ConnectionID)
+	if id.version != task.TargetVersion || id.scopeID != task.ConnectionID ||
+		id.connectionVersion != task.ConnectionVersion || id.mappingRevision != revision {
+		detail.sourceIdentity = *m.newSourceSegment(task, "")
+		detail.sourceSegments, detail.sourceSection, detail.sourceDenied = nil, "", false
+	}
+	return !detail.sourceDenied
 }
 
 func (m *mockup) detailSizeButton(c *ui.Context) {

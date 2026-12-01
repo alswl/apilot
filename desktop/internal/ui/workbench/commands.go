@@ -122,6 +122,9 @@ func (m *mockup) moveSelection(delta int) {
 
 func (m *mockup) selectTask(index int) {
 	m.taskBackStack = nil
+	if m.taskSelection != m.objects[index].ID {
+		m.collapseTaskSourceInformation(m.objects[index].ID)
+	}
 	if m.taskBoard && m.inspector {
 		m.openTask(index)
 		return

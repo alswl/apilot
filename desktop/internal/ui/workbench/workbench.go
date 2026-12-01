@@ -686,6 +686,9 @@ func (m *mockup) pageContent(c *ui.Context) {
 func (m *mockup) openTask(index int) {
 	if !m.inspector || m.selected != index {
 		m.editingDue = false
+		if m.taskSelection != m.objects[index].ID || !m.inspector && m.page != tasksPage {
+			m.collapseTaskSourceInformation(m.objects[index].ID)
+		}
 	}
 	m.selected, m.inspector = index, true
 	if m.page != tasksPage {
