@@ -73,11 +73,13 @@ func (m *mockup) taskNavigationRows() []int {
 func (m *mockup) taskBoardSort(c *ui.Context) {
 	var options []string
 	selected := taskColumns[0].Title
+	sortOrder := m.effectiveLegacyTaskSort()
 	for _, column := range taskColumns {
-		if column.Sortable {
-			options = append(options, column.Title)
+		if !column.Sortable || !m.taskColumnAvailable(column.ID) {
+			continue
 		}
-		if column.ID == m.taskSort.Column {
+		options = append(options, column.Title)
+		if column.ID == sortOrder.Column {
 			selected = column.Title
 		}
 	}
@@ -93,11 +95,11 @@ func (m *mockup) taskBoardSort(c *ui.Context) {
 		m.taskBoardScroll.Y = 0
 	}
 	label, symbol := tr("升序"), "arrow.up"
-	if m.taskSort.Descending {
+	if sortOrder.Descending {
 		label, symbol = tr("降序"), "arrow.down"
 	}
-	if components.IconToggle(c.Key("direction"), symbol, label, m.taskSort.Descending).Clicked() {
-		m.taskSort.Descending = !m.taskSort.Descending
+	if components.IconToggle(c.Key("direction"), symbol, label, sortOrder.Descending).Disabled(sortOrder != m.taskSort).Clicked() {
+		m.taskSort.Descending = !sortOrder.Descending
 		m.taskBoardScroll.Y = 0
 	}
 }

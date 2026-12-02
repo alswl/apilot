@@ -10,7 +10,11 @@ import (
 )
 
 func (m *mockup) customQueryRows() []int {
-	result := m.customQuery.result
+	view := m.activeTaskQuery()
+	if view == nil {
+		return nil
+	}
+	result := m.taskQueryDisplayResult(*view)
 	if result == nil {
 		return nil
 	}
@@ -25,17 +29,14 @@ func (m *mockup) customQueryRows() []int {
 
 func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
-	result := q.result
+	result := m.taskQueryDisplayResult(view)
 	if result == nil {
 		if q.diagnostic != "" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
 			m.invalidateTaskQuery()
 		}
 		return
 	}
-	display := view.List
-	if m.taskBoard {
-		display = view.Board
-	}
+	display := m.effectiveTaskQueryDisplay(view, result)
 	ui.Row(c).Fill().MinHeight(0).MinWidth(0).Gap(10).Children(func() {
 		if display.SliceBy != "" {
 			m.customQuerySlices(c.Key("slices"), result)

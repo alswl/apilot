@@ -49,6 +49,7 @@ type taskQueryWorkspace struct {
 	page                                                                int
 	objectIndex                                                         map[string]int
 	result                                                              *common.WorkbenchTaskQueryResult
+	resultInput                                                         *common.WorkbenchTaskQuery
 	loaded                                                              string
 	cancel                                                              context.CancelFunc
 	sequence                                                            uint64
@@ -128,7 +129,7 @@ func (m *mockup) invalidateTaskQuery() {
 	}
 	q.previewSequence++
 	q.fieldPreview = nil
-	q.result, q.loaded, q.loading, q.valid = nil, "", false, false
+	q.result, q.resultInput, q.loaded, q.loading, q.valid = nil, nil, "", false, false
 	q.diagnostic, q.comparison = "", ""
 	if q.dayTimer != nil {
 		q.dayTimer.Stop()
@@ -141,15 +142,12 @@ func (m *mockup) queryInput(view taskQueryView) common.WorkbenchTaskQuery {
 	input := common.WorkbenchTaskQuery{
 		Timezone: q.config.Timezone, Fields: q.config.Fields, Keyword: view.Keyword, Expression: view.Expression,
 		StableSourceID: view.StableSourceID, IssueRepository: view.IssueRepository, IssueNumber: view.IssueNumber,
-		Display: view.List, SliceValue: q.slice, Limit: 50,
+		Display: m.effectiveTaskQueryDisplay(view, q.result), SliceValue: q.slice, Limit: 50,
 	}
 	if view.SyntaxMode {
 		input.Keyword, input.QuerySyntax = "", view.QuerySyntax
 	}
-	input.Display.Layout = "list"
 	if m.taskBoard {
-		input.Display = view.Board
-		input.Display.Layout = "board"
 		input.Limit = 100
 	} else if m.taskPageSizeOverride > 0 {
 		input.Limit = min(m.taskPageSizeOverride, 100)
@@ -158,15 +156,15 @@ func (m *mockup) queryInput(view taskQueryView) common.WorkbenchTaskQuery {
 	}
 	// Retain projected fields for value suggestions and detail explanations.
 	input.Display.Fields = nil
-	if input.Display.SliceBy == "" {
-		input.SliceValue = nil
-	}
 	if m.sourceFilter != "全部来源" {
 		_, id := m.taskViewSource()
 		if id == "" {
 			id = "unresolved-scope"
 		}
 		input.SourceIDs = []string{id}
+	}
+	if input.Display.SliceBy == "" || (q.resultInput != nil && !slices.Equal(q.resultInput.SourceIDs, input.SourceIDs)) {
+		input.SliceValue = nil
 	}
 	switch m.statusFilter {
 	case "处理中", "进行中":
@@ -252,6 +250,9 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 		return
 	}
 	input := m.queryInput(view)
+	if q.resultInput != nil && !slices.Equal(q.resultInput.SourceIDs, input.SourceIDs) {
+		q.page, q.slice = 0, nil
+	}
 	input.RequiredRevision = q.liveRevision
 	signature, _ := json.Marshal([]any{m.taskView, q.page, input, view})
 	key := string(signature)
@@ -305,7 +306,7 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 			q.loading, q.valid = false, err == nil && diagnostic == ""
 			q.diagnostic, q.comparison = diagnostic, comparison
 			if err != nil {
-				q.result = nil
+				q.result, q.resultInput = nil, nil
 				if diagnostic == "" {
 					q.diagnostic = err.Error()
 				}
@@ -313,7 +314,7 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 					m.refreshLive()
 				}
 			} else {
-				q.result, q.page = &result, actual
+				q.result, q.resultInput, q.page = &result, &input, actual
 				accepted, _ := json.Marshal([]any{id, actual, input, view})
 				q.loaded = string(accepted)
 				if q.valid {

@@ -157,7 +157,7 @@ func (m *mockup) applyQueryTabAction() bool {
 		candidate.State = m.viewState()
 		original := candidate.State.Query
 		candidate.State.Query, candidate.State.Page = "", 0
-		applyLegacyQueryDisplay(candidate.Query, candidate.State)
+		m.applyLegacyQueryDisplay(candidate.Query, candidate.State)
 		name := strings.TrimSpace(candidate.Name)
 		if name == "" || slices.ContainsFunc(m.savedTaskViews, func(view savedTaskView) bool { return strings.EqualFold(view.Name, name) }) {
 			q.problem = tr("视图名称已存在")
@@ -332,8 +332,8 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				m.taskWatchOnly = false
 				q.page = 0
 			}
-			if q.result != nil {
-				components.Muted(c.Key("counts"), fmt.Sprintf(tr("%d / %d 项"), q.result.SliceTotal, q.result.QueryTotal))
+			if result := m.taskQueryDisplayResult(view); result != nil {
+				components.Muted(c.Key("counts"), fmt.Sprintf(tr("%d / %d 项"), result.SliceTotal, result.QueryTotal))
 			}
 			if q.loading || !m.liveLoaded || m.liveStale {
 				components.Muted(c.Key("loading"), tr("正在读取任务…"))
@@ -608,16 +608,24 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 		display = &view.Board
 	}
 	fields := q.result.Fields
-	canGroup := func(f common.WorkbenchQueryFieldInfo) bool { return f.Group }
-	canSort := func(f common.WorkbenchQueryFieldInfo) bool { return f.Sort }
-	canSum := func(f common.WorkbenchQueryFieldInfo) bool { return f.Sum }
+	native := m.queryNativeLayoutFields(q.result)
+	canGroup := func(f common.WorkbenchQueryFieldInfo) bool {
+		return f.Group && taskLayoutFieldAvailable(f.ID, native, canGroupTaskField)
+	}
+	canSort := func(f common.WorkbenchQueryFieldInfo) bool {
+		return f.Sort && taskLayoutFieldAvailable(f.ID, native, canSortTaskField)
+	}
+	canSum := func(f common.WorkbenchQueryFieldInfo) bool {
+		return f.Sum && taskLayoutFieldAvailable(f.ID, native, canSumTaskField)
+	}
+	effective := m.effectiveTaskQueryDisplay(view, q.result)
 	changed := false
 	if m.taskBoard {
 		changed = queryFieldSelect(c.Key("columns"), &display.ColumnBy, fields, tr("分列"), tr("状态"), func(f common.WorkbenchQueryFieldInfo) bool {
-			return canGroup(f) && f.ID != display.SwimlaneBy && f.ID != "task.status"
+			return canGroup(f) && f.ID != effective.SwimlaneBy && f.ID != "task.status"
 		}) || changed
 		changed = queryFieldSelect(c.Key("lanes"), &display.SwimlaneBy, fields, tr("泳道"), tr("无"), func(f common.WorkbenchQueryFieldInfo) bool {
-			return canGroup(f) && f.ID != display.ColumnBy && (display.ColumnBy != "" || f.ID != "task.status")
+			return canGroup(f) && f.ID != effective.ColumnBy && (effective.ColumnBy != "" || f.ID != "task.status")
 		}) || changed
 	} else {
 		changed = queryFieldSelect(c.Key("group"), &display.GroupBy, fields, tr("分组"), tr("无"), canGroup) || changed
@@ -630,12 +638,20 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 			q.page = 0
 		}
 	}
-	changed = queryFieldSelect(c.Key("sort"), &display.SortBy, fields, tr("排序字段"), tr("任务"), func(f common.WorkbenchQueryFieldInfo) bool { return canSort(f) && f.ID != "task.title" }) || changed
-	if ui.Button(c.Key("sort-direction"), tr(map[bool]string{true: "降序", false: "升序"}[display.Descending])).Clicked() {
-		display.Descending = !display.Descending
+	sortChanged := queryFieldSelect(c.Key("sort"), &display.SortBy, fields, tr("排序字段"), tr("任务"), func(f common.WorkbenchQueryFieldInfo) bool { return canSort(f) && f.ID != "task.title" })
+	if ui.Button(c.Key("sort-direction"), tr(map[bool]string{true: "降序", false: "升序"}[effective.Descending])).Disabled(display.SortBy != effective.SortBy && !sortChanged).Clicked() {
+		display.Descending = !effective.Descending
+		sortChanged = true
+	}
+	if sortChanged {
+		view.List.SortBy, view.Board.SortBy = display.SortBy, display.SortBy
+		view.List.Descending, view.Board.Descending = display.Descending, display.Descending
 		changed = true
 	}
-	changed = queryFieldSelect(c.Key("sum"), &display.SumBy, fields, tr("数字合计"), tr("无"), canSum) || changed
+	if queryFieldSelect(c.Key("sum"), &display.SumBy, fields, tr("数字合计"), tr("无"), canSum) {
+		view.List.SumBy, view.Board.SumBy = display.SumBy, display.SumBy
+		changed = true
+	}
 	if queryFieldSelect(c.Key("slice"), &display.SliceBy, fields, tr("切片"), tr("无"), canGroup) {
 		q.slice = nil
 		view.List.SliceBy, view.Board.SliceBy = display.SliceBy, display.SliceBy
@@ -643,7 +659,12 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 	}
 	ui.Divider(c)
 	components.Heading(c, tr("显示字段"))
+	previous := -1
 	for i, id := range slices.Clone(display.Fields) {
+		if !taskLayoutFieldAvailable(id, native, canDisplayTaskField) {
+			continue
+		}
+		removed := false
 		fieldIndex := slices.IndexFunc(fields, func(f common.WorkbenchQueryFieldInfo) bool { return f.ID == id })
 		name := id
 		if fieldIndex >= 0 {
@@ -666,23 +687,24 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 				}
 			}
 			ui.Spacer(c).Grow(1)
-			if components.IconButton(c.Key("up"), "chevron.up", tr("上移")+" "+name, i == 0).Clicked() && i > 0 {
+			if components.IconButton(c.Key("up"), "chevron.up", tr("上移")+" "+name, previous < 0).Clicked() && previous >= 0 {
 				display.Fields = slices.Clone(display.Fields)
-				display.Fields[i], display.Fields[i-1] = display.Fields[i-1], display.Fields[i]
+				display.Fields[i], display.Fields[previous] = display.Fields[previous], display.Fields[i]
 				changed = true
 			}
 			if components.IconButton(c.Key("remove"), "xmark", tr("移除")+" "+name, false).Clicked() {
 				display.Fields = slices.Delete(slices.Clone(display.Fields), i, i+1)
-				changed = true
+				changed, removed = true, true
 			}
 		})
-		if changed && len(display.Fields) <= i {
+		if removed {
 			break
 		}
+		previous = i
 	}
 	added := ""
 	if queryFieldSelect(c.Key("add"), &added, fields, tr("添加字段"), tr("添加字段"), func(f common.WorkbenchQueryFieldInfo) bool {
-		return f.Display && f.ID != "task.title" && !slices.Contains(display.Fields, f.ID)
+		return f.Display && f.ID != "task.title" && taskLayoutFieldAvailable(f.ID, native, canDisplayTaskField) && !slices.Contains(display.Fields, f.ID)
 	}) && added != "" {
 		display.Fields = append(slices.Clone(display.Fields), added)
 		changed = true
@@ -691,14 +713,11 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 		q.viewOpen, q.fieldsOpen = false, true
 	}
 	if changed {
-		view.List.SortBy, view.Board.SortBy = display.SortBy, display.SortBy
-		view.List.Descending, view.Board.Descending = display.Descending, display.Descending
-		view.List.SumBy, view.Board.SumBy = display.SumBy, display.SumBy
 		m.changeTaskQuery(view)
 	}
 }
 
-func applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
+func (m *mockup) applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
 	ids := map[string]string{"title": "task.title", "status": "task.status", "priority": "task.priority", "source": "task.source_id",
 		"due": "task.due", "updated": "task.updated", "labels": "task.labels", "assignee": "task.assignees",
 		"file": "native.file", "path": "native.path", "section": "native.section"}
@@ -708,9 +727,15 @@ func applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
 	}
 	view.List.Fields = []string{}
 	for _, field := range order {
-		if id := ids[field]; id != "" && field != "title" && !state.Columns[field] {
-			view.List.Fields = append(view.List.Fields, id)
+		id := ids[field]
+		hidden, configured := state.Columns[field]
+		if id == "" || field == "title" || hidden {
+			continue
 		}
+		if strings.HasPrefix(id, "native.") && !configured && !m.taskColumnVisible(field) {
+			continue
+		}
+		view.List.Fields = append(view.List.Fields, id)
 	}
 	for field, width := range state.TableLayout.Widths {
 		if id := ids[field]; id != "" {

@@ -298,9 +298,13 @@ func (m *mockup) taskDisplayOptions(c *ui.Context) {
 }
 
 func (m *mockup) taskColumnMenu(menu *ui.Menu, _ int) {
-	for i, column := range taskColumns {
+	for _, column := range taskColumns {
+		if !m.taskColumnAvailable(column.ID) {
+			continue
+		}
+		locked := column.ID == "title"
 		shown := m.taskColumnVisible(column.ID)
-		if menu.Item(tr(column.Title)).Checked(shown).Disabled(i == 0).Chosen() && i != 0 {
+		if menu.Item(tr(column.Title)).Checked(shown).Disabled(locked).Chosen() && !locked {
 			if m.taskColumnsHidden == nil {
 				m.taskColumnsHidden = make(map[string]bool)
 			}
@@ -397,7 +401,28 @@ func (m *mockup) taskGroup(object sourceObject) string {
 	}
 }
 
+func (m *mockup) taskColumnAvailable(id string) bool {
+	switch id {
+	case "file", "path", "section":
+		_, sourceID := m.taskViewSource()
+		source := m.connectionByID(sourceID)
+		return source != nil && source.SourceKind == obsidianTasks
+	default:
+		return true
+	}
+}
+
+func (m *mockup) effectiveLegacyTaskSort() ui.SortOrder {
+	if !m.taskColumnAvailable(m.taskSort.Column) {
+		return ui.SortOrder{Column: "title"}
+	}
+	return m.taskSort
+}
+
 func (m *mockup) taskColumnVisible(id string) bool {
+	if !m.taskColumnAvailable(id) {
+		return false
+	}
 	if hidden, chosen := m.taskColumnsHidden[id]; chosen {
 		return !hidden
 	}
@@ -480,9 +505,13 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 	if len(groups) == 0 {
 		groups = []components.TableGroup{{}}
 	}
-	m.taskTable.Sort = &m.taskSort
+	sortOrder := m.effectiveLegacyTaskSort()
+	m.taskTable.Sort = &sortOrder
 	m.taskTable.HeaderMenu = m.taskColumnMenu
 	result := components.GroupedTables(c, &m.taskTable, m.taskGroupTables, columns, groups, m.taskSelection, len(rows) > 0 && m.restoreTaskFocus, m.layout.revealSelection)
+	if sortOrder != m.effectiveLegacyTaskSort() {
+		m.taskSort = sortOrder
+	}
 	m.layout.revealSelection = false
 	if m.unifiedTasks() && result.SelectedID != "" && result.SelectedID != m.taskSelection {
 		m.closeInspector()
