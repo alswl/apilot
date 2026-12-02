@@ -298,9 +298,13 @@ func (m *mockup) taskDisplayOptions(c *ui.Context) {
 }
 
 func (m *mockup) taskColumnMenu(menu *ui.Menu, _ int) {
-	for i, column := range taskColumns {
+	for _, column := range taskColumns {
+		if !m.taskColumnAvailable(column.ID) {
+			continue
+		}
+		locked := column.ID == "title"
 		shown := m.taskColumnVisible(column.ID)
-		if menu.Item(tr(column.Title)).Checked(shown).Disabled(i == 0).Chosen() && i != 0 {
+		if menu.Item(tr(column.Title)).Checked(shown).Disabled(locked).Chosen() && !locked {
 			if m.taskColumnsHidden == nil {
 				m.taskColumnsHidden = make(map[string]bool)
 			}
@@ -397,7 +401,21 @@ func (m *mockup) taskGroup(object sourceObject) string {
 	}
 }
 
+func (m *mockup) taskColumnAvailable(id string) bool {
+	switch id {
+	case "file", "path", "section":
+		_, sourceID := m.taskViewSource()
+		source := m.connectionByID(sourceID)
+		return source != nil && source.SourceKind == obsidianTasks
+	default:
+		return true
+	}
+}
+
 func (m *mockup) taskColumnVisible(id string) bool {
+	if !m.taskColumnAvailable(id) {
+		return false
+	}
 	if hidden, chosen := m.taskColumnsHidden[id]; chosen {
 		return !hidden
 	}

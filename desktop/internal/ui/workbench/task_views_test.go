@@ -211,7 +211,7 @@ func TestTaskColumnsOpensFromTableHeader(t *testing.T) {
 	if err := p.RightClick("状态"); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(p.Menu(), "优先级") || !slices.Contains(p.Menu(), "路径") || !slices.Contains(p.Menu(), "章节") {
+	if !slices.Contains(p.Menu(), "优先级") || slices.Contains(p.Menu(), "文件名") || slices.Contains(p.Menu(), "路径") || slices.Contains(p.Menu(), "章节") {
 		t.Fatalf("header menu does not list columns: %v", p.Menu())
 	}
 	if err := p.ChooseMenuItem("优先级"); err != nil {
@@ -220,8 +220,15 @@ func TestTaskColumnsOpensFromTableHeader(t *testing.T) {
 	if !m.taskColumnVisible("priority") {
 		t.Fatal("choosing a column should change its visibility")
 	}
+	m.sourceFilter, m.sourceFilterID = m.connectionName("vault"), "vault"
+	p.Frame()
 	if err := p.RightClick("状态"); err != nil {
 		t.Fatal(err)
+	}
+	for _, label := range []string{"文件名", "路径", "章节"} {
+		if !slices.Contains(p.Menu(), label) {
+			t.Fatalf("source-specific header menu is missing %q: %v", label, p.Menu())
+		}
 	}
 	if err := p.ChooseMenuItem("路径"); err != nil {
 		t.Fatal(err)
@@ -236,6 +243,17 @@ func TestTaskColumnsOpensFromTableHeader(t *testing.T) {
 	values := cellsAt(m.taskValues(m.objects[0]), indexes)
 	if !slices.Contains(values, "Payments/Refunds.md") || !slices.Contains(values, "Acceptance") {
 		t.Fatalf("missing source fields: %v", values)
+	}
+	scoped := m.viewState()
+	mixed := scoped
+	mixed.Source, mixed.SourceID = "全部来源", ""
+	m.restoreView(mixed)
+	if m.taskColumnVisible("path") || m.taskColumnVisible("section") || m.viewState().Columns["path"] {
+		t.Fatal("mixed view should keep the saved native column settings dormant")
+	}
+	m.restoreView(scoped)
+	if !m.taskColumnVisible("path") || !m.taskColumnVisible("section") {
+		t.Fatal("restoring the source-specific view lost its selected native columns")
 	}
 }
 
@@ -291,32 +309,32 @@ func TestTaskViewSaveTracksColumnChanges(t *testing.T) {
 		t.Fatal("an unchanged view should not be saveable")
 	}
 	p := ui.NewTester(m.view, 1190, 730)
-	if err := p.RightClick("状态"); err != nil {
+	if err := p.RightClick("来源"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ChooseMenuItem("文件名"); err != nil {
+	if err := p.ChooseMenuItem("状态"); err != nil {
 		t.Fatal(err)
 	}
-	if !m.taskViewChanged() || m.taskColumnVisible("file") {
-		t.Fatal("changing File Name visibility should make the view saveable")
+	if !m.taskViewChanged() || m.taskColumnVisible("status") {
+		t.Fatal("changing Status visibility should make the view saveable")
 	}
-	if err := p.RightClick("状态"); err != nil {
+	if err := p.RightClick("来源"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ChooseMenuItem("文件名"); err != nil {
+	if err := p.ChooseMenuItem("状态"); err != nil {
 		t.Fatal(err)
 	}
-	if m.taskViewChanged() || !m.taskColumnVisible("file") {
+	if m.taskViewChanged() || !m.taskColumnVisible("status") {
 		t.Fatal("restoring the original visibility should clear the unsaved change")
 	}
-	if err := p.RightClick("状态"); err != nil {
+	if err := p.RightClick("来源"); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.ChooseMenuItem("文件名"); err != nil {
+	if err := p.ChooseMenuItem("状态"); err != nil {
 		t.Fatal(err)
 	}
 	click(t, p, "保存视图")
-	p.Type("File preferences")
+	p.Type("Status preferences")
 	p.Key(0, ui.KeyEnter)
 	if m.taskViewChanged() || len(m.savedTaskViews) != 1 {
 		t.Fatal("the saved column configuration should be clean")

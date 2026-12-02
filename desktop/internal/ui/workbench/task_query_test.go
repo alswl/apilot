@@ -410,3 +410,170 @@ func TestTaskQueryFieldDeleteRequiresConfirmation(t *testing.T) {
 	click(t, p, "确认删除")
 	assertStored(3, 0)
 }
+
+func TestTaskDisplayFieldsFollowExplicitSourceInListAndBoard(t *testing.T) {
+	previousLanguage := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(previousLanguage) })
+	m := newFramework()
+	m.connectionsData = []connection{
+		{ID: "vault", Name: "Vault", SourceKind: obsidianTasks},
+		{ID: "repo", Name: "Repo", SourceKind: common.WorkbenchGitHubRepository},
+	}
+	native := common.WorkbenchQueryFieldInfo{ID: "native.section", Name: "Section", Display: true}
+	mapped := common.WorkbenchQueryFieldInfo{ID: "area-id", Name: "Area", Display: true}
+	priority := common.WorkbenchQueryFieldInfo{ID: "task.priority", Display: true}
+	section, obsidianArea, githubArea := "Planning notes", "Vault area", "Repo area"
+	result := &common.WorkbenchTaskQueryResult{
+		Fields: []common.WorkbenchQueryFieldInfo{native, mapped, priority},
+		Sources: []common.WorkbenchQuerySource{
+			{ID: "vault", NativeFields: []common.WorkbenchQueryFieldInfo{native}},
+			{ID: "repo"},
+		},
+		Columns: []common.WorkbenchQueryGroup{{Key: "open", Name: "open", Count: 2}},
+		Items: []common.WorkbenchQueryItem{
+			{Task: sourceObject{ID: "note", Title: "Obsidian task", ConnectionID: "vault"}, Column: "open",
+				Fields: map[string]common.WorkbenchQueryValue{native.ID: {Text: &section}, mapped.ID: {Text: &obsidianArea}}},
+			{Task: sourceObject{ID: "issue", Title: "GitHub task", ConnectionID: "repo"}, Column: "open",
+				Fields: map[string]common.WorkbenchQueryValue{mapped.ID: {Text: &githubArea}}},
+		},
+	}
+	fields := []string{native.ID, mapped.ID}
+	view := m.newTaskQueryView("Existing").Query
+	view.List.Fields, view.Board.Fields = slices.Clone(fields), slices.Clone(fields)
+	m.customQuery.result = result
+	for _, board := range []bool{false, true} {
+		m.taskBoard = board
+		m.sourceFilter, m.sourceFilterID = "全部来源", ""
+		result.Items = result.Items[:2]
+		p := ui.NewTester(func(c *ui.Context) { m.customQueryResults(c, *view) }, 860, 580)
+		if p.HasText(section) || !p.HasText(obsidianArea) || !p.HasText(githubArea) {
+			t.Fatalf("mixed board=%v rendered incorrect field values: %v", board, p.Texts())
+		}
+		settings := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Children(func() { m.customQueryDisplay(c, *view) })
+		}, 860, 730)
+		if settings.HasText("Section") || !settings.HasText("Area") {
+			t.Fatalf("mixed settings show incorrect fields: %v", settings.Texts())
+		}
+		m.sourceFilter, m.sourceFilterID = "Vault", "vault"
+		result.Items = result.Items[:1]
+		p.Frame()
+		settings.Frame()
+		if !p.HasText(section) || !p.HasText(obsidianArea) || p.HasText(githubArea) || !settings.HasText("Section") {
+			t.Fatalf("scoped board=%v missing source field or shows another source: %v", board, p.Texts())
+		}
+		m.sourceFilter, m.sourceFilterID = "Repo", "repo"
+		p.Frame()
+		if p.HasText(section) {
+			t.Fatalf("board=%v exposed a field from another source", board)
+		}
+	}
+	if !slices.Equal(view.List.Fields, fields) || !slices.Equal(view.Board.Fields, fields) {
+		t.Fatal("temporarily hiding fields altered saved display settings")
+	}
+
+	m.taskBoard, m.sourceFilter, m.sourceFilterID = false, "全部来源", ""
+	newView := m.newTaskQueryView("New").Query
+	chooser := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() { m.customQueryDisplay(c, *newView) })
+	}, 860, 730)
+	click(t, chooser, "Add field")
+	if chooser.HasText("Section") || !chooser.HasText("Area") || !chooser.HasText("Priority") {
+		t.Fatalf("mixed add-field chooser has incorrect options: %v", chooser.Texts())
+	}
+	click(t, chooser, "Area")
+	if draft := m.taskQueryDraft(); draft == nil || !slices.Contains(draft.List.Fields, mapped.ID) {
+		t.Fatal("mapped field could not be added to a new generic view")
+	}
+}
+
+func TestTaskViewLifecycleWithIndependentDisplayDrafts(t *testing.T) {
+	previousLanguage := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(previousLanguage) })
+	dir := t.TempDir()
+	m := openLocationTestWorkspace(dir).model
+	p := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Children(func() {
+			m.queryTabButtons(c.Key("buttons"))
+			m.queryTabDialog(c.Key("dialog"))
+		})
+	}, 860, 580)
+	menu := func(label string) {
+		t.Helper()
+		click(t, p, "View actions")
+		if err := p.ChooseMenuItem(label); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submitName := func(name string) {
+		t.Helper()
+		p.Key(ui.Cmd, ui.KeyA)
+		p.Type(name)
+		p.Key(0, ui.KeyEnter)
+		if m.customQuery.dialog != "" {
+			t.Fatalf("view dialog stayed open: %s", m.customQuery.problem)
+		}
+	}
+	click(t, p, "New view")
+	submitName("Triage")
+	original := m.taskView
+	draft := *m.activeTaskQuery()
+	if !slices.Equal(draft.List.Fields, []string{"task.status", "task.source_id", "task.due"}) {
+		t.Fatalf("unexpected new-view defaults: %v", draft.List.Fields)
+	}
+	draft.Expression = `task.status == "open"`
+	draft.List.GroupBy, draft.List.SortBy, draft.List.Descending = "task.source_id", "task.due", true
+	draft.Board.ColumnBy = "task.source_id"
+	draft.Board.Fields = []string{"task.priority"}
+	m.changeTaskQuery(draft)
+	m.taskBoard = true
+	if !m.customQueryChanged() || m.currentSavedView().Query.Expression != "" {
+		t.Fatal("editing the draft prematurely saved it")
+	}
+	m.customQuery.result, m.customQuery.valid = &common.WorkbenchTaskQueryResult{}, true
+	p.Frame()
+	click(t, p, "Update view")
+	m.customQuery.result, m.customQuery.valid = &common.WorkbenchTaskQueryResult{}, true
+	p.Frame()
+	menu("Duplicate view")
+	submitName("Copy")
+	duplicate := m.taskView
+	if duplicate == original || m.activeTaskQuery().Board.ColumnBy != draft.Board.ColumnBy {
+		t.Fatal("copy did not preserve independent view identity and board settings")
+	}
+	menu("Rename")
+	submitName("Escalations")
+	menu("Move left")
+	if m.savedTaskViews[0].ID != duplicate {
+		t.Fatal("moving the copy did not reorder the saved views")
+	}
+	copyDraft := *m.activeTaskQuery()
+	copyDraft.Expression = `task.status == "done"`
+	copyDraft.Board.Fields = []string{"task.labels"}
+	m.changeTaskQuery(copyDraft)
+	m.customQuery.result, m.customQuery.valid = &common.WorkbenchTaskQueryResult{}, true
+	p.Frame()
+	click(t, p, "Update view")
+	m = openLocationTestWorkspace(dir).model
+	if m.taskView != duplicate || !m.taskBoard || m.currentSavedView().Name != "Escalations" ||
+		m.activeTaskQuery().Expression != copyDraft.Expression || !slices.Equal(m.activeTaskQuery().Board.Fields, copyDraft.Board.Fields) {
+		t.Fatal("restart did not restore the updated copy")
+	}
+	m.selectTaskView(original)
+	restored := m.activeTaskQuery()
+	if restored.Expression != draft.Expression || !reflect.DeepEqual(restored.List, draft.List) || !reflect.DeepEqual(restored.Board, draft.Board) {
+		t.Fatal("editing the copy changed the original")
+	}
+	p.Frame()
+	menu("Delete view")
+	click(t, p, "Delete")
+	if m.taskView != duplicate {
+		t.Fatal("deleting the selected view did not select the remaining view")
+	}
+	p.Frame()
+	menu("Delete view")
+	click(t, p, "Delete")
+	if m.taskView != "" || openLocationTestWorkspace(dir).model.taskView != "" {
+		t.Fatal("deleting the final saved view did not persist fallback to All tasks")
+	}
+}

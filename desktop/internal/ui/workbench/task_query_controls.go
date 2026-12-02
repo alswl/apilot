@@ -157,7 +157,7 @@ func (m *mockup) applyQueryTabAction() bool {
 		candidate.State = m.viewState()
 		original := candidate.State.Query
 		candidate.State.Query, candidate.State.Page = "", 0
-		applyLegacyQueryDisplay(candidate.Query, candidate.State)
+		m.applyLegacyQueryDisplay(candidate.Query, candidate.State)
 		name := strings.TrimSpace(candidate.Name)
 		if name == "" || slices.ContainsFunc(m.savedTaskViews, func(view savedTaskView) bool { return strings.EqualFold(view.Name, name) }) {
 			q.problem = tr("视图名称已存在")
@@ -643,7 +643,13 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 	}
 	ui.Divider(c)
 	components.Heading(c, tr("显示字段"))
+	native := m.queryNativeDisplayFields(q.result)
+	previous := -1
 	for i, id := range slices.Clone(display.Fields) {
+		if !taskQueryDisplayFieldAvailable(id, native) {
+			continue
+		}
+		removed := false
 		fieldIndex := slices.IndexFunc(fields, func(f common.WorkbenchQueryFieldInfo) bool { return f.ID == id })
 		name := id
 		if fieldIndex >= 0 {
@@ -666,23 +672,24 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 				}
 			}
 			ui.Spacer(c).Grow(1)
-			if components.IconButton(c.Key("up"), "chevron.up", tr("上移")+" "+name, i == 0).Clicked() && i > 0 {
+			if components.IconButton(c.Key("up"), "chevron.up", tr("上移")+" "+name, previous < 0).Clicked() && previous >= 0 {
 				display.Fields = slices.Clone(display.Fields)
-				display.Fields[i], display.Fields[i-1] = display.Fields[i-1], display.Fields[i]
+				display.Fields[i], display.Fields[previous] = display.Fields[previous], display.Fields[i]
 				changed = true
 			}
 			if components.IconButton(c.Key("remove"), "xmark", tr("移除")+" "+name, false).Clicked() {
 				display.Fields = slices.Delete(slices.Clone(display.Fields), i, i+1)
-				changed = true
+				changed, removed = true, true
 			}
 		})
-		if changed && len(display.Fields) <= i {
+		if removed {
 			break
 		}
+		previous = i
 	}
 	added := ""
 	if queryFieldSelect(c.Key("add"), &added, fields, tr("添加字段"), tr("添加字段"), func(f common.WorkbenchQueryFieldInfo) bool {
-		return f.Display && f.ID != "task.title" && !slices.Contains(display.Fields, f.ID)
+		return f.Display && f.ID != "task.title" && taskQueryDisplayFieldAvailable(f.ID, native) && !slices.Contains(display.Fields, f.ID)
 	}) && added != "" {
 		display.Fields = append(slices.Clone(display.Fields), added)
 		changed = true
@@ -698,7 +705,7 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 	}
 }
 
-func applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
+func (m *mockup) applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
 	ids := map[string]string{"title": "task.title", "status": "task.status", "priority": "task.priority", "source": "task.source_id",
 		"due": "task.due", "updated": "task.updated", "labels": "task.labels", "assignee": "task.assignees",
 		"file": "native.file", "path": "native.path", "section": "native.section"}
@@ -708,9 +715,15 @@ func applyLegacyQueryDisplay(view *taskQueryView, state taskViewState) {
 	}
 	view.List.Fields = []string{}
 	for _, field := range order {
-		if id := ids[field]; id != "" && field != "title" && !state.Columns[field] {
-			view.List.Fields = append(view.List.Fields, id)
+		id := ids[field]
+		hidden, configured := state.Columns[field]
+		if id == "" || field == "title" || hidden {
+			continue
 		}
+		if strings.HasPrefix(id, "native.") && !configured && !m.taskColumnVisible(field) {
+			continue
+		}
+		view.List.Fields = append(view.List.Fields, id)
 	}
 	for field, width := range state.TableLayout.Widths {
 		if id := ids[field]; id != "" {

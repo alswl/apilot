@@ -17,7 +17,7 @@ func (m *mockup) setTaskSyntaxMode(enabled bool) {
 		view = &taskQueryView{Engine: "legacy-v1"}
 	}
 	if view.Engine == "legacy-v1" && enabled && view.List.Fields == nil {
-		applyLegacyQueryDisplay(view, m.viewState())
+		m.applyLegacyQueryDisplay(view, m.viewState())
 	}
 	view.SyntaxMode = enabled
 	m.changeTaskQuery(*view)
