@@ -324,9 +324,15 @@ func (m *mockup) refreshLiveWithDispatch(dispatch func(func())) {
 			if m.liveStale {
 				m.invalidateTaskQuery()
 			}
-			if err == nil && (!m.liveLoaded || !reflect.DeepEqual(connections, m.liveConnections) || !reflect.DeepEqual(plugins, m.livePlugins) || !reflect.DeepEqual(parents, m.connectorParents) || !reflect.DeepEqual(tasks, m.objects)) {
+			pluginsChanged := err == nil && !reflect.DeepEqual(plugins, m.livePlugins)
+			if pluginsChanged {
+				m.updateLivePlugins(plugins)
+				if m.preferences != nil && !m.preferences.IsDestroyed() {
+					m.preferences.Invalidate()
+				}
+			}
+			if err == nil && (!m.liveLoaded || !reflect.DeepEqual(connections, m.liveConnections) || pluginsChanged || !reflect.DeepEqual(parents, m.connectorParents) || !reflect.DeepEqual(tasks, m.objects)) {
 				m.liveConnections = connections
-				m.livePlugins = plugins
 				m.connectorParents = parents
 				m.applyLive(connections, tasks)
 				m.win.Invalidate()

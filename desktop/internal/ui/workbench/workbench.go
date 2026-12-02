@@ -53,6 +53,7 @@ type mockup struct {
 	hostPanels                                                HostPanels
 	liveConnections                                           []common.WorkbenchSnapshot
 	livePlugins                                               []services.WorkbenchPlugin
+	connectorBitmaps                                          map[string]connectorBitmap
 	liveTaskRequests                                          map[string]common.WorkbenchTaskWrite
 	liveTaskProblems                                          map[string]string
 	serverTaskOperations                                      map[string]common.WorkbenchTaskReceipt

@@ -5,8 +5,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func Symbol(c *ui.Context, name string, color ui.Color) {
-	sfsymbols.Symbol(c, name).Size(16).Natural().Color(color)
+func Symbol(c *ui.Context, name string, color ui.Color) ui.Element {
+	return sfsymbols.Symbol(c, name).Size(16).Natural().Color(color).Element
 }
 
 // IconButton uses the same name for accessibility and the tooltip.
