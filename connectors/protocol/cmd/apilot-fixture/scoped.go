@@ -36,7 +36,7 @@ func scopedFixtureDescription(description *protocol.Description) {
 		}
 	}
 	if fixtureScopeMode == "scope-edit" {
-		description.ScopeConfig.Schema = json.RawMessage(`{"type":"object","required":["target","filter"],"properties":{"target":{"type":"string"},"filter":{"type":"string","enum":["all","beta-only"]},"metadata":{"type":"object"}},"additionalProperties":false}`)
+		description.ScopeConfig.Schema = json.RawMessage(`{"type":"object","required":["target","filter"],"properties":{"target":{"type":"string"},"filter":{"type":"string","enum":["all","beta-only"]},"include_archived":{"type":"boolean","title":"Include archived"},"view":{"type":"string","title":"View","enum":["compact","expanded"]},"metadata":{"type":"object"}},"additionalProperties":false}`)
 		description.ScopeConfig.Fields["filter"] = protocol.ConfigField{Title: "Filter", Control: "select", DynamicOptions: true, DependsOn: []string{"target"}}
 	}
 	if fixtureScopeMode == "multi-endpoint2" {
@@ -197,16 +197,21 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 		return nil, protocol.Problem(protocol.AuthRequired, "account", "Synthetic account unavailable")
 	}
 	var selection struct {
-		Filter   string                     `json:"filter"`
-		Target   string                     `json:"target"`
-		Board    string                     `json:"board"`
-		Metadata map[string]json.RawMessage `json:"metadata"`
+		Filter          string                     `json:"filter"`
+		Target          string                     `json:"target"`
+		Board           string                     `json:"board"`
+		IncludeArchived *bool                      `json:"include_archived"`
+		View            *string                    `json:"view"`
+		Metadata        map[string]json.RawMessage `json:"metadata"`
 	}
 	scopeVersion := 1
 	if fixtureScopeMode == "schema2" {
 		scopeVersion = 2
 	}
 	if json.Unmarshal(scope.ScopeConfig, &selection) != nil || scope.ScopeSchemaVersion != scopeVersion || !scopedEndpointVersionAccepted(scope.EndpointConfig, scope.EndpointSchemaVersion) {
+		return nil, badScope
+	}
+	if fixtureScopeMode == "scope-edit" && selection.View != nil && *selection.View != "compact" && *selection.View != "expanded" {
 		return nil, badScope
 	}
 	if scopedMultiFixture() {

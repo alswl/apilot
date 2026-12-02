@@ -17,11 +17,13 @@ import (
 
 	"github.com/alswl/apilot/connectors/protocol"
 	"github.com/alswl/apilot/core/pkg/common"
+	"github.com/alswl/apilot/core/pkg/config"
+	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
 const scopeEditFixtureID = "synthetic-scope-edit"
 
-func openScopeEditFixture(t *testing.T, mode string) (uc01TestAPI, common.WorkbenchConnectorAuthorization, string) {
+func openScopeEditFixture(t *testing.T, mode string) (uc01TestAPI, common.WorkbenchConnectorAuthorization, string, *Runtime) {
 	t.Helper()
 	t.Setenv("APILOT_DEV_CONNECTOR_MANIFEST", "")
 	packages, dir := t.TempDir(), t.TempDir()
@@ -37,16 +39,16 @@ func openScopeEditFixture(t *testing.T, mode string) (uc01TestAPI, common.Workbe
 	if err := os.WriteFile(filepath.Join(dir, "connector-publishers.json"), trust, 0600); err != nil {
 		t.Fatal(err)
 	}
-	service, err := OpenService(dir)
+	runtime, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		if err := service.Close(); err != nil {
+		if err := runtime.Close(); err != nil {
 			t.Error(err)
 		}
 	})
-	router, _ := workbenchRouter(service)
+	router, _ := workbenchRouter(runtime.Service)
 	api := uc01TestAPI{t: t, handler: router}
 	api.call(http.MethodPost, "/plugins/import", map[string]string{"path": filepath.Join(packages, connector+"-0.1.0.apilotconnector")}, nil)
 	var auth common.WorkbenchConnectorAuthorization
@@ -54,18 +56,18 @@ func openScopeEditFixture(t *testing.T, mode string) (uc01TestAPI, common.Workbe
 	if got := api.status(auth.ID, func(a common.WorkbenchConnectorAuthorization) bool { return a.Status != "waiting" }); got.Status != "authorized" {
 		t.Fatalf("authorization: %+v", got)
 	}
-	return api, auth, dir
+	return api, auth, dir, runtime
 }
 
 func TestConnectorScopeEdit(t *testing.T) {
-	api, auth, dir := openScopeEditFixture(t, "scope-edit")
+	api, auth, dir, _ := openScopeEditFixture(t, "scope-edit")
 	router := api.handler
 	const connector = scopeEditFixtureID
 	var saved common.WorkbenchConnectorSaveResult
 	api.call(http.MethodPut, "/connector-connections", common.WorkbenchConnectorSaveInput{
 		AuthorizationID: auth.ID, EndpointSchemaVersion: 1, ScopeSchemaVersion: 1,
 		Scopes: []common.WorkbenchConnectorSelection{
-			{ScopeType: protocol.ScopeSpace, Config: map[string]any{"target": "alpha", "filter": "all"}, WriteEnabled: true},
+			{ScopeType: protocol.ScopeSpace, Config: map[string]any{"target": "alpha", "filter": "all", "include_archived": true, "view": "compact"}, WriteEnabled: true},
 			{ScopeType: protocol.ScopeProject, Config: map[string]any{"target": "beta", "filter": "all"}},
 		},
 	}, &saved)
@@ -86,6 +88,7 @@ func TestConnectorScopeEdit(t *testing.T) {
 	api.call(http.MethodGet, path, nil, &before)
 	api.call(http.MethodGet, siblingPath, nil, &beforeSibling)
 	if before.Boundary.ScopeRef != "space:alpha" || before.Boundary.Config["target"] != "alpha" || before.Boundary.Config["filter"] != "all" ||
+		before.Boundary.Config["include_archived"] != true || before.Boundary.Config["view"] != "compact" ||
 		before.ConfigSchema.Fields["filter"].Control != "select" {
 		t.Fatalf("edit read: %+v", before)
 	}
@@ -175,7 +178,7 @@ func TestConnectorScopeEdit(t *testing.T) {
 	assertPrior()
 
 	draft := common.WorkbenchConnectorScopeDraft{Revision: before.Revision, ScopeType: protocol.ScopeSpace,
-		Config:        map[string]any{"target": "beta", "filter": "beta-only", "metadata": map[string]any{"counter": json.Number("9007199254740993")}},
+		Config:        map[string]any{"target": "beta", "filter": "beta-only", "include_archived": false, "view": "expanded", "metadata": map[string]any{"counter": json.Number("9007199254740993")}},
 		SchemaVersion: before.ConfigSchema.Version}
 	assertExactCounter := func(wire json.RawMessage) {
 		t.Helper()
@@ -197,7 +200,7 @@ func TestConnectorScopeEdit(t *testing.T) {
 	assertPrior()
 	update := common.WorkbenchConnectorScopeUpdate{WorkbenchConnectorScopeDraft: draft, PreviewToken: preview.PreviewToken}
 	invalid := update
-	invalid.Config = map[string]any{"target": "beta", "filter": "invalid"}
+	invalid.Config = map[string]any{"target": "beta", "filter": "beta-only", "view": "invalid"}
 	expect(http.MethodPut, path, invalid, http.StatusBadRequest, "Connector configuration is invalid")
 	assertPrior()
 	stale := update
@@ -254,6 +257,11 @@ func TestConnectorScopeEdit(t *testing.T) {
 	}
 	api.call(http.MethodGet, path, nil, &wire)
 	assertExactCounter(wire)
+	var reopened common.WorkbenchConnectorScopeEdit
+	if err := json.Unmarshal(wire, &reopened); err != nil || reopened.Revision != updated.Revision ||
+		reopened.Boundary.Config["include_archived"] != false || reopened.Boundary.Config["view"] != "expanded" {
+		t.Fatalf("saved boolean and enum readback: %s (%v)", wire, err)
+	}
 	if updated.ScopeID != scope || updated.Revision != before.Revision+1 || updated.SyncStatus != "queued" ||
 		!reflect.DeepEqual(updated.Boundary, preview.After) {
 		t.Fatalf("saved scope: %+v", updated)
@@ -293,10 +301,116 @@ func TestConnectorScopeEdit(t *testing.T) {
 			t.Fatalf("edited scope did not full sync: %+v", candidate)
 		}
 	}
+
+}
+
+func TestConnectorScopeConfigOverview(t *testing.T) {
+	api, auth, dir, runtime := openScopeEditFixture(t, "scope-edit")
+	var saved common.WorkbenchConnectorSaveResult
+	api.call(http.MethodPut, "/connector-connections", common.WorkbenchConnectorSaveInput{
+		AuthorizationID: auth.ID, EndpointSchemaVersion: 1, ScopeSchemaVersion: 1,
+		Scopes: []common.WorkbenchConnectorSelection{
+			{ScopeType: protocol.ScopeSpace, Config: map[string]any{"target": "alpha", "filter": "all", "include_archived": false}},
+			{ScopeType: protocol.ScopeProject, Config: map[string]any{"target": "beta", "filter": "all"}},
+		},
+	}, &saved)
+	api.done(saved.ConnectionID, func(scopes map[string]common.WorkbenchConnectorScopeOverview) bool {
+		return scopes["space:alpha"].LastRun.Status == "success" && scopes["project:beta"].LastRun.Status == "success"
+	})
+	var wire json.RawMessage
+	assertAvailability := func(want bool, authState, runState string) {
+		t.Helper()
+		check := func(raw json.RawMessage, list bool) {
+			t.Helper()
+			type wireOverview struct {
+				Connection map[string]json.RawMessage
+				Scopes     []map[string]json.RawMessage
+			}
+			var result wireOverview
+			if list {
+				var rows workbenchItems[wireOverview]
+				if err := json.Unmarshal(raw, &rows); err != nil || len(rows.Items) != 1 {
+					t.Fatalf("connection list: %s (%v)", raw, err)
+				}
+				result = rows.Items[0]
+			} else if err := json.Unmarshal(raw, &result); err != nil {
+				t.Fatal(err)
+			}
+			if len(result.Scopes) != 2 || result.Connection["config_editable"] != nil ||
+				bytes.Contains(raw, []byte(`"account_ref"`)) || bytes.Contains(raw, []byte(`"synthetic-account"`)) ||
+				bytes.Contains(raw, []byte(`"include_archived"`)) || bytes.Contains(raw, []byte(`"scope_config"`)) {
+				t.Fatalf("unexpected overview contents: %s", raw)
+			}
+			if string(result.Connection["auth_state"]) != `"`+authState+`"` {
+				t.Fatalf("unexpected authorization state: %s", raw)
+			}
+			for _, row := range result.Scopes {
+				value, found := row["config_editable"]
+				if found != want || want && string(value) != "true" {
+					t.Fatalf("config_editable = %s, present = %v, want %v: %s", value, found, want, raw)
+				}
+				var run common.WorkbenchSyncRun
+				if err := json.Unmarshal(row["last_run"], &run); err != nil || run.Status != runState {
+					t.Fatalf("unexpected sync state: %s (%v)", raw, err)
+				}
+			}
+		}
+		for _, route := range []struct {
+			action, path string
+			params       any
+		}{
+			{"list", "/connector-connections", nil},
+			{"show", "/connector-connections/" + saved.ConnectionID, map[string]string{"id": saved.ConnectionID}},
+		} {
+			api.call(http.MethodGet, route.path, nil, &wire)
+			check(wire, route.action == "list")
+			raw, err := integrations.Call(config.SocketPath(dir), "workbench.connector.connection."+route.action, route.params)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check(raw, route.action == "list")
+		}
+	}
+	assertAvailability(true, "authorized", "success")
+	db, err := sql.Open("sqlite3", filepath.Join(dir, "apilot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("UPDATE workbench_sync_runs SET status='running'"); err != nil {
+		t.Fatal(err)
+	}
+	assertAvailability(true, "authorized", "running")
+	if _, err := db.Exec("UPDATE workbench_sync_runs SET status='success'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("UPDATE workbench_connector_connections SET auth_state='auth_required' WHERE id=?", saved.ConnectionID); err != nil {
+		t.Fatal(err)
+	}
+	assertAvailability(true, "auth_required", "success")
+	enable := "/plugins/" + scopeEditFixtureID + "/enabled"
+	api.call(http.MethodPut, enable, map[string]bool{"enabled": false}, nil)
+	assertAvailability(false, "auth_required", "success")
+	api.call(http.MethodPut, enable, map[string]bool{"enabled": true}, nil)
+	assertAvailability(true, "auth_required", "success")
+
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "connector-packages"), filepath.Join(dir, "unavailable-packages")); err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	api.handler, _ = workbenchRouter(restarted.Service)
+	assertAvailability(false, "auth_required", "success")
 }
 
 func TestConnectorTopFieldsPagination(t *testing.T) {
-	api, auth, dir := openScopeEditFixture(t, "scope-edit-paged")
+	api, auth, dir, _ := openScopeEditFixture(t, "scope-edit-paged")
 	var saved common.WorkbenchConnectorSaveResult
 	api.call(http.MethodPut, "/connector-connections", common.WorkbenchConnectorSaveInput{
 		AuthorizationID: auth.ID, EndpointSchemaVersion: 1, ScopeSchemaVersion: 1,

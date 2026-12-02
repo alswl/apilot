@@ -36,6 +36,24 @@ func dispatchWorkbench(s *services.Service, r Request) (any, error) {
 	case "workbench.connector.list":
 		items, err := s.WorkbenchConnectors()
 		return map[string]any{"items": items}, err
+	case "workbench.connector.connection.list":
+		items, err := s.WorkbenchConnectorConnections("")
+		return workbenchItems[common.WorkbenchConnectorOverview]{items}, err
+	case "workbench.connector.connection.show":
+		var input struct {
+			ID string `json:"id"`
+		}
+		if err := decode(r.Params, &input); err != nil {
+			return nil, err
+		}
+		if input.ID == "" {
+			return nil, common.Err("INVALID_ARGUMENT", "ID is required")
+		}
+		items, err := s.WorkbenchConnectorConnections(input.ID)
+		if err != nil {
+			return nil, err
+		}
+		return items[0], nil
 	case "workbench.task.list":
 		var q common.WorkbenchQuery
 		if err := decode(r.Params, &q); err != nil {

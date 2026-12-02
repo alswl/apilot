@@ -14,6 +14,7 @@ const (
 )
 
 type connectorJSONSchema struct {
+	ReadOnly   json.RawMessage                `json:"readOnly"`
 	WriteOnly  bool                           `json:"writeOnly"`
 	Format     string                         `json:"format"`
 	Properties map[string]connectorJSONSchema `json:"properties"`
@@ -21,6 +22,47 @@ type connectorJSONSchema struct {
 	AllOf      []connectorJSONSchema          `json:"allOf"`
 	AnyOf      []connectorJSONSchema          `json:"anyOf"`
 	OneOf      []connectorJSONSchema          `json:"oneOf"`
+}
+
+// ConnectorScopeConfigEditable reports whether the scope editor has a declared
+// selector or an ordinary field, including fields edited through the JSON form.
+func ConnectorScopeConfigEditable(config protocol.ConfigSchema) bool {
+	if len(config.Types) > 0 {
+		return true
+	}
+	var schema connectorJSONSchema
+	if json.Unmarshal(config.Schema, &schema) != nil || string(schema.ReadOnly) == "true" || schema.containsCredential(nil) {
+		return false
+	}
+	ordinary := func(key string) bool {
+		field := config.Fields[key]
+		return field.Control != "password" && field.Control != "secret" &&
+			!schema.containsCredential(map[string]any{key: nil})
+	}
+	properties := make(map[string]bool)
+	schema.scopePropertyReadOnly(properties)
+	for key, readOnly := range properties {
+		if !readOnly && ordinary(key) {
+			return true
+		}
+	}
+	for key, field := range config.Fields {
+		if _, declared := properties[key]; !declared && field.DynamicOptions && ordinary(key) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s connectorJSONSchema) scopePropertyReadOnly(properties map[string]bool) {
+	for key, field := range s.Properties {
+		properties[key] = properties[key] || string(s.ReadOnly) == "true" || string(field.ReadOnly) == "true"
+	}
+	for _, branches := range [][]connectorJSONSchema{s.AllOf, s.AnyOf, s.OneOf} {
+		for _, branch := range branches {
+			branch.scopePropertyReadOnly(properties)
+		}
+	}
 }
 
 // ConnectorConfigAllowsOrdinaryValues rejects fields declared as credentials.

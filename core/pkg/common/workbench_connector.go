@@ -144,8 +144,9 @@ type WorkbenchConnectorOverview struct {
 
 type WorkbenchConnectorScopeOverview struct {
 	WorkbenchScopeState
-	Label   string            `json:"label"`
-	LastRun *WorkbenchSyncRun `json:"last_run,omitempty"`
+	Label          string            `json:"label"`
+	LastRun        *WorkbenchSyncRun `json:"last_run,omitempty"`
+	ConfigEditable bool              `json:"config_editable,omitempty" doc:"The enabled active Connector release exposes editable scope configuration. Omitted when false. Authorization and sync state are separate."`
 }
 
 type WorkbenchTaskTopField struct {
