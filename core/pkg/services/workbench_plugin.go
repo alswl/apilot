@@ -28,6 +28,7 @@ type managedConnectorRelease struct {
 	description protocol.Description
 	trusted     bool
 	publisher   []byte
+	iconPNG     string
 }
 
 func (s *Service) registeredConnector(id string) *managedConnectorRelease {
@@ -62,6 +63,7 @@ type WorkbenchPlugin struct {
 	ScopeConfig           *protocol.ConfigSchema            `json:"scope_config,omitempty"`
 	EndpointSchemaVersion int                               `json:"endpoint_schema_version,omitempty"`
 	Writable              bool                              `json:"writable,omitempty"`
+	IconPNG               string                            `json:"icon_png,omitempty" format:"byte" maxLength:"174764" doc:"Base64-encoded PNG from the verified signed Connector package, at most 128 KiB decoded"`
 	Imported              bool                              `json:"imported,omitempty"`
 }
 
@@ -267,6 +269,7 @@ func (s *Service) workbenchPluginInfo(id string, enabled bool) WorkbenchPlugin {
 	}
 	if connector := s.registeredConnector(id); connector != nil {
 		info.Imported = connector.trusted
+		info.IconPNG = connector.iconPNG
 		if !enabled {
 			return info
 		}

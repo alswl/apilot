@@ -3,11 +3,9 @@ package integrations
 import (
 	"archive/zip"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"debug/elf"
 	"debug/macho"
 	"debug/pe"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -26,7 +24,7 @@ func StageWorkbenchConnector(path, root string) (string, error) {
 		return "", errors.New("Cannot open Connector package")
 	}
 	defer archive.Close()
-	if len(archive.File) != 3 {
+	if len(archive.File) != 3 && len(archive.File) != 4 {
 		return "", errors.New("Invalid Connector package layout")
 	}
 	dir, err := os.MkdirTemp(root, ".candidate-")
@@ -39,7 +37,7 @@ func StageWorkbenchConnector(path, root string) (string, error) {
 			os.RemoveAll(dir)
 		}
 	}()
-	limits := map[string]int64{"manifest.json": protocol.MaxLoginNotification, "manifest.sig": ed25519.SignatureSize, "connector": 128 << 20}
+	limits := map[string]int64{"manifest.json": protocol.MaxLoginNotification, "manifest.sig": ed25519.SignatureSize, "connector": 128 << 20, connectorIconName: maxConnectorIconBytes}
 	for _, entry := range archive.File {
 		limit, ok := limits[entry.Name]
 		if !ok || !entry.Mode().IsRegular() || entry.UncompressedSize64 > uint64(limit) {
@@ -48,6 +46,11 @@ func StageWorkbenchConnector(path, root string) (string, error) {
 		delete(limits, entry.Name)
 		if err := extractConnectorEntry(dir, entry, limit); err != nil {
 			return "", err
+		}
+	}
+	for name := range limits {
+		if name != connectorIconName {
+			return "", errors.New("Invalid Connector package layout")
 		}
 	}
 	success = true
@@ -106,17 +109,18 @@ func VerifySignedWorkbenchConnector(dir, trustFile string) (WorkbenchConnectorPa
 	if !ed25519.Verify(key, manifest, signature) {
 		return empty, nil, errors.New("Invalid Connector publisher signature")
 	}
-	pkg, err := LoadWorkbenchConnectorPackage(filepath.Join(dir, "manifest.json"), dir)
+	icon, err := verifySignedConnectorIcon(dir, manifest, m.ManifestVersion)
+	if err != nil {
+		return empty, nil, err
+	}
+	pkg, err := loadWorkbenchConnectorManifest(manifest, dir, m.ManifestVersion)
 	if err != nil {
 		return empty, nil, errors.New("Connector manifest, platform, protocol or executable digest is invalid")
 	}
 	if !validNativeConnector(pkg.entrypoint) {
 		return empty, nil, errors.New("Connector executable architecture does not match this platform")
 	}
-	digest := sha256.Sum256(manifest)
-	if hex.EncodeToString(digest[:]) != pkg.Digest {
-		return empty, nil, errors.New("Connector manifest changed during verification")
-	}
+	pkg.IconPNG = icon
 	return pkg, key, nil
 }
 

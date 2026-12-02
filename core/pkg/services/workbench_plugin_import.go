@@ -54,7 +54,7 @@ func (s *Service) newImportedConnector(pkg integrations.WorkbenchConnectorPackag
 	return &managedConnectorRelease{
 		process:     integrations.NewWorkbenchConnectorProcess(pkg, namespace),
 		release:     common.WorkbenchConnectorRelease{ConnectorID: pkg.Manifest.ConnectorID, ReleaseVersion: pkg.Manifest.ReleaseVersion, ProtocolVersion: protocol.Version, PackageDigest: pkg.Digest},
-		description: description, trusted: true, publisher: key,
+		description: description, trusted: true, publisher: key, iconPNG: pkg.IconPNG,
 	}, nil
 }
 
@@ -159,11 +159,14 @@ func (s *Service) ImportWorkbenchConnector(ctx context.Context, path string) (Wo
 			os.RemoveAll(dir)
 		}
 	}()
-	pkg, key, err = s.verifyImportedConnector(dir)
+	installed, installedKey, err := s.verifyImportedConnector(dir)
 	if err != nil {
 		return empty, err
 	}
-	connector, err := s.newImportedConnector(pkg, key, description)
+	if installed.Digest != pkg.Digest || !bytes.Equal(installedKey, key) {
+		return empty, common.Err("INVALID_ARGUMENT", "Connector package changed during installation")
+	}
+	connector, err := s.newImportedConnector(installed, installedKey, description)
 	if err != nil {
 		return empty, err
 	}

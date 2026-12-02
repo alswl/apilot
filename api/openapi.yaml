@@ -1464,6 +1464,11 @@ components:
         endpoint_schema_version:
           format: int64
           type: integer
+        icon_png:
+          description: Base64-encoded PNG from the verified signed Connector package, at most 128 KiB decoded
+          format: byte
+          maxLength: 174764
+          type: string
         id:
           type: string
         imported:

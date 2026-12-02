@@ -26,6 +26,7 @@ var (
 type WorkbenchConnectorPackage struct {
 	Manifest   protocol.Manifest
 	Digest     string
+	IconPNG    string
 	entrypoint string
 }
 
@@ -57,18 +58,20 @@ func DiscoverBundledWorkbenchConnectors(executable string) ([]WorkbenchConnector
 // LoadWorkbenchConnectorPackage accepts a manifest and helper directory from an
 // already trusted distribution or an explicitly selected development package.
 func LoadWorkbenchConnectorPackage(manifestPath, helpers string) (WorkbenchConnectorPackage, error) {
-	var pkg WorkbenchConnectorPackage
-	manifest, err := openConnectorFile(manifestPath, false)
+	data, err := readConnectorFile(manifestPath, protocol.MaxLoginNotification)
 	if err != nil {
-		return pkg, err
+		return WorkbenchConnectorPackage{}, err
 	}
-	defer manifest.Close()
-	data, err := io.ReadAll(io.LimitReader(manifest, protocol.MaxLoginNotification+1))
-	if err != nil || len(data) > protocol.MaxLoginNotification || json.Unmarshal(data, &pkg.Manifest) != nil {
+	return loadWorkbenchConnectorManifest(data, helpers, protocol.ManifestVersion)
+}
+
+func loadWorkbenchConnectorManifest(data []byte, helpers string, version int) (WorkbenchConnectorPackage, error) {
+	var pkg WorkbenchConnectorPackage
+	if json.Unmarshal(data, &pkg.Manifest) != nil {
 		return pkg, errConnectorManifest
 	}
 	m := pkg.Manifest
-	if m.ManifestVersion != protocol.ManifestVersion || !connectorID.MatchString(m.ConnectorID) ||
+	if m.ManifestVersion != version || !connectorID.MatchString(m.ConnectorID) ||
 		!connectorVersion.MatchString(m.ReleaseVersion) || !slices.Contains(m.ProtocolVersions, protocol.Version) ||
 		m.OS != runtime.GOOS || m.Arch != runtime.GOARCH || !filepath.IsLocal(m.Entrypoint) ||
 		filepath.Clean(m.Entrypoint) != m.Entrypoint || m.Entrypoint == "." {
@@ -78,7 +81,6 @@ func LoadWorkbenchConnectorPackage(manifestPath, helpers string) (WorkbenchConne
 	if err := pkg.verifyEntrypoint(); err != nil {
 		return WorkbenchConnectorPackage{}, err
 	}
-	// The v1 package consists of the manifest and its pinned executable.
 	digest := sha256.Sum256(data)
 	pkg.Digest = hex.EncodeToString(digest[:])
 	return pkg, nil

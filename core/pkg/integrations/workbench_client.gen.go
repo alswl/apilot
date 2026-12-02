@@ -1043,16 +1043,19 @@ type WorkbenchPlugin struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchPlugin.json
-	Schema                *string                    `json:"$schema,omitempty"`
-	Connector             string                     `json:"connector"`
-	Enabled               bool                       `json:"enabled"`
-	EndpointConfig        *ConfigSchema              `json:"endpoint_config,omitempty"`
-	EndpointSchemaVersion *int64                     `json:"endpoint_schema_version,omitempty"`
-	Id                    string                     `json:"id"`
-	Imported              *bool                      `json:"imported,omitempty"`
-	Release               *WorkbenchConnectorRelease `json:"release,omitempty"`
-	ScopeConfig           *ConfigSchema              `json:"scope_config,omitempty"`
-	Writable              *bool                      `json:"writable,omitempty"`
+	Schema                *string       `json:"$schema,omitempty"`
+	Connector             string        `json:"connector"`
+	Enabled               bool          `json:"enabled"`
+	EndpointConfig        *ConfigSchema `json:"endpoint_config,omitempty"`
+	EndpointSchemaVersion *int64        `json:"endpoint_schema_version,omitempty"`
+
+	// IconPng Base64-encoded PNG from the verified signed Connector package, at most 128 KiB decoded
+	IconPng     *[]byte                    `json:"icon_png,omitempty"`
+	Id          string                     `json:"id"`
+	Imported    *bool                      `json:"imported,omitempty"`
+	Release     *WorkbenchConnectorRelease `json:"release,omitempty"`
+	ScopeConfig *ConfigSchema              `json:"scope_config,omitempty"`
+	Writable    *bool                      `json:"writable,omitempty"`
 }
 
 // WorkbenchPluginImportInput defines model for WorkbenchPluginImportInput.

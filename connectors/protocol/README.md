@@ -105,11 +105,42 @@ after a package upgrade.
 
 ## Signed local packages
 
-An importable package is a ZIP file with three regular files at its root.
-`manifest.json` contains the Connector manifest, `connector` is the native
-executable named by its entrypoint, and `manifest.sig` contains the 64 raw
-bytes of the Ed25519 signature over the exact manifest bytes. Hash the
-finished executable before signing the manifest.
+An importable package is a ZIP file with a fixed set of regular files at its
+root. A signed manifest v1 package contains exactly `manifest.json`,
+`manifest.sig`, and `connector`. The manifest's `entrypoint` is `connector`,
+and `entrypoint_sha256` pins the finished native executable.
+`manifest.sig` contains the 64 raw bytes of the Ed25519 signature over the
+exact manifest bytes.
+
+For an icon-bearing release, use signed `manifest_version: 2` and add exactly
+one root member, `icon.png`. Add this manifest member before signing:
+
+```json
+"icon": {
+  "path": "icon.png",
+  "sha256": "<64 lowercase hexadecimal characters>"
+}
+```
+
+Hash the exact original PNG bytes. Apilot accepts a static PNG, optionally
+with transparency, up to 64 KiB uncompressed in the ZIP and 1–128 pixels per
+axis, inclusive. A transparent square at 64 × 64 pixels is suitable for
+small desktop rows. The host rejects malformed images, animation, invalid
+digests, missing resources, duplicates and unexpected ZIP members. A failed
+candidate preserves the installed release. Core validates the icon before
+the candidate identity handshake and revalidates the installed package on
+restore and re-enable.
+
+Use a three-member v1 package with the `icon` member omitted for an iconless
+release. This also removes the icon when imported as a higher release of the
+same publisher and ID. A v2 package requires a host that supports signed
+manifest v2. Older hosts reject it. The stdio protocol remains v1, and the
+bundled and explicit development manifest loaders continue to use v1.
+
+The Workbench plugin import, list and enable responses may include
+`icon_png`, a base64-encoded display PNG produced by Core from the verified
+resource. Its decoded size is at most 128 KiB. Legacy and iconless packages
+omit the field. Disabling an installed plugin retains its icon metadata.
 
 Apilot reads trusted publisher keys from `connector-publishers.json` in its
 data directory. The JSON object maps approved Connector IDs to base64-encoded
