@@ -193,16 +193,19 @@ func (m *mockup) livePluginSettings(c *ui.Context) {
 		if plugin.Release != nil {
 			title += " · " + plugin.Release.ReleaseVersion
 		}
-		enabled := plugin.Enabled
-		if ui.Checkbox(c.Key(plugin.ID), &enabled, title).Changed() {
-			if err := m.live.SetWorkbenchPluginEnabled(plugin.ID, enabled); err != nil {
-				m.livePluginProblem = common.ProtocolError(err).Message
-			} else {
-				m.livePluginProblem = ""
-				m.liveGeneration++
-				m.refreshLive()
+		ui.Row(c.Key(plugin.ID)).AlignItems(ui.Center).Gap(8).Children(func() {
+			m.installedConnectorLogo(c.Key("mark"), plugin.ID, 16)
+			enabled := plugin.Enabled
+			if ui.Checkbox(c.Key("enabled"), &enabled, title).Changed() {
+				if err := m.live.SetWorkbenchPluginEnabled(plugin.ID, enabled); err != nil {
+					m.livePluginProblem = common.ProtocolError(err).Message
+				} else {
+					m.livePluginProblem = ""
+					m.liveGeneration++
+					m.refreshLive()
+				}
 			}
-		}
+		})
 	}
 	if m.livePluginProblem != "" {
 		components.Muted(c.Key("plugin-problem"), m.livePluginProblem)

@@ -801,7 +801,7 @@ func (m *mockup) managedConnections(c *ui.Context) {
 		}
 		ui.Column(c.Key(p.ID)).FillWidth().Gap(8).Children(func() {
 			ui.Row(c.Key("account")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-				connectorLogo(c.Key("mark"), p.ConnectorID, 22)
+				m.installedConnectorLogo(c.Key("mark"), p.ConnectorID, 22)
 				title := p.EndpointRef
 				for _, scope := range parent.Scopes {
 					if conn := m.connectionByID(scope.ScopeID); conn != nil && conn.Identity != "" {
