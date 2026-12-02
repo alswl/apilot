@@ -153,6 +153,13 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 	})
 	if !open {
 		m.connectorRuns = nil
+		if m.page == connectionsPage {
+			m.syncLogRestoreFocus = p.query.ScopeID
+			if m.syncLogRestoreFocus == "" {
+				m.syncLogRestoreFocus = p.query.ConnectionID
+			}
+			c.Invalidate()
+		}
 	}
 }
 

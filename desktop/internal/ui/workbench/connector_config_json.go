@@ -100,7 +100,7 @@ func (m *mockup) connectorJSONFields(c *ui.Context, p *connectorLoginPanel) {
 		}
 		for _, field := range slices.Sorted(maps.Keys(config.schema.Fields)) {
 			meta := config.schema.Fields[field]
-			if !meta.DynamicOptions {
+			if !meta.DynamicOptions || !common.ConnectorConfigAllowsOrdinaryValues(config.schema, map[string]any{field: nil}) {
 				continue
 			}
 			title := meta.Title
