@@ -103,6 +103,25 @@ membership using the stored scope type, configuration and reference for all
 source reads and writes. Host calls carry the original saved context even
 after a package upgrade.
 
+### Saved scope configuration availability
+
+The host includes `config_editable: true` on a saved scope in Connector
+connection list and show responses over HTTP, CLI and local JSON IPC when
+the enabled active release declares a scope type or exposes an ordinary
+editable scope field. The field is
+optional. An omitted or false value means the scope does not advertise
+editable configuration. Older hosts omit it even for scopes their existing
+editor can open.
+
+The host reads this from `describe.scope_config`. Supported scalar fields can
+use static enum choices or dynamic string options. Declared ordinary
+properties and legacy dynamic option fields that use the JSON editor also
+qualify. Empty schemas without exposed fields, credential-only or read-only
+schemas without scope types, and disabled or missing releases do not advertise
+editing. Endpoint and account fields do not contribute. The overview flag
+carries no configuration values. Authorization and sync state are separate
+and still govern operations on the detailed scope configuration.
+
 ## Signed local packages
 
 An importable package is a ZIP file with a fixed set of regular files at its

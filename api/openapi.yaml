@@ -798,6 +798,9 @@ components:
       properties:
         access_state:
           type: string
+        config_editable:
+          description: The enabled active Connector release exposes editable scope configuration. Omitted when false. Authorization and sync state are separate.
+          type: boolean
         config_revision:
           format: int64
           type: integer

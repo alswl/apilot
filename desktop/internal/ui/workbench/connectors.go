@@ -57,9 +57,6 @@ func (m *mockup) connections(c *ui.Context) {
 		components.Muted(c.Key("live-error"), tr("无法读取工作台数据"))
 	}
 	ui.Row(c.Key("actions")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-		if m.connectorDesktop() && ui.Button(c.Key("import"), tr("导入连接器")).Disabled(m.connectorImportBusy).Clicked() {
-			m.importConnector()
-		}
 		ui.MenuButton(c.Key("add"), tr("添加连接"), func(menu *ui.Menu) {
 			if m.connectorDesktop() {
 				for _, plugin := range m.livePlugins {
@@ -82,12 +79,6 @@ func (m *mockup) connections(c *ui.Context) {
 			}
 		})
 	})
-	if m.connectorDesktop() {
-		m.managedConnections(c.Key("managed"))
-	}
-	if m.connectorImportStatus != "" {
-		components.Muted(c.Key("connector-import-status"), m.connectorImportStatus)
-	}
 	if m.connectorProblem != "" {
 		components.Muted(c.Key("connector-problem"), m.connectorProblem)
 	}
@@ -97,6 +88,9 @@ func (m *mockup) connections(c *ui.Context) {
 		}
 		m.connectorSummary(c.Key(m.connectionsData[i].ID), &m.connectionsData[i])
 		ui.Divider(c.Key("after-" + m.connectionsData[i].ID))
+	}
+	if m.connectorDesktop() {
+		m.managedConnections(c.Key("managed"))
 	}
 }
 
@@ -117,83 +111,125 @@ func (m *mockup) connectionGuidance(c *ui.Context, hint string) {
 	})
 }
 
-func (m *mockup) connectorSummary(c *ui.Context, conn *connection) {
-	ui.Column(c).FillWidth().Padding(8).Gap(10).Children(func() {
-		ui.Row(c.Key("header")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-			connectorLogo(c, conn.SourceKind, 22)
-			ui.Column(c).Grow(1).MinWidth(160).Gap(4).Children(func() {
-				components.Heading(c, tr(conn.Name))
-				components.Muted(c, tr(conn.ConnectorID)+" · "+tr(conn.Scope))
+type connectionRowAction struct {
+	icon, label string
+	disabled    bool
+	restore     *string
+	run         func()
+}
+
+func connectionRow(c *ui.Context, id, title, source string, logo func(*ui.Context), actions [3]connectionRowAction, details func(*ui.Context)) {
+	ui.Column(c).FillWidth().Padding(8).Gap(8).Children(func() {
+		ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			logo(c.Key("mark"))
+			ui.Column(c.Key("name")).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				components.Heading(c.Key("title"), title)
+				components.Muted(c.Key("source"), source)
 			})
-			log := components.IconButton(c.Key("log"), "list.bullet.rectangle", m.connectorLogTitle(conn)+" · "+tr(conn.Name), false)
-			if m.syncLogRestoreFocus == conn.ID {
-				log.Focus()
-				m.syncLogRestoreFocus = ""
-			}
-			if log.Clicked() {
-				m.syncLogID = conn.ID
-				m.syncDetail = common.WorkbenchSnapshot{}
-				m.syncDetailProblem = ""
-				m.refreshLive()
-			}
-			if conn.SourceKind == common.WorkbenchLocal {
-				return
-			}
-			if components.IconButton(c.Key("settings"), "gearshape", tr("连接配置")+" · "+tr(conn.Name), m.pendingSync[conn.ID]).Clicked() {
-				m.editConnector(*conn)
-			}
-			label, icon := "立即同步", "arrow.clockwise"
-			if conn.Status == "连接断开" {
-				label, icon = "重新连接", "bolt.horizontal"
-			}
-			if components.IconButton(c.Key("sync"), icon, tr(label)+" · "+tr(conn.Name), (m.framework && m.live == nil) || conn.Paused || conn.PluginDisabled || m.pendingSync[conn.ID]).Clicked() {
-				m.syncConnection(conn, m.after)
-			}
+			ui.Row(c.Key("actions")).Shrink(0).Gap(4).Children(func() {
+				for i, action := range actions {
+					if action.run == nil {
+						ui.Box(c.Key(i)).Size(32, 30)
+						continue
+					}
+					button := components.IconButton(c.Key(i), action.icon, action.label+" · "+title, action.disabled)
+					if action.restore != nil && *action.restore == id && !action.disabled {
+						button.Focus()
+						*action.restore = ""
+					}
+					if button.Clicked() {
+						action.run()
+					}
+				}
+			})
 		})
-		ui.Row(c.Key("metadata")).FillWidth().Wrap().Gap(16).Children(func() {
-			connectionField(c.Key("identity"), "person.crop.circle", tr("身份"), conn.Identity)
-			connectionField(c.Key("capabilities"), "arrow.triangle.2.circlepath", tr("能力"), conn.Capabilities)
+		details(c.Key("details"))
+	})
+}
+
+func (m *mockup) connectorSummary(c *ui.Context, conn *connection) {
+	var configure, sync connectionRowAction
+	if conn.SourceKind != common.WorkbenchLocal {
+		configure = connectionRowAction{icon: "gearshape", label: tr("连接配置"), disabled: m.pendingSync[conn.ID],
+			run: func() { m.editConnector(*conn) }}
+		label, icon := "立即同步", "arrow.clockwise"
+		if conn.Status == "连接断开" {
+			label, icon = "重新连接", "bolt.horizontal"
+		}
+		sync = connectionRowAction{icon: icon, label: tr(label),
+			disabled: (m.framework && m.live == nil) || conn.Paused || conn.PluginDisabled || m.pendingSync[conn.ID],
+			run:      func() { m.syncConnection(conn, m.after) }}
+	}
+	log := connectionRowAction{icon: "list.bullet.rectangle", label: m.connectorLogTitle(conn), restore: &m.syncLogRestoreFocus,
+		run: func() {
+			m.syncLogID = conn.ID
+			m.syncDetail = common.WorkbenchSnapshot{}
+			m.syncDetailProblem = ""
+			m.refreshLive()
+		}}
+	source := tr(conn.ConnectorID)
+	scope := tr(conn.Scope)
+	if conn.SourceKind == obsidianTasks && scope == "." {
+		scope = tr("整个 Vault")
+	}
+	if scope != "" {
+		source += " · " + scope
+	}
+	connectionRow(c, conn.ID, tr(conn.Name), source,
+		func(c *ui.Context) { connectorLogo(c, conn.SourceKind, 22) }, [3]connectionRowAction{configure, sync, log}, func(c *ui.Context) {
+			m.syncProgressView(c.Key("progress"), conn)
+			ui.Row(c.Key("metadata")).FillWidth().Wrap().Gap(16).Children(func() {
+				connectionField(c.Key("identity"), "person.crop.circle", tr("身份"), conn.Identity)
+				connectionField(c.Key("capabilities"), "arrow.triangle.2.circlepath", tr("能力"), conn.Capabilities)
+			})
 		})
-		m.syncProgressView(c.Key("progress"), conn)
+}
+
+func connectionStatusRow(c *ui.Context, status components.Status, last string) {
+	ui.Row(c).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+		components.StatusLabel(c.Key("status"), status)
+		if last != "" {
+			components.Muted(c.Key("last"), last)
+		}
 	})
 }
 
 func (m *mockup) syncProgressView(c *ui.Context, conn *connection) {
 	ui.Column(c).FillWidth().Gap(6).Children(func() {
-		if progress := m.syncPhase[conn.ID]; m.pendingSync[conn.ID] {
+		status := components.Status{Text: tr(conn.Status), Icon: "checkmark.circle", Color: c.Theme().Success}
+		if conn.Status != "同步正常" && conn.Status != "可用" {
+			status.Icon, status.Color = "exclamationmark.circle", c.Theme().Warning
+		}
+		progress, pending := m.syncPhase[conn.ID], m.pendingSync[conn.ID]
+		read := conn.ReadProgress
+		known := m.live != nil && read != nil && read.Total > 0
+		if pending {
 			phase := "读取来源"
 			if progress == 2 {
 				phase = "应用增量"
 			}
 			label := tr(phase)
-			liveProgress := conn.ReadProgress
-			known := m.live != nil && liveProgress != nil && liveProgress.Total > 0
 			if known {
-				label = fmt.Sprintf(tr("已读取 %d / %d 篇笔记"), liveProgress.Read, liveProgress.Total)
+				label = fmt.Sprintf(tr("已读取 %d / %d 篇笔记"), read.Read, read.Total)
 			}
-			components.StatusLabel(c.Key("phase"), components.Status{Text: label, Color: c.Theme().Accent, Loading: !known})
-			if known {
-				ui.Progress(c.Key("bar"), float64(liveProgress.Read)/float64(liveProgress.Total)).FillWidth().Label(tr("同步进度"))
-			} else if m.live == nil {
-				ui.Progress(c.Key("bar"), float64(progress)/3).FillWidth().Label(tr("同步进度"))
+			status = components.Status{Text: label, Color: c.Theme().Accent, Loading: !known}
+		}
+		last := tr("上次确认 ") + tr(conn.LastConfirmedAt)
+		if conn.SourceKind == common.WorkbenchLocal {
+			last = ""
+			if conn.LastConfirmedAt != "—" {
+				last = tr("上次导入 ") + conn.LastConfirmedAt
 			}
-		} else {
-			icon, color := "checkmark.circle", c.Theme().Success
-			if conn.Status != "同步正常" && conn.Status != "可用" {
-				icon, color = "exclamationmark.circle", c.Theme().Warning
-			}
-			components.StatusLabel(c.Key("status"), components.Status{Text: tr(conn.Status), Icon: icon, Color: color})
+		}
+		connectionStatusRow(c.Key("metadata"), status, last)
+		if pending && known {
+			ui.Progress(c.Key("bar"), float64(read.Read)/float64(read.Total)).FillWidth().Label(tr("同步进度"))
+		} else if pending && m.live == nil {
+			ui.Progress(c.Key("bar"), float64(progress)/3).FillWidth().Label(tr("同步进度"))
 		}
 		if conn.RateLimitUntil != nil && conn.RateLimitUntil.After(time.Now()) {
 			components.Muted(c.Key("rate-limit"), tr("GitHub 限流，等待至 ")+conn.RateLimitUntil.Local().Format("15:04:05"))
 		}
-		if conn.SourceKind == common.WorkbenchLocal {
-			if conn.LastConfirmedAt != "—" {
-				components.Muted(c, tr("上次导入 ")+conn.LastConfirmedAt)
-			}
-			return
-		}
-		components.Muted(c, tr("上次确认 ")+tr(conn.LastConfirmedAt))
 	})
 }
 
@@ -808,30 +844,6 @@ func (m *mockup) saveConnector(config connection) string {
 		m.connectionsData = append(m.connectionsData, config)
 	}
 	return ""
-}
-
-func (m *mockup) importConnector() {
-	m.connectorImportBusy = true
-	m.connectorImportStatus = ""
-	window, remote := m.win, m.live
-	title := tr("导入连接器")
-	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: window, Title: title, ButtonLabel: title})
-		var plugin services.WorkbenchPlugin
-		if err == nil && len(paths) == 1 {
-			plugin, err = connectorCall[services.WorkbenchPlugin](remote, "workbench.plugin.import", map[string]string{"path": paths[0]})
-		}
-		mygo.RunOnMain(func() {
-			m.connectorImportBusy = false
-			if err != nil {
-				m.connectorImportStatus = common.ProtocolError(err).Message
-			} else if plugin.ID != "" {
-				m.connectorImportStatus = tr("连接器已安装") + " · " + plugin.ID
-				m.refreshLive()
-			}
-			m.invalidateLiveWindow()
-		})
-	}()
 }
 
 func connectorCanAdd(plugin services.WorkbenchPlugin) bool {

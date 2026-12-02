@@ -311,7 +311,7 @@ func (m *mockup) connectorScopeEditDialog(c *ui.Context, p *connectorLoginPanel)
 	ui.Modal(c, &open, func() {
 		ui.Column(c).Width(max(280, min(width-64, 480))).Gap(12).Children(func() {
 			if edit.preview == nil {
-				components.Title(c.Key("title"), tr("配置同步范围"))
+				components.Title(c.Key("title"), tr("连接配置"))
 				components.Muted(c.Key("scope"), edit.label)
 				if edit.saved.Revision != 0 {
 					if len(p.scopeTypes) == 1 {
@@ -401,11 +401,21 @@ func connectorEditBoundary(c *ui.Context, title string, boundary common.Workbenc
 		}
 		components.Body(c.Key("boundary"), label)
 		for _, key := range slices.Sorted(maps.Keys(boundary.Config)) {
-			name := schema.Fields[key].Title
-			if name == "" {
-				name = key
-			}
+			name := scopeConfigFieldTitle(schema, key)
 			components.PropertyGrid(c.Key(key), []components.Property{{ID: key, Title: name, Value: configFieldText(boundary.Config[key])}}, 1)
 		}
 	})
+}
+
+func scopeConfigFieldTitle(schema protocol.ConfigSchema, key string) string {
+	if name := schema.Fields[key].Title; name != "" {
+		return name
+	}
+	var document struct {
+		Properties map[string]struct{ Title string } `json:"properties"`
+	}
+	if json.Unmarshal(schema.Schema, &document) == nil && document.Properties[key].Title != "" {
+		return document.Properties[key].Title
+	}
+	return key
 }

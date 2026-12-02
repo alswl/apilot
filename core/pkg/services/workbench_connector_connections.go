@@ -462,10 +462,32 @@ func (s *Service) WorkbenchConnectorConnections(id string) ([]common.WorkbenchCo
 		return nil, err
 	}
 	items, err := store.WorkbenchConnectorOverviews(id)
-	if err == nil && id != "" && len(items) == 0 {
-		err = common.Err("NOT_FOUND", "Unknown Connector connection")
+	if err != nil {
+		return nil, err
 	}
-	return items, err
+	if id != "" && len(items) == 0 {
+		return nil, common.Err("NOT_FOUND", "Unknown Connector connection")
+	}
+	// Release replacement and enablement share this lock. Observe both
+	// together when projecting the scopes.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range items {
+		item := &items[i]
+		id := item.Connection.ConnectorID
+		connector := s.registeredConnector(id)
+		if connector == nil || !common.ConnectorScopeConfigEditable(connector.description.ScopeConfig) {
+			continue
+		}
+		enabled, err := s.workbenchPluginPreference(s.managedPluginID(id))
+		if err != nil {
+			return nil, err
+		}
+		for j := range item.Scopes {
+			item.Scopes[j].ConfigEditable = enabled
+		}
+	}
+	return items, nil
 }
 
 func (s *Service) RemoveWorkbenchConnectorConnection(id string) error {

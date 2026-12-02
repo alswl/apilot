@@ -733,7 +733,10 @@ type WorkbenchConnectorScopeEdit struct {
 
 // WorkbenchConnectorScopeOverview defines model for WorkbenchConnectorScopeOverview.
 type WorkbenchConnectorScopeOverview struct {
-	AccessState     string            `json:"access_state"`
+	AccessState string `json:"access_state"`
+
+	// ConfigEditable The enabled active Connector release exposes editable scope configuration. Omitted when false. Authorization and sync state are separate.
+	ConfigEditable  *bool             `json:"config_editable,omitempty"`
 	ConfigRevision  int64             `json:"config_revision"`
 	ConnectionId    string            `json:"connection_id"`
 	Label           string            `json:"label"`

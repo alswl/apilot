@@ -1346,11 +1346,9 @@ func (m *mockup) after(delay time.Duration, complete func()) {
 }
 
 func connectionField(c *ui.Context, icon, label, value string) {
-	ui.Column(c).Grow(1).Gap(6).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			components.Symbol(c, icon, c.Theme().TextMuted)
-			components.Muted(c, label)
-		})
+	ui.Row(c).Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
+		components.Symbol(c, icon, c.Theme().TextMuted)
+		components.Muted(c, label)
 		ui.Text(c, tr(value)).FontSize(13)
 	})
 }

@@ -176,6 +176,18 @@ func (m *mockup) keyboardSettings(c *ui.Context) {
 }
 
 func (m *mockup) livePluginSettings(c *ui.Context) {
+	if m.connectorDesktop() {
+		ui.Row(c.Key("extension-actions")).FillWidth().Justify(ui.End).Children(func() {
+			if ui.Button(c.Key("import"), tr("导入连接器")).Disabled(m.connectorImportBusy).Clicked() {
+				m.importConnector()
+			}
+		})
+		if m.connectorImportBusy {
+			components.StatusLabel(c.Key("import-busy"), components.Status{Text: tr("正在导入连接器…"), Loading: true, Color: c.Theme().TextMuted})
+		} else if m.connectorImportStatus != "" {
+			components.Muted(c.Key("import-result"), m.connectorImportStatus)
+		}
+	}
 	for _, plugin := range m.livePlugins {
 		if !m.visibleConnectorKind(plugin.ID) {
 			continue
@@ -196,13 +208,13 @@ func (m *mockup) livePluginSettings(c *ui.Context) {
 		ui.Row(c.Key(plugin.ID)).AlignItems(ui.Center).Gap(8).Children(func() {
 			m.installedConnectorLogo(c.Key("mark"), plugin.ID, 16)
 			enabled := plugin.Enabled
-			if ui.Checkbox(c.Key("enabled"), &enabled, title).Changed() {
-				if err := m.live.SetWorkbenchPluginEnabled(plugin.ID, enabled); err != nil {
+			if ui.Checkbox(c.Key("enabled"), &enabled, title).Disabled(m.connectorImportBusy).Changed() {
+				updated, err := connectorCall[services.WorkbenchPlugin](m.live, "workbench.plugin.set", map[string]any{"id": plugin.ID, "enabled": enabled})
+				if err != nil {
 					m.livePluginProblem = common.ProtocolError(err).Message
 				} else {
 					m.livePluginProblem = ""
-					m.liveGeneration++
-					m.refreshLive()
+					m.applyPluginResult(updated)
 				}
 			}
 		})
@@ -210,4 +222,48 @@ func (m *mockup) livePluginSettings(c *ui.Context) {
 	if m.livePluginProblem != "" {
 		components.Muted(c.Key("plugin-problem"), m.livePluginProblem)
 	}
+}
+
+func (m *mockup) importConnector() {
+	window, remote := m.preferences, m.live
+	if window == nil || window.IsDestroyed() || remote == nil {
+		return
+	}
+	m.connectorImportBusy, m.connectorImportStatus = true, ""
+	title := tr("导入连接器")
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: window, Title: title, ButtonLabel: title,
+			Filters: []mygo.FileFilter{{Name: title, Extensions: []string{"apilotconnector"}}}})
+		var plugin services.WorkbenchPlugin
+		if err == nil && len(paths) == 1 {
+			plugin, err = connectorCall[services.WorkbenchPlugin](remote, "workbench.plugin.import", map[string]string{"path": paths[0]})
+		}
+		mygo.RunOnMain(func() {
+			m.finishConnectorImport(plugin, err)
+			m.invalidateWindows()
+		})
+	}()
+}
+
+func (m *mockup) finishConnectorImport(plugin services.WorkbenchPlugin, err error) {
+	m.connectorImportBusy = false
+	if err != nil {
+		m.connectorImportStatus = tr("无法导入连接器") + " · " + common.ProtocolError(err).Message
+	} else if plugin.ID != "" {
+		m.connectorImportStatus = tr("连接器已安装") + " · " + connectorLabel(plugin.ID)
+		m.applyPluginResult(plugin)
+	}
+}
+
+func (m *mockup) applyPluginResult(plugin services.WorkbenchPlugin) {
+	plugins := slices.Clone(m.livePlugins)
+	if index := slices.IndexFunc(plugins, func(current services.WorkbenchPlugin) bool { return current.ID == plugin.ID }); index >= 0 {
+		plugins[index] = plugin
+	} else {
+		plugins = append(plugins, plugin)
+	}
+	m.updateLivePlugins(plugins)
+	m.liveGeneration++
+	m.refreshLive()
+	m.invalidateLiveWindow()
 }

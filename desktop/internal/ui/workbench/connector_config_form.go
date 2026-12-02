@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/alswl/apilot/connectors/protocol"
+	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/services"
 	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo/ui"
@@ -33,9 +34,9 @@ func newConnectorConfigForm(plugin services.WorkbenchPlugin) *connectorConfigFor
 	return buildConnectorConfigForm(plugin, false)
 }
 
-func buildConnectorConfigForm(plugin services.WorkbenchPlugin, exactNumbers bool) *connectorConfigForm {
+func buildConnectorConfigForm(plugin services.WorkbenchPlugin, editingScope bool) *connectorConfigForm {
 	decodeProperty := json.Unmarshal
-	if exactNumbers {
+	if editingScope {
 		decodeProperty = decodeScopeEditJSON
 	}
 	if plugin.EndpointConfig == nil || plugin.ScopeConfig == nil {
@@ -76,7 +77,14 @@ func buildConnectorConfigForm(plugin services.WorkbenchPlugin, exactNumbers bool
 				ReadOnly  bool   `json:"readOnly"`
 				Default   any    `json:"default"`
 			}
-			if decodeProperty(schema.Properties[key], &property) != nil || property.WriteOnly || property.ReadOnly || property.Format == "password" {
+			if decodeProperty(schema.Properties[key], &property) != nil {
+				return nil
+			}
+			if editingScope && config.level == "scope" &&
+				(property.ReadOnly || !common.ConnectorConfigAllowsOrdinaryValues(config.schema, map[string]any{key: nil})) {
+				continue
+			}
+			if property.WriteOnly || property.ReadOnly || property.Format == "password" {
 				return nil
 			}
 			field := connectorConfigField{key: key, kind: property.Type, level: config.level, meta: config.schema.Fields[key],

@@ -810,7 +810,11 @@ func (m *mockup) managedConnections(c *ui.Context) {
 					}
 				}
 				components.Heading(c.Key("title"), title)
-				components.Muted(c.Key("count"), fmt.Sprintf(tr("%d 个同步范围"), len(parent.Scopes)))
+				count := fmt.Sprintf(tr("%d 个同步范围"), len(parent.Scopes))
+				if len(parent.Scopes) == 1 {
+					count = tr("1 个同步范围")
+				}
+				components.Muted(c.Key("count"), count)
 				if disabled {
 					components.Muted(c.Key("disabled"), tr("插件已停用"))
 				} else if p.AuthState != "authorized" {
@@ -845,85 +849,110 @@ func (m *mockup) managedConnections(c *ui.Context) {
 				if ui.Button(c.Key("relogin"), tr("重新登录原账号")).Disabled(disabled).Clicked() {
 					m.openConnectorLogin(p.ConnectorID, p.ID)
 				}
-				if ui.Button(c.Key("logs"), tr("同步日志")).Clicked() {
+				logs := ui.Button(c.Key("logs"), tr("同步日志"))
+				if m.syncLogRestoreFocus == p.ID {
+					logs.Focus()
+					m.syncLogRestoreFocus = ""
+				}
+				if logs.Clicked() {
 					m.openConnectorRuns(common.WorkbenchSyncQuery{ConnectionID: p.ID}, "")
 				}
 			})
 			if m.expandedConnectors[p.ID] {
 				for _, scope := range parent.Scopes {
-					m.managedScope(c.Key(scope.ScopeID), scope, disabled)
+					m.managedScope(c.Key(scope.ScopeID), p, scope, disabled)
+					ui.Divider(c.Key("after-" + scope.ScopeID))
 				}
+			} else {
+				ui.Divider(c.Key("separator"))
 			}
-			ui.Divider(c.Key("separator"))
 		})
 	}
 }
 
-func (m *mockup) managedScope(c *ui.Context, scope common.WorkbenchConnectorScopeOverview, disabled bool) {
-	ui.Column(c).FillWidth().Padding(8).Gap(4).Children(func() {
-		ui.Row(c.Key("row")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-			components.Heading(c.Key("name"), scope.Label)
-			switch scope.ScopeType {
-			case protocol.ScopeProject:
-				components.Muted(c.Key("scope-type"), tr("项目"))
-			case protocol.ScopeSpace:
-				components.Muted(c.Key("scope-type"), tr("空间"))
-			}
-			status := scope.AccessState
-			if scope.LastRun != nil {
-				status = scope.LastRun.Status
-			}
-			if scope.AccessState == "auth_required" || scope.AccessState == "access_denied" {
-				status = scope.AccessState
-			}
-			components.Muted(c.Key("status"), connectorStatus(status))
-			if ui.Button(c.Key("tasks"), tr("查看任务")).Clicked() {
-				m.navigate(tasksPage)
-				m.sourceFilter, m.sourceFilterID = scope.Label, scope.ScopeID
-				m.taskPageIndex = 0
-			}
-			if conn := m.connectionByID(scope.ScopeID); conn != nil && m.connectorCanWrite(conn.SourceKind) {
-				write := conn.WriteEnabled
-				if ui.Checkbox(c.Key("write"), &write, tr("允许回写")).Disabled(disabled).Changed() {
-					m.toggleConnectorScopeWrite(conn, write)
+func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorConnection, scope common.WorkbenchConnectorScopeOverview, disabled bool) {
+	source := connectorLabel(parent.ConnectorID)
+	if kind := scopeTypeLabel(scope.ScopeType); kind != "" {
+		source += " · " + kind
+	}
+	busy := m.pendingSync[scope.ScopeID]
+	status, rateLimited := scope.AccessState, false
+	if run := scope.LastRun; run != nil {
+		status = run.Status
+		busy = busy || run.Status == "running" || run.Status == "queued"
+		rateLimited = run.RetryAt != nil && time.Now().Before(*run.RetryAt)
+	}
+	needsAuth := parent.AuthState != "authorized" || scope.AccessState == "auth_required"
+	switch {
+	case disabled:
+		status = "disabled"
+	case needsAuth:
+		status = "auth_required"
+	case scope.AccessState == "access_denied":
+		status = scope.AccessState
+	case busy:
+		status = "running"
+	}
+	var configure connectionRowAction
+	if scope.ConfigEditable && !disabled {
+		configure = connectionRowAction{icon: "gearshape", label: tr("连接配置"), disabled: busy || needsAuth,
+			restore: &m.connectorScopeFocus, run: func() { m.openConnectorScopeEdit(scope) }}
+	}
+	sync := connectionRowAction{icon: "arrow.clockwise", label: tr("立即同步"), disabled: disabled || needsAuth || busy || rateLimited,
+		run: func() {
+			m.pendingSync[scope.ScopeID] = true
+			connectorUIRequest[map[string]any](m, "workbench.sync.run", map[string]string{"id": scope.ScopeID}, func(_ map[string]any, err error) {
+				m.connectorProblem = ""
+				if err != nil {
+					delete(m.pendingSync, scope.ScopeID)
+					m.connectorProblem = common.ProtocolError(err).Message
 				}
+				m.refreshLive()
+			})
+		}}
+	log := connectionRowAction{icon: "list.bullet.rectangle", label: tr("同步日志"), restore: &m.syncLogRestoreFocus,
+		run: func() { m.openConnectorRuns(common.WorkbenchSyncQuery{ScopeID: scope.ScopeID}, "") }}
+	connectionRow(c, scope.ScopeID, scope.Label, source,
+		func(c *ui.Context) { m.installedConnectorLogo(c, parent.ConnectorID, 22) }, [3]connectionRowAction{configure, sync, log}, func(c *ui.Context) {
+			state := components.Status{Text: connectorStatus(status), Color: c.Theme().TextMuted}
+			switch status {
+			case "disabled":
+				state.Text = tr("插件已停用")
+			case "auth_required", "access_denied":
+				state.Icon, state.Color = "exclamationmark.circle", c.Theme().Warning
+			case "running", "queued":
+				state.Loading, state.Color = true, c.Theme().Accent
+			case "available", "success":
+				state.Icon, state.Color = "checkmark.circle", c.Theme().Success
 			}
-			if m.connectorDesktop() {
-				button := ui.Button(c.Key("edit-scope"), tr("配置同步范围")).Disabled(disabled || scope.AccessState == "auth_required")
+			last := ""
+			if scope.LastSuccess != nil {
+				last = tr("上次确认 ") + scope.LastSuccess.Local().Format(time.DateTime)
+			}
+			connectionStatusRow(c.Key("metadata"), state, last)
+			ui.Row(c.Key("scope-actions")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
+				tasks := ui.Button(c.Key("tasks"), tr("查看任务")).Label(tr("查看任务") + " · " + scope.Label)
 				if m.connectorScopeFocus == scope.ScopeID {
-					button.Focus()
+					tasks.Focus()
 					m.connectorScopeFocus = ""
 				}
-				if button.Clicked() {
-					m.openConnectorScopeEdit(scope)
+				if tasks.Clicked() {
+					m.navigate(tasksPage)
+					m.sourceFilter, m.sourceFilterID = scope.Label, scope.ScopeID
+					m.taskPageIndex = 0
 				}
-			}
-			if ui.Button(c.Key("mapping"), tr("字段映射")).Disabled(disabled || scope.AccessState != "available").Clicked() {
-				m.openConnectorMapping(scope.ScopeID, "")
-			}
-			retryBlocked := disabled || scope.AccessState == "auth_required" || m.pendingSync[scope.ScopeID]
-			if scope.LastRun != nil && scope.LastRun.RetryAt != nil {
-				retryBlocked = retryBlocked || time.Now().Before(*scope.LastRun.RetryAt)
-			}
-			if ui.Button(c.Key("sync"), tr("立即同步")).Disabled(retryBlocked).Clicked() {
-				m.pendingSync[scope.ScopeID] = true
-				connectorUIRequest[map[string]any](m, "workbench.sync.run", map[string]string{"id": scope.ScopeID}, func(_ map[string]any, err error) {
-					m.connectorProblem = ""
-					if err != nil {
-						delete(m.pendingSync, scope.ScopeID)
-						m.connectorProblem = common.ProtocolError(err).Message
+				if conn := m.connectionByID(scope.ScopeID); conn != nil && m.connectorCanWrite(conn.SourceKind) {
+					write := conn.WriteEnabled
+					if ui.Checkbox(c.Key("write"), &write, tr("允许回写")).Disabled(disabled).Changed() {
+						m.toggleConnectorScopeWrite(conn, write)
 					}
-					m.refreshLive()
-				})
-			}
-			if ui.Button(c.Key("logs"), tr("同步日志")).Clicked() {
-				m.openConnectorRuns(common.WorkbenchSyncQuery{ScopeID: scope.ScopeID}, "")
-			}
+				}
+				if ui.Button(c.Key("mapping"), tr("字段映射")).Label(tr("字段映射") + " · " + scope.Label).
+					Disabled(disabled || scope.AccessState != "available").Clicked() {
+					m.openConnectorMapping(scope.ScopeID, "")
+				}
+			})
 		})
-		if scope.LastSuccess != nil {
-			components.Muted(c.Key("last"), scope.LastSuccess.Local().Format(time.DateTime))
-		}
-	})
 }
 
 func connectorLabel(id string) string {

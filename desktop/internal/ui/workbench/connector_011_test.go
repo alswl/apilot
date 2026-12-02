@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ func connectorUIFixture() *mockup {
 	now := time.Date(2026, 11, 23, 9, 30, 0, 0, time.Local)
 	makeScope := func(id, name, status string) common.WorkbenchConnectorScopeOverview {
 		return common.WorkbenchConnectorScopeOverview{WorkbenchScopeState: common.WorkbenchScopeState{ScopeID: id, ConnectionID: "parent", AccessState: "available", LastSuccess: &now},
-			Label: name, LastRun: &common.WorkbenchSyncRun{ID: "run-" + id, ScopeID: id, ConnectionID: "parent", ConnectorID: managedGitHub, Mode: "full", Status: status,
+			Label: name, ConfigEditable: true, LastRun: &common.WorkbenchSyncRun{ID: "run-" + id, ScopeID: id, ConnectionID: "parent", ConnectorID: managedGitHub, Mode: "full", Status: status,
 				StartedAt: now, Requests: 2, Pages: 1, Fetched: 2, Changed: 2, UsageComplete: status == "success"}}
 	}
 	m.connectorParents = []common.WorkbenchConnectorOverview{{Connection: common.WorkbenchConnectorConnection{ID: "parent", ConnectorID: managedGitHub, EndpointRef: "github.com", AuthState: "authorized"},
@@ -44,6 +45,104 @@ func connectorUIFixture() *mockup {
 		{ID: "hidden2", Kind: managedFixture, ConnectionID: "fixture", Title: "Hidden fixture task"},
 	})
 	return m
+}
+
+func TestConnectorScopeRowsAtAdaptiveSizes(t *testing.T) {
+	previous := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(previous) })
+	for _, en := range []bool{false, true} {
+		englishUI.Store(en)
+		for _, size := range [][2]int{{1190, 730}, {860, 580}, {680, 580}} {
+			m := connectorUIFixture()
+			m.page = connectionsPage
+			parent := &m.connectorParents[0]
+			parent.Scopes[1].ConfigEditable = false
+			view := ui.NewTester(m.connections, size[0], size[1])
+			action := func(name string) ui.AccessInfo {
+				t.Helper()
+				item, ok := view.AccessByRole(ui.RoleButton, name)
+				if !ok || item.Offscreen {
+					t.Fatalf("unavailable action %q at %v (English %v): %+v", name, size, en, item)
+				}
+				return item
+			}
+			gear := tr("连接配置") + " · example/pay"
+			builtin := action(tr("连接配置") + " · Work vault")
+			if scope := action(gear); scope.Bounds.X != builtin.Bounds.X || scope.Disabled {
+				t.Fatalf("scope gear should align with the Obsidian gear at %v: %+v %+v", size, scope, builtin)
+			}
+			if _, ok := view.Access(tr("连接配置") + " · example/ops"); ok {
+				t.Fatal("scope without an editor exposed a gear")
+			}
+			action(tr("查看任务") + " · example/ops")
+			action(tr("同步日志") + " · example/ops")
+
+			m.connectorScopeFocus = "pay"
+			view.Frame()
+			if !action(gear).Focused {
+				t.Fatal("editor close should restore focus to its gear")
+			}
+			parent.Scopes[0].LastRun.Status = "running"
+			view.Frame()
+			if !action(gear).Disabled || !action(tr("立即同步")+" · example/pay").Disabled || !view.HasText(connectorStatus("running")) {
+				t.Fatal("running scope should keep a disabled gear and show sync status")
+			}
+			parent.Scopes[0].LastRun.Status = "success"
+			parent.Connection.AuthState = "auth_required"
+			view.Frame()
+			if !action(gear).Disabled || !view.HasText(connectorStatus("auth_required")) {
+				t.Fatal("reauthorization should keep a disabled gear and show the reason")
+			}
+			m.livePlugins[0].Enabled = false
+			m.connectorScopeFocus = "pay"
+			view.Frame()
+			if _, ok := view.Access(gear); ok || !action(tr("查看任务")+" · example/pay").Focused {
+				t.Fatal("disabled release should omit the gear and return focus to the scope's task action")
+			}
+		}
+	}
+}
+
+func TestConnectorImportResultUpdatesExtensionsAndAddMenu(t *testing.T) {
+	m := connectorUIFixture()
+	m.liveBusy = true
+	m.page = connectionsPage
+	m.settingsTab = 2
+	m.connectorImportBusy = true
+	settings := ui.NewTester(m.settings, 620, 480)
+	connections := ui.NewTester(m.connections, 680, 580)
+	if action, ok := settings.Access(tr("导入连接器")); !ok || !action.Disabled || !settings.HasText(tr("正在导入连接器…")) {
+		t.Fatal("Extensions should own the import action and show progress")
+	}
+	if _, ok := connections.Access(tr("导入连接器")); ok {
+		t.Fatal("Connections exposes Import Connector")
+	}
+	m.finishConnectorImport(services.WorkbenchPlugin{}, common.Err("INVALID_ARGUMENT", "Synthetic signature error"))
+	settings.Frame()
+	if !settings.HasText(tr("无法导入连接器") + " · Synthetic signature error") {
+		t.Fatal("Extensions did not show the import failure")
+	}
+	plugin := services.WorkbenchPlugin{ID: "synthetic-extension", Imported: true, Enabled: true,
+		Release: &common.WorkbenchConnectorRelease{ConnectorID: "synthetic-extension", ReleaseVersion: "0.1.0"}}
+	m.finishConnectorImport(plugin, nil)
+	settings.Frame()
+	row, ok := settings.AccessByRole(ui.RoleCheckBox, "synthetic-extension · 0.1.0")
+	if !ok || !row.Checked || !settings.HasText(tr("连接器已安装")+" · synthetic-extension") || !m.liveQueued {
+		t.Fatal("the result should populate the installed row before the queued refresh")
+	}
+	connections.Frame()
+	click(t, connections, tr("添加连接"))
+	if !slices.Contains(connections.Menu(), plugin.ID) {
+		t.Fatal("installed Connector missing from Add connection")
+	}
+	connections.Key(0, ui.KeyEscape)
+	plugin.Enabled = false
+	m.applyPluginResult(plugin)
+	connections.Frame()
+	click(t, connections, tr("添加连接"))
+	if slices.Contains(connections.Menu(), plugin.ID) {
+		t.Fatal("disabled Connector still offered in Add connection")
+	}
 }
 
 func TestConnector011DesktopScopeNavigationAndVisibility(t *testing.T) {

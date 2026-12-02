@@ -104,6 +104,35 @@ func TestConnectorScopeLegacyTypeAndExactDraft(t *testing.T) {
 	}
 }
 
+func TestConnectorScopeShowsOrdinaryFieldsWithoutCredentials(t *testing.T) {
+	var saved common.WorkbenchConnectorScopeEdit
+	if err := decodeScopeEditJSON([]byte(`{"scope_id":"scope","revision":1,"boundary":{"scope_ref":"alpha","label":"Alpha","config":{"archive":false,"view":"basic"}},"scope_schema":{"version":1,"schema":{"type":"object","properties":{"archive":{"type":"boolean","title":"Include closed"},"view":{"type":"string","title":"Detail level","enum":["basic","expanded"]},"credentials":{"type":"string","title":"Credential","writeOnly":true},"display_id":{"type":"string","title":"Display ID","readOnly":true}}},"fields":{"credentials":{"control":"secret","dynamic_options":true}}}}`), &saved); err != nil {
+		t.Fatal(err)
+	}
+	plugin := services.WorkbenchPlugin{ScopeConfig: &saved.ConfigSchema, EndpointConfig: &protocol.ConfigSchema{Schema: json.RawMessage(`{"type":"object"}`)}}
+	form := buildConnectorConfigForm(plugin, true)
+	if form == nil || len(form.fields) != 2 {
+		t.Fatalf("expected only the two ordinary native controls: %+v", form)
+	}
+	form.scope = saved.Boundary.Config
+	panel := &connectorLoginPanel{edit: &connectorScopeEditor{id: saved.ScopeID, saved: saved}, form: form, reuseEndpoint: true,
+		scopeConfig: &saved.ConfigSchema}
+	m := &mockup{connectorLogin: panel}
+	view := ui.NewTester(m.connectorLoginDialog, 860, 580)
+	for _, label := range []string{"Include closed", "Detail level", "basic", "expanded"} {
+		if !view.HasText(label) {
+			t.Fatalf("missing scope control %q: %v", label, view.Texts())
+		}
+	}
+	if view.HasText("Credential") || view.HasText("Display ID") {
+		t.Fatal("credential or computed field rendered as editable configuration")
+	}
+	draft, ok := panel.scopeEditDraft()
+	if !ok || draft.Config["archive"] != false || draft.Config["view"] != "basic" {
+		t.Fatalf("lost the ordinary saved values: %+v", draft)
+	}
+}
+
 func TestConnectorScopeStaleKeepsDraftForReload(t *testing.T) {
 	oldLocale := englishUI.Swap(false)
 	t.Cleanup(func() { englishUI.Store(oldLocale) })
