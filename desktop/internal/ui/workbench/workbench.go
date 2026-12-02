@@ -797,9 +797,10 @@ func (m *mockup) taskRows() []int {
 			rows = append(rows, i)
 		}
 	}
+	sortOrder := m.effectiveLegacyTaskSort()
 	column := 0
 	for i, candidate := range taskColumns {
-		if candidate.ID == m.taskSort.Column {
+		if candidate.ID == sortOrder.Column {
 			column = i
 			break
 		}
@@ -842,7 +843,7 @@ func (m *mockup) taskRows() []int {
 		default:
 			order = strings.Compare(m.taskValues(a)[column], m.taskValues(b)[column])
 		}
-		if m.taskSort.Descending {
+		if sortOrder.Descending {
 			return order > 0
 		}
 		return order < 0

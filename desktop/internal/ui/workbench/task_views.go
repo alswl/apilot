@@ -412,6 +412,13 @@ func (m *mockup) taskColumnAvailable(id string) bool {
 	}
 }
 
+func (m *mockup) effectiveLegacyTaskSort() ui.SortOrder {
+	if !m.taskColumnAvailable(m.taskSort.Column) {
+		return ui.SortOrder{Column: "title"}
+	}
+	return m.taskSort
+}
+
 func (m *mockup) taskColumnVisible(id string) bool {
 	if !m.taskColumnAvailable(id) {
 		return false
@@ -498,9 +505,13 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 	if len(groups) == 0 {
 		groups = []components.TableGroup{{}}
 	}
-	m.taskTable.Sort = &m.taskSort
+	sortOrder := m.effectiveLegacyTaskSort()
+	m.taskTable.Sort = &sortOrder
 	m.taskTable.HeaderMenu = m.taskColumnMenu
 	result := components.GroupedTables(c, &m.taskTable, m.taskGroupTables, columns, groups, m.taskSelection, len(rows) > 0 && m.restoreTaskFocus, m.layout.revealSelection)
+	if sortOrder != m.effectiveLegacyTaskSort() {
+		m.taskSort = sortOrder
+	}
 	m.layout.revealSelection = false
 	if m.unifiedTasks() && result.SelectedID != "" && result.SelectedID != m.taskSelection {
 		m.closeInspector()

@@ -2,7 +2,6 @@ package workbench
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/alswl/apilot/core/pkg/common"
@@ -11,7 +10,11 @@ import (
 )
 
 func (m *mockup) customQueryRows() []int {
-	result := m.customQuery.result
+	view := m.activeTaskQuery()
+	if view == nil {
+		return nil
+	}
+	result := m.taskQueryDisplayResult(*view)
 	if result == nil {
 		return nil
 	}
@@ -24,42 +27,16 @@ func (m *mockup) customQueryRows() []int {
 	return rows
 }
 
-func (m *mockup) queryNativeDisplayFields(result *common.WorkbenchTaskQueryResult) []common.WorkbenchQueryFieldInfo {
-	_, sourceID := m.taskViewSource()
-	if m.connectionByID(sourceID) == nil {
-		return nil
-	}
-	for _, source := range result.Sources {
-		if source.ID == sourceID {
-			return source.NativeFields
-		}
-	}
-	return nil
-}
-
-func taskQueryDisplayFieldAvailable(id string, native []common.WorkbenchQueryFieldInfo) bool {
-	return !strings.HasPrefix(id, "native.") || slices.ContainsFunc(native, func(field common.WorkbenchQueryFieldInfo) bool {
-		return field.ID == id && field.Display
-	})
-}
-
 func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
-	result := q.result
+	result := m.taskQueryDisplayResult(view)
 	if result == nil {
 		if q.diagnostic != "" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
 			m.invalidateTaskQuery()
 		}
 		return
 	}
-	display := view.List
-	if m.taskBoard {
-		display = view.Board
-	}
-	native := m.queryNativeDisplayFields(result)
-	display.Fields = slices.DeleteFunc(slices.Clone(display.Fields), func(id string) bool {
-		return !taskQueryDisplayFieldAvailable(id, native)
-	})
+	display := m.effectiveTaskQueryDisplay(view, result)
 	ui.Row(c).Fill().MinHeight(0).MinWidth(0).Gap(10).Children(func() {
 		if display.SliceBy != "" {
 			m.customQuerySlices(c.Key("slices"), result)
