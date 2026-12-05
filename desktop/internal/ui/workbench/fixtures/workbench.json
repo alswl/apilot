@@ -139,14 +139,6 @@
       "search_aliases": [
         "obsidian"
       ],
-      "search_fields": [
-        "path",
-        "section",
-        "start",
-        "scheduled",
-        "done",
-        "checkbox"
-      ],
       "scope": "支付项目",
       "identity": "本人（个人 vault）",
       "capabilities": "文件变化 · 增量读取 · 回写",

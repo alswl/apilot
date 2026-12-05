@@ -269,6 +269,8 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 	ctx, cancel := context.WithCancel(context.Background())
 	q.cancel = cancel
 	fallback, hadFallback := q.effective[id]
+	saved := m.currentSavedView()
+	editingExpression := saved == nil || saved.Query == nil || saved.Query.Expression != view.Expression
 	conversion, converting := q.conversion[id]
 	go func() {
 		timer := time.NewTimer(delay)
@@ -293,7 +295,8 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 		}
 		if err != nil && common.ProtocolError(err).Code == "INVALID_ARGUMENT" {
 			diagnostic = err.Error()
-			if hadFallback && fallback.QuerySyntax == input.QuerySyntax && fallback.Expression != input.Expression {
+			if editingExpression && hadFallback && slices.Equal(fallback.SourceIDs, input.SourceIDs) &&
+				fallback.QuerySyntax == input.QuerySyntax && fallback.Expression != input.Expression {
 				safe := input
 				safe.Expression = fallback.Expression
 				result, actual, err = loadCustomQuery(ctx, remote, safe, page)

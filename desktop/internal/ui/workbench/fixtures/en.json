@@ -86,6 +86,7 @@
   "Issues 写入 · Webhook": "Issue updates · Webhooks",
   "Now 场景": "Now scenario",
   "Obsidian Tasks · 已启用（演示）": "Obsidian Tasks · Enabled (mock)",
+  "Obsidian 搜索字段已停用，请改用任务字段或自定义映射。": "This Obsidian search field was retired. Use a task field or a custom mapping.",
   "Obsidian 标签": "Obsidian tags",
   "Obsidian 标签不能包含空格：": "Obsidian tags cannot contain spaces: ",
   "PAY-40  退款状态说明已更新": "PAY-40  Refund status notes updated",

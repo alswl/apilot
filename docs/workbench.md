@@ -92,7 +92,7 @@ GitHub 授权可用 `workbench github authorization start` 发起，`show ID` �
 
 如需调整高级参数，可在 Apilot 数据目录创建 `obsidian-sync.json`，重启服务后生效。`scan_interval_seconds` 范围为 1–86400，`scan_timeout_seconds` 范围为 1–3600，`max_retries` 范围为 0–100。未填写的字段使用默认策略；文件无效时使用默认值并记录诊断。
 
-Obsidian 任务详情显示文件名、vault 内路径、章节和行号，并可用「在 Obsidian 中打开」打开原笔记。「活动」记录导入和已确认的任务状态变化。任务搜索支持 Obsidian Tasks 的 Emoji 和 Dataview 字段，例如 `file:Release.md`、`scheduled:2026-11-24`、`has:recurrence`、`depends_on:=deploy`。点来源图标只看该连接，再点一次恢复全部来源。
+Obsidian 任务详情显示文件名、vault 内路径、章节和行号，并可用「在 Obsidian 中打开」打开原笔记。「活动」记录导入和已确认的任务状态变化。点来源图标只看该连接，再点一次恢复全部来源。用任务标题、状态或标签查找任务。已停用的来源专用条件会在打开保存视图时提示修改，原查询可继续编辑。
 
 Obsidian 的 `[ ]`、`[/]`、`[x]` 和 `[-]` 默认分别识别为待处理、进行中、已完成和不计划处理，并使用不同状态图示。连接中配置的自定义符号映射优先于默认值；其他未配置符号显示为未知状态。当前来源回写动作支持完成与重开；其他状态可在 Obsidian 中调整后同步到工作台。
 
@@ -157,7 +157,7 @@ Now 顶部的「待我评审的 GitHub PR」显示已连接仓库中当前仍直
 
 | 来源 | 可试的操作 |
 | --- | --- |
-| Obsidian Tasks | 搜索 `source:obsidian has:scheduled`。查看文档路径和章节，编辑优先级、开始、计划或截止日期。从 vault 标签选择，或添加 `payments/refund` 这样的嵌套标签。 |
+| Obsidian Tasks | 选择 Obsidian 来源后按标题、状态或标签筛选。查看文档路径和章节，编辑优先级、开始、计划或截止日期。从 vault 标签选择，或添加 `payments/refund` 这样的嵌套标签。 |
 | GitHub Issues | 搜索 `source:github repo:=example/payments id:#101` 找到重复回调示例。可从仓库选择标签和负责人，编辑描述、里程碑或关闭原因。 |
 
 要新建任务，按 `n`、`⌘N` 或在 `⌘K` 命令面板中执行「新建任务」，再选择可写来源。

@@ -15,10 +15,10 @@ func TestTaskQueryCombinesLabelsAndSourceProperties(t *testing.T) {
 	}{
 		{"label:=customer", []int{1}},
 		{"#refund -label:customer", []int{2, 0}},
-		{`source:obsidian path:Payments section:"Acceptance"`, []int{0}},
+		{"source:obsidian title:退款", []int{1, 0}},
 		{"source:github repo:=example/payments assignee:lin milestone:refund", []int{2}},
 		{"source:obsidian repo:payments", nil},
-		{"section:follow-up | id:#40", []int{1, 2}},
+		{"title:回复 | id:#40", []int{1, 2}},
 		{"has:repo", []int{2}},
 		{"-has:repo", []int{1, 0}},
 	} {
@@ -54,6 +54,19 @@ func TestTaskSearchFieldsAndLabelPicker(t *testing.T) {
 		!slices.Equal(m.taskRows(), []int{2}) {
 		t.Fatal("clicking a label must apply the exact filter and return focus to search")
 	}
+	m.sourceFilter, m.sourceFilterID = "工作 vault", "vault"
+	p.Frame()
+	if !m.searchExpanded {
+		click(t, p, "搜索字段")
+	}
+	for _, field := range []string{"path:", "section:", "file:", "scheduled:", "recurrence:", "repo:"} {
+		if p.HasText(field) {
+			t.Errorf("scoped search help offered %s", field)
+		}
+	}
+	if !p.HasText("title:") || !p.HasText("status:") {
+		t.Fatal("scoped search help lost shared fields")
+	}
 }
 
 func TestObsidianSourceLinkAndTaskFields(t *testing.T) {
@@ -64,14 +77,37 @@ func TestObsidianSourceLinkAndTaskFields(t *testing.T) {
 		t.Fatal("accepted a note outside the configured vault")
 	}
 	m := newMockup()
-	m.connectionsData = []connection{{ID: "vault", Name: "Test vault", SearchFields: []string{"file", "recurrence", "depends_on"}}}
-	task := sourceObject{ConnectionID: "vault", NativeFields: map[string]string{
-		"path": "Work/Plan.md", "recurrence": "every week", "depends_on": "one,two",
-	}}
-	m.search = `file:=Plan.md recurrence:"every week" depends_on:=two`
-	query, problem := m.parseSearch()
-	if problem != "" || !m.matchesTask(task, query) {
-		t.Fatalf("could not filter by Obsidian task attributes: %s", problem)
+	m.connectionsData = []connection{{ID: "vault", Name: "Test vault", SourceKind: obsidianTasks}}
+	task := sourceObject{ConnectionID: "vault", Kind: obsidianTasks, Title: "Check plan", State: "open",
+		Locator: "Work/UniquePath.md:8", Labels: []string{"#release"}, NativeFields: map[string]string{
+			"path": "Work/UniquePath.md", "recurrence": "every week", "depends_on": "one,two",
+			"section": "UniqueSection", "scheduled": "2026-11-24",
+		}}
+	for _, input := range []string{`file:=UniquePath.md`, `-has:recurrence`, `title:check | depends_on:=two`} {
+		m.search = input
+		if query, problem := m.parseSearch(); query != nil || problem == "" {
+			t.Fatalf("retired predicate accepted: %q %s", input, problem)
+		}
+	}
+	for _, tc := range []struct {
+		query string
+		match bool
+	}{
+		{"uniquePath", false}, {"uniquesection", false}, {`"every week"`, false},
+		{`"CHECK PLAN" status:=open label:=release source:=vault`, true},
+		{`label:=#release`, true},
+	} {
+		m.search = tc.query
+		query, problem := m.parseSearch()
+		if problem != "" || m.matchesTask(task, query) != tc.match {
+			t.Fatalf("search %q: expected %v, got %s", tc.query, tc.match, problem)
+		}
+	}
+	preview := ui.NewTester(func(c *ui.Context) { m.taskProperties(c, &task) }, 680, 580)
+	for _, expected := range []string{"UniquePath.md", "Work/UniquePath.md", "UniqueSection", "every week", "one,two", "2026-11-24"} {
+		if !preview.HasText(expected) {
+			t.Errorf("missing source detail %q", expected)
+		}
 	}
 }
 
