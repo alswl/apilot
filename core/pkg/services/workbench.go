@@ -14,6 +14,7 @@ type WorkbenchConnector struct {
 	DemoSyncMode     string                            `json:"-"`
 	SearchAliases    []string                          `json:"search_aliases,omitempty"`
 	SearchFields     []string                          `json:"search_fields,omitempty"`
+	projectionFields []string
 }
 
 func WorkbenchConnectors() []WorkbenchConnector {
@@ -30,10 +31,17 @@ func WorkbenchConnectors() []WorkbenchConnector {
 		{
 			Kind: common.WorkbenchObsidianTasks, Name: "Obsidian Tasks", UserConfigurable: true,
 			DemoCapabilities: "文件变化 · 增量读取 · 回写", DemoSyncMode: "文件变化",
-			SearchAliases: []string{"obsidian"},
-			SearchFields:  []string{"file", "path", "section", "line", "created", "start", "scheduled", "done", "cancelled", "recurrence", "depends_on", "on_completion", "checkbox"},
+			SearchAliases:    []string{"obsidian"},
+			projectionFields: []string{"file", "path", "section", "line", "created", "start", "scheduled", "done", "cancelled", "recurrence", "depends_on", "on_completion", "checkbox"},
 		},
 	}
+}
+
+func (connector WorkbenchConnector) nativeProjectionFields() []string {
+	if connector.projectionFields != nil {
+		return connector.projectionFields
+	}
+	return connector.SearchFields
 }
 
 // ApplyWorkbenchTaskFields applies the edit delta while preserving unrelated fields.

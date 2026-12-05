@@ -45,6 +45,26 @@ func TestWorkbenchHTTPContract(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, res.Code, res.Body)
 		}
 	}
+	var catalog struct {
+		Items []struct {
+			Kind         string          `json:"kind"`
+			SearchFields json.RawMessage `json:"search_fields"`
+		} `json:"items"`
+	}
+	res := api.Get(workbenchPath + "/connectors")
+	if err := json.Unmarshal(res.Body.Bytes(), &catalog); err != nil {
+		t.Fatal(err)
+	}
+	byKind := make(map[string]json.RawMessage)
+	for _, item := range catalog.Items {
+		byKind[item.Kind] = item.SearchFields
+	}
+	if fields, found := byKind[common.WorkbenchObsidianTasks]; !found || fields != nil {
+		t.Fatalf("Obsidian descriptor missing or still advertises search_fields: %s", res.Body)
+	}
+	if !bytes.Contains(byKind[common.WorkbenchGitHubRepository], []byte(`"repo"`)) {
+		t.Fatalf("GitHub search_fields missing: %s", res.Body)
+	}
 	if res := api.Get(workbenchPath + "/tasks?limit=101"); res.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("validation: %d %s", res.Code, res.Body)
 	}
@@ -54,7 +74,7 @@ func TestWorkbenchHTTPContract(t *testing.T) {
 	if res := api.Get(workbenchPath + "/github-repositories?authorization_id=unknown"); res.Code != http.StatusUnauthorized {
 		t.Fatalf("repository listing without authorization: %d %s", res.Code, res.Body)
 	}
-	res := api.Get(workbenchPath + "/tasks/missing")
+	res = api.Get(workbenchPath + "/tasks/missing")
 	if res.Code != http.StatusNotFound || res.Header().Get("Content-Type") != "application/problem+json" {
 		t.Fatalf("not found: %d %s", res.Code, res.Body)
 	}

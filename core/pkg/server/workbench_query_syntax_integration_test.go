@@ -96,7 +96,7 @@ func TestWorkbenchTaskQuerySyntaxConnectors(t *testing.T) {
 	if err := os.Mkdir(vault, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(vault, "tasks.md"), []byte("- [/] Same status in Obsidian\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(vault, "QA174-path-only.md"), []byte("# QA174-section-only\n- [/] Same status in Obsidian\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SaveWorkbench(common.WorkbenchConnection{Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault}); err != nil {
@@ -185,8 +185,79 @@ func TestWorkbenchTaskQuerySyntaxConnectors(t *testing.T) {
 	check(input, 2, progress, byTitle["Same status in Obsidian"].ID)
 	input.Display = common.WorkbenchQueryDisplay{}
 
+	obsidian := byTitle["Same status in Obsidian"]
+	if err := remote.SetWorkbenchLabels(obsidian.ID, []string{"qa-shared"}); err != nil {
+		t.Fatal(err)
+	}
+	input = common.WorkbenchTaskQuery{
+		Timezone: "UTC", Keyword: "sAME STATUS", States: []string{"in_progress"},
+		Expression: `"qa-shared" in task.labels && task.status == "in_progress"`,
+	}
+	check(input, 1, obsidian.ID)
+	input.SourceIDs = []string{obsidian.ConnectionID}
+	input.Display = common.WorkbenchQueryDisplay{Fields: []string{"native.file", "native.path", "native.section"}, SortBy: "native.path"}
+	layout := check(input, 1, obsidian.ID)
+	for _, key := range []string{"file", "path", "section"} {
+		if !slices.ContainsFunc(layout.Sources, func(source common.WorkbenchQuerySource) bool {
+			return source.ID == obsidian.ConnectionID && slices.ContainsFunc(source.NativeFields, func(field common.WorkbenchQueryFieldInfo) bool {
+				return field.Key == key && field.Display && field.Sort
+			})
+		}) {
+			t.Fatalf("missing Obsidian layout and mapping field %q: %+v", key, layout.Sources)
+		}
+	}
+	item := layout.Items[0]
+	detail, err := remote.WorkbenchTask(obsidian.ID)
+	if err != nil || !strings.Contains(detail.Locator, "QA174-path-only.md") ||
+		detail.NativeFields["section"] != "QA174-section-only" || detail.NativeFields["path"] != "QA174-path-only.md" ||
+		item.Task.Locator != detail.Locator ||
+		item.Fields["native.path"].Text == nil || *item.Fields["native.path"].Text != detail.NativeFields["path"] ||
+		item.Task.NativeFields["file"] != "QA174-path-only.md" ||
+		item.Fields["native.file"].Text == nil || *item.Fields["native.file"].Text != "QA174-path-only.md" ||
+		item.Fields["native.section"].Text == nil || *item.Fields["native.section"].Text != "QA174-section-only" {
+		t.Fatalf("query layout or raw source detail lost: %+v / %+v (%v)", item, detail, err)
+	}
+	for _, keyword := range []string{"qa174-path-only", "qa174-section-only"} {
+		input.Keyword = keyword
+		check(input, 0)
+	}
+	input.Keyword = ""
+	input.Fields = []common.WorkbenchQueryField{{
+		ID: "heading", Key: "heading", Name: "Heading", Type: "text",
+		Mappings: map[string]common.WorkbenchQueryMapping{obsidian.ConnectionID: {Kind: "native", Key: "section"}},
+	}}
+	input.Expression = `custom.heading == "QA174-section-only"`
+	check(input, 1, obsidian.ID)
+
+	for _, expression := range []string{
+		`native["section"] == "QA174-section-only"`,
+		`native.section == "QA174-section-only"`,
+		`!("section" in native)`,
+		`!has(native.section)`,
+		`"section" in native`,
+		`native["sec" + "tion"] == "QA174-section-only"`,
+	} {
+		for _, sources := range [][]string{input.SourceIDs, nil} {
+			bad := common.WorkbenchTaskQuery{Timezone: "UTC", SourceIDs: sources, Expression: expression, Keyword: "matches no task"}
+			_, err := remote.QueryWorkbenchTasks(t.Context(), bad)
+			problem := common.ProtocolError(err)
+			if err == nil || problem.Code != "INVALID_ARGUMENT" || !strings.Contains(problem.Message, "is retired") ||
+				!strings.Contains(problem.Message, "custom.<key>") || problem.Details["line"] == nil || problem.Details["column"] == nil {
+				t.Fatalf("HTTP retired predicate %s: %v", expression, err)
+			}
+			if cli != "" {
+				data, status := runQueryFixtureCLI(t, cli, dir, bad)
+				if status != 2 || data.Error == nil || data.Error.Message != problem.Message ||
+					data.Error.Code != problem.Code || data.Error.Details["line"] != problem.Details["line"] ||
+					data.Error.Details["column"] != problem.Details["column"] {
+					t.Fatalf("CLI retired predicate %s, exit %d: %+v", expression, status, data.Error)
+				}
+			}
+		}
+	}
+
 	// Same instant expressed with a different offset. The next page crosses the tie.
-	input.QuerySyntax = scope + `sort:updated-desc (status:Open OR status:"In progress" OR status:"In review")`
+	input = common.WorkbenchTaskQuery{Timezone: "UTC", QuerySyntax: scope + `sort:updated-desc (status:Open OR status:"In progress" OR status:"In review")`}
 	tied := []string{progress, fallback}
 	slices.Sort(tied)
 	input.Limit = 2

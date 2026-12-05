@@ -765,7 +765,7 @@ func (m *mockup) taskValues(o sourceObject) []string {
 	if len(o.Activity) > 0 {
 		updated = taskActivityTime(o.Activity[len(o.Activity)-1])
 	}
-	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), m.taskSourceDescription(o), due, updated, strings.Join(taskLabelValues(o), ", "), strings.Join(o.Assignees, ", "), strings.Join(m.searchValues(o, "file"), ""), o.NativeFields["path"], o.NativeFields["section"]}
+	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), m.taskSourceDescription(o), due, updated, strings.Join(taskLabelValues(o), ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
 }
 
 func (m *mockup) matchesStatusFilter(task sourceObject) bool {
@@ -1181,7 +1181,19 @@ func (m *mockup) taskProperties(c *ui.Context, o *sourceObject) {
 	if m.live != nil {
 		m.workbenchLabelProperty(c.Key("local-labels"), o)
 	}
-	if conn := m.taskConnection(*o); conn != nil {
+	if m.isObsidianTask(*o) {
+		var properties []components.Property
+		for _, field := range []string{"file", "section", "path", "line", "recurrence", "depends_on", "on_completion"} {
+			value := o.NativeFields[field]
+			if field == "file" {
+				value = obsidianTaskFile(*o)
+			}
+			if strings.TrimSpace(value) != "" {
+				properties = append(properties, components.Property{ID: field, Title: tr(searchFieldTitle(field)), Value: value, Wide: field == "path"})
+			}
+		}
+		components.PropertyGrid(c.Key("obsidian-fields"), properties, 2)
+	} else if conn := m.taskConnection(*o); conn != nil {
 		var properties []components.Property
 		for _, field := range conn.SearchFields {
 			switch field {

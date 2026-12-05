@@ -92,7 +92,7 @@ GitHub 授权可用 `workbench github authorization start` 发起，`show ID` �
 
 如需调整高级参数，可在 Apilot 数据目录创建 `obsidian-sync.json`，重启服务后生效。`scan_interval_seconds` 范围为 1–86400，`scan_timeout_seconds` 范围为 1–3600，`max_retries` 范围为 0–100。未填写的字段使用默认策略；文件无效时使用默认值并记录诊断。
 
-Obsidian 任务详情显示文件名、vault 内路径、章节和行号，并可用「在 Obsidian 中打开」打开原笔记。「活动」记录导入和已确认的任务状态变化。任务搜索支持 Obsidian Tasks 的 Emoji 和 Dataview 字段，例如 `file:Release.md`、`scheduled:2026-11-24`、`has:recurrence`、`depends_on:=deploy`。点来源图标只看该连接，再点一次恢复全部来源。
+Obsidian 任务详情显示文件名、vault 内路径、章节和行号，并可用「在 Obsidian 中打开」打开原笔记。「活动」记录导入和已确认的任务状态变化。点来源图标只看该连接，再点一次恢复全部来源。用任务标题、状态或标签查找任务。已停用的来源专用条件会在打开保存视图时提示修改，原查询可继续编辑。
 
 Obsidian 的 `[ ]`、`[/]`、`[x]` 和 `[-]` 默认分别识别为待处理、进行中、已完成和不计划处理，并使用不同状态图示。连接中配置的自定义符号映射优先于默认值；其他未配置符号显示为未知状态。当前来源回写动作支持完成与重开；其他状态可在 Obsidian 中调整后同步到工作台。
 
@@ -102,6 +102,16 @@ open -n -a Apilot --args --mock
 ```
 
 模拟模式启动时默认跟随系统。在「设置 → 常规」可选跟随系统、简体中文或 English，选择立即生效。启动时也可加 `--language zh-Hans` 或 `--language en` 指定本次显示。助理模型和资料、扩展、快捷键各有设置标签。自定义按键见[快捷键与任务查询](keyboard-first.md)。
+
+### Core 任务查询与保存视图
+
+`POST /v1/workbench/task-query` 与 `apilot workbench task query FILE|-` 可使用 `states`、CEL 的 `task.status` 和 `task.labels`，以及不区分大小写的字面标题关键词。用 `source_ids` 传入稳定的连接范围 ID，可在同一查询中只看指定 Obsidian 来源。文件名、路径、章节、原生 ID 和包含路径的定位符可以用于显示或定位，关键词不会从这些值中匹配 Obsidian 任务。标签仍可参与字面关键词匹配。
+
+查询结果继续携带 `native.file`、`native.path` 和 `native.section` 等布局字段，已有视图可以继续显示或排序这些列。来源详情和打开原笔记所用的定位符仍可读取。需要按章节筛选时，为该来源配置规则 `{"kind":"native","key":"section"}`，再用统一字段（例如 `custom.heading`）筛选。
+
+接入保存视图时，保留原 CEL 文本和布局，显示 Core 返回的错误与行列位置，让用户决定是否修改表达式。直接引用已停用的 Obsidian 字段（包括 `native.section`、`native["section"]`、`has(native.section)` 和 `"section" in native`）会返回 `INVALID_ARGUMENT`。若所选的其他来源也提供同名原生字段，Core 会提示缩小到该来源或改用统一的自定义映射。在包含 Obsidian 的查询中，动态索引或整张 `native` 映射无法用于筛选。布局字段和映射来源列表无需因此移除 Obsidian 原生字段。
+
+`query_syntax` 仍使用现有语法，包括 GitHub 的 `status:` 来源标签含义。按统一任务状态筛选可使用 `states` 或 CEL 的 `task.status`。
 
 ## 排查连接失败或数据不一致
 
@@ -147,7 +157,7 @@ Now 顶部的「待我评审的 GitHub PR」显示已连接仓库中当前仍直
 
 | 来源 | 可试的操作 |
 | --- | --- |
-| Obsidian Tasks | 搜索 `source:obsidian has:scheduled`。查看文档路径和章节，编辑优先级、开始、计划或截止日期。从 vault 标签选择，或添加 `payments/refund` 这样的嵌套标签。 |
+| Obsidian Tasks | 选择 Obsidian 来源后按标题、状态或标签筛选。查看文档路径和章节，编辑优先级、开始、计划或截止日期。从 vault 标签选择，或添加 `payments/refund` 这样的嵌套标签。 |
 | GitHub Issues | 搜索 `source:github repo:=example/payments id:#101` 找到重复回调示例。可从仓库选择标签和负责人，编辑描述、里程碑或关闭原因。 |
 
 要新建任务，按 `n`、`⌘N` 或在 `⌘K` 命令面板中执行「新建任务」，再选择可写来源。

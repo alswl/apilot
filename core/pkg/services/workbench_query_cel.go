@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/ast"
+	"cel.dev/cel-go/common/operators"
 	"cel.dev/cel-go/common/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protodesc"
@@ -20,14 +22,15 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 )
 
-const workbenchQueryEnvironment = "1"
+const workbenchQueryEnvironment = "3"
 
 var workbenchQueryCalendarNames = []string{"today", "tomorrow", "week_start", "next_week_start", "seven_days_end"}
 
 type workbenchQueryProgram struct {
-	program      cel.Program
-	task, custom protoreflect.MessageDescriptor
-	dependencies []string
+	program          cel.Program
+	task, custom     protoreflect.MessageDescriptor
+	dependencies     []string
+	nativeReferences []workbenchNativeReference
 }
 
 type workbenchQueryProgramCache struct {
@@ -108,7 +111,8 @@ func compileWorkbenchQuery(expression string, directory [][3]string, fields []co
 	}
 	return workbenchQueryProgram{
 		program: program, task: file.Messages().ByName("Task"), custom: file.Messages().ByName("Custom"),
-		dependencies: workbenchQueryDependencies(checked.NativeRep(), fields),
+		dependencies:     workbenchQueryDependencies(checked.NativeRep(), fields),
+		nativeReferences: workbenchNativeReferences(checked.NativeRep()),
 	}, nil
 }
 
@@ -154,6 +158,95 @@ func workbenchQueryDependencies(tree *ast.AST, fields []common.WorkbenchQueryFie
 	}
 	slices.Sort(dependencies)
 	return dependencies
+}
+
+type workbenchNativeReference struct {
+	key          string
+	wholeMap     bool
+	line, column int
+}
+
+func workbenchNativeReferences(tree *ast.AST) []workbenchNativeReference {
+	var references []workbenchNativeReference
+	handled := make(map[int64]bool)
+	isNative := func(expr ast.Expr) bool {
+		return expr.Kind() == ast.IdentKind && expr.AsIdent() == "native"
+	}
+	add := func(expr ast.Expr, key string, wholeMap bool) {
+		location := tree.SourceInfo().GetStartLocation(expr.ID())
+		references = append(references, workbenchNativeReference{key, wholeMap, location.Line(), location.Column() + 1})
+	}
+	ast.PreOrderVisit(tree.Expr(), ast.NewExprVisitor(func(expr ast.Expr) {
+		switch expr.Kind() {
+		case ast.SelectKind:
+			selection := expr.AsSelect()
+			if operand := selection.Operand(); isNative(operand) {
+				handled[operand.ID()] = true
+				add(expr, selection.FieldName(), false)
+			}
+		case ast.CallKind:
+			call := expr.AsCall()
+			args := call.Args()
+			switch call.FunctionName() {
+			case operators.Index, operators.OptIndex, operators.OptSelect:
+			case operators.In, operators.OldIn:
+				args = []ast.Expr{args[1], args[0]}
+			default:
+				return
+			}
+			if isNative(args[0]) && args[1].Kind() == ast.LiteralKind {
+				if key, ok := args[1].AsLiteral().(types.String); ok {
+					handled[args[0].ID()] = true
+					add(expr, string(key), false)
+				}
+			}
+		case ast.IdentKind:
+			if isNative(expr) && !handled[expr.ID()] {
+				add(expr, "", true)
+			}
+		}
+	}))
+	return references
+}
+
+// Resolve native keys against the selected source catalogs before evaluating
+// any rows. Removing keys from the map alone would make negated presence true.
+func (p workbenchQueryProgram) validateObsidianNativeReferences(prepared *workbenchPreparedQuery, constraints workbenchQueryConstraints) error {
+	for _, ref := range p.nativeReferences {
+		obsidian, other := false, false
+		for _, source := range prepared.sources {
+			kind := prepared.sourceKinds[source.ID]
+			if (len(constraints.sources) != 0 && !constraints.sources[source.ID]) ||
+				((constraints.sourceID != "" || constraints.issueNumber != "") && !isWorkbenchGitHubTask(kind)) {
+				continue
+			}
+			if !ref.wholeMap && !slices.ContainsFunc(source.NativeFields, func(field common.WorkbenchQueryFieldInfo) bool {
+				return field.Key == ref.key
+			}) {
+				continue
+			}
+			if kind == common.WorkbenchObsidianTasks {
+				obsidian = true
+			} else {
+				other = true
+			}
+		}
+		if !obsidian {
+			continue
+		}
+		field := fmt.Sprintf("native[%q]", ref.key)
+		if ref.wholeMap {
+			field = "dynamic access to native"
+		}
+		message := fmt.Sprintf("Direct Obsidian filtering with %s is retired. Use a shared task field or map the source field to custom.<key>.", field)
+		if other && !ref.wholeMap {
+			message = fmt.Sprintf("Ambiguous native field %s in a query that includes Obsidian. Select the other source explicitly or map the source field to custom.<key>.", field)
+		}
+		err := common.Err("INVALID_ARGUMENT", message)
+		err.Details["line"], err.Details["column"] = ref.line, ref.column
+		return err
+	}
+	return nil
 }
 
 func (p workbenchQueryProgram) match(ctx context.Context, task queryTask, fields []common.WorkbenchQueryField, input map[string]any) (bool, error) {

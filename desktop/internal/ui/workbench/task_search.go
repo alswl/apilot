@@ -20,7 +20,7 @@ type searchTerm struct {
 // Search groups are ORed. Each group contains terms that must all match.
 type taskQuery [][]searchTerm
 
-func parseTaskQuery(text string, fields map[string]bool) (taskQuery, string) {
+func parseTaskQuery(text string, fields, retired map[string]bool) (taskQuery, string) {
 	var groups taskQuery
 	var terms []searchTerm
 	var token strings.Builder
@@ -42,15 +42,19 @@ func parseTaskQuery(text string, fields map[string]bool) (taskQuery, string) {
 		term.value = raw
 		if at >= 0 {
 			term.field, term.value = strings.ToLower(raw[:at]), raw[at+1:]
-			if !fields[term.field] {
-				return tr("未知搜索字段：") + term.field
-			}
 			if strings.HasPrefix(term.value, "=") {
 				term.exact = true
 				term.value = term.value[1:]
 			}
-			if term.field == "has" && !fields[strings.ToLower(term.value)] {
-				return tr("未知搜索字段：") + term.value
+			field := term.field
+			if field == "has" && term.value != "" {
+				field = strings.ToLower(term.value)
+			}
+			if retired[field] {
+				return retiredObsidianSearchMessage(field)
+			}
+			if !fields[field] {
+				return tr("未知搜索字段：") + field
 			}
 		} else if strings.HasPrefix(raw, "#") {
 			term.field, term.value = "label", raw[1:]
@@ -103,17 +107,56 @@ func parseTaskQuery(text string, fields map[string]bool) (taskQuery, string) {
 
 var commonSearchFields = []string{"source", "label", "status", "priority", "due", "id", "title", "assignee", "has"}
 
+var obsidianDetailSearchKeys = []string{
+	"file", "path", "section", "line", "created", "start", "scheduled", "done",
+	"cancelled", "recurrence", "depends_on", "on_completion", "checkbox",
+}
+
+func retiredObsidianSearchMessage(field string) string {
+	return tr("Obsidian 搜索字段已停用，请改用任务字段或自定义映射。") + " " + field
+}
+
+func legacySourceSearchFields(conn connection) []string {
+	if conn.SourceKind == obsidianTasks {
+		return nil
+	}
+	return conn.SearchFields
+}
+
 func (m *mockup) parseSearch() (taskQuery, string) {
 	fields := make(map[string]bool)
 	for _, field := range commonSearchFields {
 		fields[field] = true
 	}
+	otherFields := make(map[string]bool)
+	obsidianInScope := false
 	for _, conn := range m.connectionsData {
-		for _, field := range conn.SearchFields {
+		if m.matchesTaskSource(conn.ID) {
+			obsidianInScope = obsidianInScope || conn.SourceKind == obsidianTasks
+		}
+		for _, field := range legacySourceSearchFields(conn) {
 			fields[field] = true
+			if m.matchesTaskSource(conn.ID) {
+				otherFields[field] = true
+			}
 		}
 	}
-	return parseTaskQuery(m.search, fields)
+	retired := make(map[string]bool)
+	for _, key := range obsidianDetailSearchKeys {
+		// Recognize old saved conditions even when their vault is disconnected.
+		retired[key] = obsidianInScope || !otherFields[key]
+	}
+	return parseTaskQuery(m.search, fields, retired)
+}
+
+func obsidianTaskFile(task sourceObject) string {
+	if file := task.NativeFields["file"]; file != "" {
+		return file
+	}
+	if note := task.NativeFields["path"]; note != "" {
+		return path.Base(note)
+	}
+	return ""
 }
 
 func taskDueValue(task sourceObject) string {
@@ -153,7 +196,16 @@ func taskPriorityLabel(value string) string {
 	return tr(value)
 }
 
+func (m *mockup) isObsidianTask(object sourceObject) bool {
+	if object.Kind == obsidianTasks {
+		return true
+	}
+	conn := m.taskConnection(object)
+	return conn != nil && conn.SourceKind == obsidianTasks
+}
+
 func (m *mockup) searchValues(object sourceObject, field string) []string {
+	obsidian := m.isObsidianTask(object)
 	switch field {
 	case "source":
 		for _, conn := range m.connectionsData {
@@ -162,20 +214,24 @@ func (m *mockup) searchValues(object sourceObject, field string) []string {
 			}
 		}
 	case "label":
-		return taskLabelValues(object)
+		labels := taskLabelValues(object)
+		if obsidian {
+			for i, label := range labels {
+				labels[i] = strings.TrimPrefix(label, "#")
+			}
+		}
+		return labels
 	case "id":
+		if obsidian {
+			return []string{object.ID}
+		}
 		return []string{object.ID, object.NativeID, displayTaskID(object)}
-	case "file":
-		if value := object.NativeFields["path"]; value != "" {
-			return []string{path.Base(value)}
-		}
-	case "depends_on":
-		if value := object.NativeFields["depends_on"]; value != "" {
-			return strings.FieldsFunc(value, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-		}
 	case "assignee":
 		return object.Assignees
 	case "repo":
+		if obsidian {
+			return nil
+		}
 		if value := object.NativeFields["repository"]; value != "" {
 			return []string{value}
 		}
@@ -185,7 +241,10 @@ func (m *mockup) searchValues(object sourceObject, field string) []string {
 	case "title":
 		return []string{object.Title}
 	case "status":
-		return []string{object.NativeFields[field], m.taskStateLabel(object)}
+		if obsidian && object.State != "" {
+			return []string{object.State, m.taskStateLabel(object)}
+		}
+		return []string{object.State, object.NativeFields[field], m.taskStateLabel(object)}
 	case "priority", "due":
 		value := taskDueValue(object)
 		if field == "priority" {
@@ -195,16 +254,23 @@ func (m *mockup) searchValues(object sourceObject, field string) []string {
 			return []string{value}
 		}
 	case "":
-		values := []string{object.Title, object.NativeID, object.Locator, m.connectionName(object.ConnectionID)}
+		values := []string{object.Title}
 		values = append(values, taskLabelValues(object)...)
 		values = append(values, object.Assignees...)
-		for _, value := range object.NativeFields {
-			values = append(values, value)
+		if !obsidian {
+			values = append(values, object.NativeID, object.Locator, m.connectionName(object.ConnectionID))
+			for _, value := range object.NativeFields {
+				values = append(values, value)
+			}
+		} else {
+			for _, label := range object.Labels {
+				values = append(values, strings.TrimPrefix(label, "#"))
+			}
 		}
 		return values
 	default:
 		for _, conn := range m.connectionsData {
-			if conn.ID == object.ConnectionID && slices.Contains(conn.SearchFields, field) {
+			if conn.ID == object.ConnectionID && slices.Contains(legacySourceSearchFields(conn), field) {
 				if value := object.NativeFields[field]; value != "" {
 					return []string{value}
 				}
@@ -218,6 +284,7 @@ func (m *mockup) matchesTask(object sourceObject, query taskQuery) bool {
 	if len(query) == 0 {
 		return true
 	}
+	obsidian := m.isObsidianTask(object)
 	for _, group := range query {
 		if !slices.ContainsFunc(group, func(term searchTerm) bool {
 			var found bool
@@ -225,8 +292,15 @@ func (m *mockup) matchesTask(object sourceObject, query taskQuery) bool {
 				found = len(m.searchValues(object, strings.ToLower(term.value))) > 0
 			} else {
 				wanted := strings.ToLower(term.value)
+				if obsidian && term.field == "label" {
+					wanted = strings.TrimPrefix(wanted, "#")
+				}
 				for _, value := range m.searchValues(object, term.field) {
-					for _, candidate := range []string{strings.ToLower(value), strings.ToLower(tr(value))} {
+					candidates := []string{strings.ToLower(value)}
+					if term.field != "" || !obsidian {
+						candidates = append(candidates, strings.ToLower(tr(value)))
+					}
+					for _, candidate := range candidates {
 						if candidate == wanted || (!term.exact && strings.Contains(candidate, wanted)) {
 							found = true
 						}
@@ -247,7 +321,7 @@ func (m *mockup) searchHelp(c *ui.Context) {
 	labels := make(map[string]bool)
 	for _, object := range m.objects {
 		if m.matchesTaskSource(object.ConnectionID) {
-			for _, label := range taskLabelValues(object) {
+			for _, label := range m.searchValues(object, "label") {
 				labels[label] = true
 			}
 		}
@@ -263,12 +337,12 @@ func (m *mockup) searchHelp(c *ui.Context) {
 		})
 	}
 	for _, conn := range m.connectionsData {
-		if m.sourceFilter != "全部来源" && m.sourceFilter != conn.Name {
+		if !m.matchesTaskSource(conn.ID) {
 			continue
 		}
-		if len(conn.SearchFields) > 0 {
+		if fields := legacySourceSearchFields(conn); len(fields) > 0 {
 			components.Heading(c.Key(conn.ID), tr(conn.Name))
-			m.searchFieldButtons(c.Key(conn.ID+"-fields"), conn.SearchFields)
+			m.searchFieldButtons(c.Key(conn.ID+"-fields"), fields)
 		}
 	}
 }
@@ -296,15 +370,12 @@ func (m *mockup) appendSearch(c *ui.Context, term string) {
 // and combined with labels without maintaining a second filter model.
 func (m *mockup) sourceQuickFilters(c *ui.Context) {
 	for _, conn := range m.connectionsData {
-		if m.sourceFilter == "全部来源" || !m.matchesTaskSource(conn.ID) || len(conn.SearchFields) == 0 {
+		fields := legacySourceSearchFields(conn)
+		if m.sourceFilter == "全部来源" || !m.matchesTaskSource(conn.ID) || len(fields) == 0 {
 			continue
 		}
 		ui.Row(c.Key("quick-filters-" + conn.ID)).FillWidth().Wrap().Gap(8).Children(func() {
-			fields := conn.SearchFields[:min(2, len(conn.SearchFields))]
-			if conn.SourceKind == "obsidian_tasks" {
-				fields = []string{"file", "path", "section", "priority", "due", "scheduled", "recurrence", "on_completion"}
-			}
-			for _, field := range fields {
+			for _, field := range fields[:min(2, len(fields))] {
 				values := make(map[string]bool)
 				for _, object := range m.objects {
 					if object.ConnectionID == conn.ID {

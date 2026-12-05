@@ -517,6 +517,36 @@ func queryFieldSelect(c *ui.Context, id *string, fields []common.WorkbenchQueryF
 	return false
 }
 
+func (m *mockup) queryConditionFields(result *common.WorkbenchTaskQueryResult) []common.WorkbenchQueryFieldInfo {
+	native := make(map[string]bool)
+	retired := make(map[string]bool)
+	for _, source := range result.Sources {
+		if !m.matchesTaskSource(source.ID) {
+			continue
+		}
+		for _, conn := range m.connectionsData {
+			if source.ID != conn.ID {
+				continue
+			}
+			for _, field := range source.NativeFields {
+				if conn.SourceKind == obsidianTasks {
+					retired[field.ID] = true
+				} else {
+					native[field.ID] = true
+				}
+			}
+			break
+		}
+	}
+	var fields []common.WorkbenchQueryFieldInfo
+	for _, field := range result.Fields {
+		if !strings.HasPrefix(field.ID, "native.") || (native[field.ID] && !retired[field.ID]) {
+			fields = append(fields, field)
+		}
+	}
+	return fields
+}
+
 func (m *mockup) queryConditionDialog(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	ui.Modal(c, &q.conditionOpen, func() {
@@ -526,7 +556,10 @@ func (m *mockup) queryConditionDialog(c *ui.Context, view taskQueryView) {
 				components.Muted(c, tr("正在读取任务…"))
 				return
 			}
-			fields := q.result.Fields
+			fields := m.queryConditionFields(q.result)
+			if len(fields) == 0 {
+				return
+			}
 			_ = queryFieldSelect(c.Key("field"), &q.conditionField, fields, tr("字段"), "", func(common.WorkbenchQueryFieldInfo) bool { return true })
 			i := slices.IndexFunc(fields, func(field common.WorkbenchQueryFieldInfo) bool { return field.ID == q.conditionField })
 			if i < 0 {

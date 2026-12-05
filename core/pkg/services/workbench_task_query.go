@@ -155,11 +155,13 @@ func workbenchQueryToken(input common.WorkbenchTaskQuery, revision int64, source
 func prepareWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery, directory map[string]common.WorkbenchQueryFieldInfo, zone *time.Location,
 	sources []common.WorkbenchQueryScope, tasks []common.WorkbenchTask,
 ) (*workbenchPreparedQuery, error) {
-	prepared := &workbenchPreparedQuery{directory: directory, sourceVersions: make(map[string]int64, len(sources))}
+	prepared := &workbenchPreparedQuery{directory: directory, sourceVersions: make(map[string]int64, len(sources)),
+		sourceKinds: make(map[string]string, len(sources))}
 	sourceByID := make(map[string]common.WorkbenchConnection, len(sources))
 	for _, source := range sources {
 		sourceByID[source.ID] = source.WorkbenchConnection
 		prepared.sourceVersions[source.ID] = source.Version
+		prepared.sourceKinds[source.ID] = source.Kind
 	}
 	connectors := make(map[string]WorkbenchConnector)
 	for _, connector := range WorkbenchConnectors() {
@@ -171,7 +173,7 @@ func prepareWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery,
 	catalog := make(map[string]map[string]common.WorkbenchQueryFieldInfo)
 	for _, source := range sources {
 		catalog[source.ID] = make(map[string]common.WorkbenchQueryFieldInfo)
-		for _, key := range connectors[source.Kind].SearchFields {
+		for _, key := range connectors[source.Kind].nativeProjectionFields() {
 			catalog[source.ID][key] = queryFieldInfo("native.", key, key, workbenchSearchFieldType(key))
 		}
 	}
@@ -244,6 +246,9 @@ func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuer
 	keyword := strings.ToLower(strings.TrimSpace(input.Keyword))
 	matches := make([]common.WorkbenchQueryItem, 0)
 	constraints := newWorkbenchQueryConstraints(input)
+	if err := program.validateObsidianNativeReferences(prepared, constraints); err != nil {
+		return result, err
+	}
 	for _, row := range prepared.rows {
 		if err := ctx.Err(); err != nil {
 			return result, err
@@ -371,13 +376,16 @@ func workbenchQueryKeyword(keyword string, task queryTask, source common.Workben
 		return true
 	}
 	t := task.item.Task
-	values := []string{t.Title, t.NativeID, t.Locator, source.ID, source.Name, source.Kind, connector.Name}
-	values = append(values, connector.SearchAliases...)
+	values := []string{t.Title}
 	values = append(values, task.item.Fields["task.labels"].Values...)
 	values = append(values, t.Labels...)
 	values = append(values, t.Assignees...)
-	for _, value := range task.native {
-		values = append(values, value)
+	if t.Kind != common.WorkbenchObsidianTasks {
+		values = append(values, t.NativeID, t.Locator, source.ID, source.Name, source.Kind, connector.Name)
+		values = append(values, connector.SearchAliases...)
+		for _, value := range task.native {
+			values = append(values, value)
+		}
 	}
 	return slices.ContainsFunc(values, func(value string) bool {
 		return strings.Contains(strings.ToLower(value), keyword)
