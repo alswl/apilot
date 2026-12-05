@@ -20,6 +20,7 @@ type workbenchPreparedRow struct {
 type workbenchPreparedQuery struct {
 	directory      map[string]common.WorkbenchQueryFieldInfo
 	sourceVersions map[string]int64
+	sourceKinds    map[string]string
 	fields         []common.WorkbenchQueryFieldInfo
 	sources        []common.WorkbenchQuerySource
 	rows           []workbenchPreparedRow

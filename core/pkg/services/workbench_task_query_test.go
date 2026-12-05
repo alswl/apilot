@@ -236,7 +236,7 @@ func TestWorkbenchTaskQueryCrossSourceLabelsAndExactGitHubIDs(t *testing.T) {
 		}
 	}
 	githubTasks := []common.WorkbenchTask{
-		{ID: "issue-17", SourceKey: "issue:117", NativeID: "17", ConnectionID: "repo-a", Kind: githubA.Kind, Title: "修复登录重试", State: "open", Labels: []string{"release"}, NativeFields: map[string]string{"issue_id": "117", "repository": "owner/a"}},
+		{ID: "issue-17", SourceKey: "issue:117", NativeID: "17", ConnectionID: "repo-a", Kind: githubA.Kind, Title: "修复登录重试", State: "open", Labels: []string{"release"}, NativeFields: map[string]string{"issue_id": "117", "repository": "owner/a", "native.section": `{"type":"text","value":"GitHub section"}`}},
 		{ID: "issue-170", SourceKey: "stable-170", NativeID: "170", ConnectionID: "repo-a", Kind: githubA.Kind, Title: "Issue 170", State: "open", NativeFields: map[string]string{"repository": "owner/a"}},
 		{ID: "issue-other-17", SourceKey: "stable-other-17", NativeID: "17", ConnectionID: "repo-b", Kind: githubB.Kind, Title: "Issue 17 elsewhere", State: "open", NativeFields: map[string]string{"repository": "owner/b"}},
 		{ID: "issue-title-17", SourceKey: "stable-title-17", NativeID: "18", ConnectionID: "repo-a", Kind: githubA.Kind, Title: "Release 17 in title", State: "open", NativeFields: map[string]string{"repository": "owner/a"}},
@@ -355,6 +355,24 @@ func TestWorkbenchTaskQueryCrossSourceLabelsAndExactGitHubIDs(t *testing.T) {
 	}
 	if empty := query(common.WorkbenchTaskQuery{Expression: `"release" in task.labels`, Keyword: "never matches", States: []string{"open"}}); empty.QueryTotal != 0 {
 		t.Fatalf("non-matching keyword returned %d tasks", empty.QueryTotal)
+	}
+	// The same raw key from another connector is available in a mixed or
+	// GitHub scope. Absence checks must never admit the Obsidian row.
+	for _, sources := range [][]string{nil, {"repo-a"}} {
+		collision := query(common.WorkbenchTaskQuery{SourceIDs: sources, Expression: `has(native.section) && native.section == "GitHub section"`})
+		if collision.QueryTotal != 1 || collision.Items[0].Task.ID != "issue-17" {
+			t.Fatalf("other source lost its native field: %+v", collision.Items)
+		}
+	}
+	negated := query(common.WorkbenchTaskQuery{Expression: `!("section" in native)`})
+	for _, item := range negated.Items {
+		if item.Task.ID == "obs-task" || item.Task.ID == "issue-17" {
+			t.Fatalf("negated collision admitted %s", item.Task.ID)
+		}
+	}
+	_, err = service.QueryWorkbenchTasks(ctx, common.WorkbenchTaskQuery{Timezone: "UTC", SourceIDs: []string{"vault"}, Expression: `!("section" in native)`})
+	if err == nil || common.ProtocolError(err).Code != "INVALID_ARGUMENT" || !strings.Contains(err.Error(), "is retired") {
+		t.Fatalf("Obsidian scope borrowed a field from an unrelated source: %v", err)
 	}
 	exact := query(common.WorkbenchTaskQuery{IssueRepository: "owner/a", IssueNumber: "17", SourceIDs: []string{"repo-a"}})
 	if exact.QueryTotal != 1 || exact.Items[0].Task.NativeID != "17" || exact.Items[0].Task.ConnectionID != "repo-a" {

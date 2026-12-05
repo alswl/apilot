@@ -237,7 +237,7 @@ func projectWorkbenchQueryTask(task common.WorkbenchTask, source common.Workbenc
 			value = common.WorkbenchQueryValue{Reason: raw.reason}
 		}
 		projected["native."+key] = value
-		if value.Reason == "" {
+		if value.Reason == "" && task.Kind != common.WorkbenchObsidianTasks {
 			nativeInputs[key] = strings.Join(raw.values, ", ")
 		}
 	}

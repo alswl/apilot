@@ -103,6 +103,16 @@ open -n -a Apilot --args --mock
 
 模拟模式启动时默认跟随系统。在「设置 → 常规」可选跟随系统、简体中文或 English，选择立即生效。启动时也可加 `--language zh-Hans` 或 `--language en` 指定本次显示。助理模型和资料、扩展、快捷键各有设置标签。自定义按键见[快捷键与任务查询](keyboard-first.md)。
 
+### Core 任务查询与保存视图
+
+`POST /v1/workbench/task-query` 与 `apilot workbench task query FILE|-` 可使用 `states`、CEL 的 `task.status` 和 `task.labels`，以及不区分大小写的字面标题关键词。用 `source_ids` 传入稳定的连接范围 ID，可在同一查询中只看指定 Obsidian 来源。文件名、路径、章节、原生 ID 和包含路径的定位符可以用于显示或定位，关键词不会从这些值中匹配 Obsidian 任务。标签仍可参与字面关键词匹配。
+
+查询结果继续携带 `native.file`、`native.path` 和 `native.section` 等布局字段，已有视图可以继续显示或排序这些列。来源详情和打开原笔记所用的定位符仍可读取。需要按章节筛选时，为该来源配置规则 `{"kind":"native","key":"section"}`，再用统一字段（例如 `custom.heading`）筛选。
+
+接入保存视图时，保留原 CEL 文本和布局，显示 Core 返回的错误与行列位置，让用户决定是否修改表达式。直接引用已停用的 Obsidian 字段（包括 `native.section`、`native["section"]`、`has(native.section)` 和 `"section" in native`）会返回 `INVALID_ARGUMENT`。若所选的其他来源也提供同名原生字段，字面字段引用仍适用于那些来源，查询会跳过涉及该字段的 Obsidian 范围。在包含 Obsidian 的查询中，动态索引或整张 `native` 映射无法用于筛选。布局字段和映射来源列表无需因此移除 Obsidian 原生字段。
+
+`query_syntax` 仍使用现有语法，包括 GitHub 的 `status:` 来源标签含义。按统一任务状态筛选可使用 `states` 或 CEL 的 `task.status`。
+
 ## 排查连接失败或数据不一致
 
 - 升级后若收到「Restart the existing Apilot service」提示，先退出旧 Apilot，或停止旧的 `--serve` 进程，再用新版启动。同一个数据目录由一个服务持有。
