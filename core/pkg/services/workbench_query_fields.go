@@ -104,7 +104,7 @@ type queryNativeValue struct {
 
 func workbenchQueryNative(task common.WorkbenchTask, connector WorkbenchConnector) map[string]queryNativeValue {
 	native := make(map[string]queryNativeValue)
-	for _, key := range connector.SearchFields {
+	for _, key := range connector.nativeProjectionFields() {
 		value := task.NativeFields[key]
 		switch key {
 		case "repo":

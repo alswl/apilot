@@ -109,7 +109,7 @@ open -n -a Apilot --args --mock
 
 查询结果继续携带 `native.file`、`native.path` 和 `native.section` 等布局字段，已有视图可以继续显示或排序这些列。来源详情和打开原笔记所用的定位符仍可读取。需要按章节筛选时，为该来源配置规则 `{"kind":"native","key":"section"}`，再用统一字段（例如 `custom.heading`）筛选。
 
-接入保存视图时，保留原 CEL 文本和布局，显示 Core 返回的错误与行列位置，让用户决定是否修改表达式。直接引用已停用的 Obsidian 字段（包括 `native.section`、`native["section"]`、`has(native.section)` 和 `"section" in native`）会返回 `INVALID_ARGUMENT`。若所选的其他来源也提供同名原生字段，字面字段引用仍适用于那些来源，查询会跳过涉及该字段的 Obsidian 范围。在包含 Obsidian 的查询中，动态索引或整张 `native` 映射无法用于筛选。布局字段和映射来源列表无需因此移除 Obsidian 原生字段。
+接入保存视图时，保留原 CEL 文本和布局，显示 Core 返回的错误与行列位置，让用户决定是否修改表达式。直接引用已停用的 Obsidian 字段（包括 `native.section`、`native["section"]`、`has(native.section)` 和 `"section" in native`）会返回 `INVALID_ARGUMENT`。若所选的其他来源也提供同名原生字段，Core 会提示缩小到该来源或改用统一的自定义映射。在包含 Obsidian 的查询中，动态索引或整张 `native` 映射无法用于筛选。布局字段和映射来源列表无需因此移除 Obsidian 原生字段。
 
 `query_syntax` 仍使用现有语法，包括 GitHub 的 `status:` 来源标签含义。按统一任务状态筛选可使用 `states` 或 CEL 的 `task.status`。
 

@@ -195,11 +195,23 @@ func TestWorkbenchTaskQuerySyntaxConnectors(t *testing.T) {
 	}
 	check(input, 1, obsidian.ID)
 	input.SourceIDs = []string{obsidian.ConnectionID}
-	input.Display = common.WorkbenchQueryDisplay{Fields: []string{"native.file", "native.section"}, SortBy: "native.path"}
-	item := check(input, 1, obsidian.ID).Items[0]
+	input.Display = common.WorkbenchQueryDisplay{Fields: []string{"native.file", "native.path", "native.section"}, SortBy: "native.path"}
+	layout := check(input, 1, obsidian.ID)
+	for _, key := range []string{"file", "path", "section"} {
+		if !slices.ContainsFunc(layout.Sources, func(source common.WorkbenchQuerySource) bool {
+			return source.ID == obsidian.ConnectionID && slices.ContainsFunc(source.NativeFields, func(field common.WorkbenchQueryFieldInfo) bool {
+				return field.Key == key && field.Display && field.Sort
+			})
+		}) {
+			t.Fatalf("missing Obsidian layout and mapping field %q: %+v", key, layout.Sources)
+		}
+	}
+	item := layout.Items[0]
 	detail, err := remote.WorkbenchTask(obsidian.ID)
 	if err != nil || !strings.Contains(detail.Locator, "QA174-path-only.md") ||
-		detail.NativeFields["section"] != "QA174-section-only" || item.Task.Locator != detail.Locator ||
+		detail.NativeFields["section"] != "QA174-section-only" || detail.NativeFields["path"] != "QA174-path-only.md" ||
+		item.Task.Locator != detail.Locator ||
+		item.Fields["native.path"].Text == nil || *item.Fields["native.path"].Text != detail.NativeFields["path"] ||
 		item.Task.NativeFields["file"] != "QA174-path-only.md" ||
 		item.Fields["native.file"].Text == nil || *item.Fields["native.file"].Text != "QA174-path-only.md" ||
 		item.Fields["native.section"].Text == nil || *item.Fields["native.section"].Text != "QA174-section-only" {

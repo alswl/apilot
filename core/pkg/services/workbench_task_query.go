@@ -173,7 +173,7 @@ func prepareWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery,
 	catalog := make(map[string]map[string]common.WorkbenchQueryFieldInfo)
 	for _, source := range sources {
 		catalog[source.ID] = make(map[string]common.WorkbenchQueryFieldInfo)
-		for _, key := range connectors[source.Kind].SearchFields {
+		for _, key := range connectors[source.Kind].nativeProjectionFields() {
 			catalog[source.ID][key] = queryFieldInfo("native.", key, key, workbenchSearchFieldType(key))
 		}
 	}
@@ -246,8 +246,7 @@ func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuer
 	keyword := strings.ToLower(strings.TrimSpace(input.Keyword))
 	matches := make([]common.WorkbenchQueryItem, 0)
 	constraints := newWorkbenchQueryConstraints(input)
-	excluded, err := program.obsidianNativeExclusions(prepared, constraints)
-	if err != nil {
+	if err := program.validateObsidianNativeReferences(prepared, constraints); err != nil {
 		return result, err
 	}
 	for _, row := range prepared.rows {
@@ -255,7 +254,7 @@ func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuer
 			return result, err
 		}
 		task := row.task.item.Task
-		if excluded[task.ConnectionID] || !constraints.match(task, row.source) || !workbenchQueryKeyword(keyword, row.task, row.source, row.connector) {
+		if !constraints.match(task, row.source) || !workbenchQueryKeyword(keyword, row.task, row.source, row.connector) {
 			continue
 		}
 		if syntax.match != nil && !syntax.match(task, row.source) {

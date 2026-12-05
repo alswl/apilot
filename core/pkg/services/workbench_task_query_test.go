@@ -356,19 +356,23 @@ func TestWorkbenchTaskQueryCrossSourceLabelsAndExactGitHubIDs(t *testing.T) {
 	if empty := query(common.WorkbenchTaskQuery{Expression: `"release" in task.labels`, Keyword: "never matches", States: []string{"open"}}); empty.QueryTotal != 0 {
 		t.Fatalf("non-matching keyword returned %d tasks", empty.QueryTotal)
 	}
-	// The same raw key from another connector is available in a mixed or
-	// GitHub scope. Absence checks must never admit the Obsidian row.
-	for _, sources := range [][]string{nil, {"repo-a"}} {
-		collision := query(common.WorkbenchTaskQuery{SourceIDs: sources, Expression: `has(native.section) && native.section == "GitHub section"`})
-		if collision.QueryTotal != 1 || collision.Items[0].Task.ID != "issue-17" {
-			t.Fatalf("other source lost its native field: %+v", collision.Items)
+	// Reject ambiguity before the shared branch can lose Obsidian matches.
+	const mixed = `task.status == "open" || native.section == "GitHub section"`
+	for _, sources := range [][]string{nil, {"vault", "repo-a"}} {
+		for _, expression := range []string{mixed, `!("section" in native)`} {
+			_, err := service.QueryWorkbenchTasks(ctx, common.WorkbenchTaskQuery{Timezone: "UTC", SourceIDs: sources, Expression: expression})
+			problem := common.ProtocolError(err)
+			if err == nil || problem.Code != "INVALID_ARGUMENT" ||
+				!strings.Contains(problem.Message, `Ambiguous native field native["section"]`) ||
+				!strings.Contains(problem.Message, "Select the other source") || !strings.Contains(problem.Message, "custom.<key>") ||
+				problem.Details["line"] != 1 || problem.Details["column"] == nil {
+				t.Fatalf("expected actionable mixed-scope diagnostic for %q: %v", expression, err)
+			}
 		}
 	}
-	negated := query(common.WorkbenchTaskQuery{Expression: `!("section" in native)`})
-	for _, item := range negated.Items {
-		if item.Task.ID == "obs-task" || item.Task.ID == "issue-17" {
-			t.Fatalf("negated collision admitted %s", item.Task.ID)
-		}
+	scoped := query(common.WorkbenchTaskQuery{SourceIDs: []string{"repo-a"}, Expression: `has(native.section) && native.section == "GitHub section"`})
+	if scoped.QueryTotal != 1 || scoped.Items[0].Task.ID != "issue-17" {
+		t.Fatalf("explicit non-Obsidian scope lost its native field: %+v", scoped.Items)
 	}
 	_, err = service.QueryWorkbenchTasks(ctx, common.WorkbenchTaskQuery{Timezone: "UTC", SourceIDs: []string{"vault"}, Expression: `!("section" in native)`})
 	if err == nil || common.ProtocolError(err).Code != "INVALID_ARGUMENT" || !strings.Contains(err.Error(), "is retired") {

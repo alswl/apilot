@@ -22,7 +22,7 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 )
 
-const workbenchQueryEnvironment = "2"
+const workbenchQueryEnvironment = "3"
 
 var workbenchQueryCalendarNames = []string{"today", "tomorrow", "week_start", "next_week_start", "seven_days_end"}
 
@@ -211,46 +211,42 @@ func workbenchNativeReferences(tree *ast.AST) []workbenchNativeReference {
 
 // Resolve native keys against the selected source catalogs before evaluating
 // any rows. Removing keys from the map alone would make negated presence true.
-func (p workbenchQueryProgram) obsidianNativeExclusions(prepared *workbenchPreparedQuery, constraints workbenchQueryConstraints) (map[string]bool, error) {
-	if len(p.nativeReferences) == 0 {
-		return nil, nil
-	}
-	excluded := make(map[string]bool)
+func (p workbenchQueryProgram) validateObsidianNativeReferences(prepared *workbenchPreparedQuery, constraints workbenchQueryConstraints) error {
 	for _, ref := range p.nativeReferences {
-		var affected []string
-		supported := false
+		obsidian, other := false, false
 		for _, source := range prepared.sources {
 			kind := prepared.sourceKinds[source.ID]
 			if (len(constraints.sources) != 0 && !constraints.sources[source.ID]) ||
 				((constraints.sourceID != "" || constraints.issueNumber != "") && !isWorkbenchGitHubTask(kind)) {
 				continue
 			}
-			hasKey := ref.wholeMap || slices.ContainsFunc(source.NativeFields, func(field common.WorkbenchQueryFieldInfo) bool {
+			if !ref.wholeMap && !slices.ContainsFunc(source.NativeFields, func(field common.WorkbenchQueryFieldInfo) bool {
 				return field.Key == ref.key
-			})
-			if hasKey && kind == common.WorkbenchObsidianTasks {
-				affected = append(affected, source.ID)
-			} else if hasKey {
-				supported = true
+			}) {
+				continue
+			}
+			if kind == common.WorkbenchObsidianTasks {
+				obsidian = true
+			} else {
+				other = true
 			}
 		}
-		if len(affected) == 0 {
+		if !obsidian {
 			continue
 		}
-		if !supported || ref.wholeMap {
-			field := fmt.Sprintf("native[%q]", ref.key)
-			if ref.wholeMap {
-				field = "dynamic access to native"
-			}
-			err := common.Err("INVALID_ARGUMENT", fmt.Sprintf("Direct Obsidian filtering with %s is retired. Use a shared task field or map the source field to custom.<key>.", field))
-			err.Details["line"], err.Details["column"] = ref.line, ref.column
-			return nil, err
+		field := fmt.Sprintf("native[%q]", ref.key)
+		if ref.wholeMap {
+			field = "dynamic access to native"
 		}
-		for _, id := range affected {
-			excluded[id] = true
+		message := fmt.Sprintf("Direct Obsidian filtering with %s is retired. Use a shared task field or map the source field to custom.<key>.", field)
+		if other && !ref.wholeMap {
+			message = fmt.Sprintf("Ambiguous native field %s in a query that includes Obsidian. Select the other source explicitly or map the source field to custom.<key>.", field)
 		}
+		err := common.Err("INVALID_ARGUMENT", message)
+		err.Details["line"], err.Details["column"] = ref.line, ref.column
+		return err
 	}
-	return excluded, nil
+	return nil
 }
 
 func (p workbenchQueryProgram) match(ctx context.Context, task queryTask, fields []common.WorkbenchQueryField, input map[string]any) (bool, error) {
