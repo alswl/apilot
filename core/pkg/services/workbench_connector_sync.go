@@ -20,8 +20,8 @@ const connectorDeltaInterval = 5 * time.Minute
 const connectorFullInterval = 24 * time.Hour
 const connectorMaxPages = 10000
 
-// Diagnostic codes are publisher-supplied redacted identifiers. Discard free-form values.
-var connectorDiagnosticCode = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+// Accept redacted identifiers and the three-digit HTTP status codes emitted by GitHub Issues.
+var connectorDiagnosticCode = regexp.MustCompile(`^([a-z][a-z0-9_-]{0,63}|[0-9]{3})$`)
 
 type connectorRunCounter struct {
 	last *protocol.Usage
