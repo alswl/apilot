@@ -95,6 +95,7 @@ type mockup struct {
 	taskGroupTables                                           map[string]*ui.ListState
 	taskDisplayOpen, saveTaskViewOpen                         bool
 	searchExpanded                                            bool
+	listFilterPicker                                          taskListFilterPicker
 	win, assistant, preferences                               *mygo.Window
 	keyboard                                                  keyboardState
 	newTaskOpen, newTaskPending                               bool
@@ -859,6 +860,7 @@ func (m *mockup) tasks(c *ui.Context) {
 
 func (m *mockup) taskListControls(c *ui.Context) {
 	compact := m.compactTaskList()
+	listFilters := m.listFilterControlsEnabled()
 	m.taskViewBar(c.Key("task-views"))
 	if warning := m.customQuery.syncWarning; warning != "" {
 		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
@@ -868,7 +870,11 @@ func (m *mockup) taskListControls(c *ui.Context) {
 		return
 	}
 	m.changeTag(c, "task-search", tr("按来源和状态组合筛选，点击表头排序。"))
-	ui.Row(c.Key("filters")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+	filters := ui.Row(c.Key("filters")).FillWidth().Gap(8).AlignItems(ui.Center)
+	if listFilters {
+		filters.Wrap()
+	}
+	filters.Children(func() {
 		components.Symbol(c.Key("search-icon"), "magnifyingglass", c.Theme().TextMuted)
 		search := ui.TextInput(c.Key("search"), &m.search).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).MinWidth(60).Grow(1)
 		if m.keyboard.focusSearch {
@@ -876,9 +882,13 @@ func (m *mockup) taskListControls(c *ui.Context) {
 			m.keyboard.focusSearch = false
 		}
 		m.keyboard.editingText = search.Focused()
+		if listFilters {
+			terms, opaque := m.editableTaskSearch()
+			m.listFilterAnchor(c.Key("add-filter"), "add", tr("添加筛选"), "", searchTerm{}, terms, opaque)
+		}
 		m.taskSyntaxButton(c.Key("syntax-mode"))
 		m.sourceLogoFilters(c.Key("source"))
-		if !compact {
+		if !compact && !listFilters {
 			m.taskFilterSelects(c.Key("selects"))
 			if !m.taskBoard && m.hasTaskStatusFilter() {
 				m.clearTaskStatusFilter(c.Key("clear-status"))
@@ -894,7 +904,7 @@ func (m *mockup) taskListControls(c *ui.Context) {
 		}
 		if compact || m.taskBoard {
 			m.taskControlsPopover(c.Key("filter-panel"), fields, &m.searchExpanded, func() {
-				if compact {
+				if compact && !listFilters {
 					ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() { m.taskFilterSelects(c.Key("selects")) })
 				}
 				m.sourceQuickFilters(c.Key("source-quick-filters"))
@@ -902,7 +912,11 @@ func (m *mockup) taskListControls(c *ui.Context) {
 			})
 		}
 	})
-	m.activeTaskFilters(c.Key("active-filters"), compact || m.taskBoard)
+	if listFilters {
+		terms, opaque := m.editableTaskSearch()
+		m.listFilterConditions(c.Key("conditions"), terms, opaque)
+	}
+	m.activeTaskFilters(c.Key("active-filters"), !listFilters && (compact || m.taskBoard))
 }
 
 func (m *mockup) hasTaskStatusFilter() bool {
@@ -945,12 +959,16 @@ func (m *mockup) activeTaskFilters(c *ui.Context, summarizeStatus bool) {
 	})
 }
 
-func (m *mockup) taskFilterSelects(c *ui.Context) {
+func (m *mockup) taskStatusOptions() []string {
 	states := []string{"全部状态", "未完成", "待处理", "进行中", "已完成"}
 	if m.live != nil {
 		states = []string{"全部状态", "待处理", "进行中", "已完成", "不计划处理", "未知"}
 	}
-	localizedSelect(c.Key("status"), &m.statusFilter, states, 110)
+	return states
+}
+
+func (m *mockup) taskFilterSelects(c *ui.Context) {
+	localizedSelect(c.Key("status"), &m.statusFilter, m.taskStatusOptions(), 110)
 }
 
 func (m *mockup) sourceLogoFilters(c *ui.Context) {
@@ -1022,12 +1040,11 @@ func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 	if !m.unifiedTasks() && m.inspector && !slices.Contains(rows, m.selected) {
 		m.closeInspector()
 	}
-	if len(rows) == 0 {
+	if len(rows) == 0 || (m.listFilterControlsEnabled() && m.taskSelection != "" && !slices.ContainsFunc(rows, func(index int) bool { return m.objects[index].ID == m.taskSelection })) {
 		m.taskSelection = ""
-	} else {
-		if autoFit {
-			m.fitTaskPage(c.Theme(), rows, viewportHeight)
-		}
+	}
+	if len(rows) > 0 && autoFit {
+		m.fitTaskPage(c.Theme(), rows, viewportHeight)
 	}
 	if m.taskBoard {
 		m.taskBoardResults(c.Key("board"), rows)
@@ -1047,7 +1064,7 @@ func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 			if problem == "" {
 				components.Muted(c, tr("没有符合条件的任务"))
 			}
-			if components.IconButton(c.Key("clear"), "xmark.circle", tr("清除筛选"), false).Clicked() {
+			if !m.listFilterControlsEnabled() && components.IconButton(c.Key("clear"), "xmark.circle", tr("清除筛选"), false).Clicked() {
 				m.search, m.statusFilter, m.sourceFilter = "", "全部状态", "全部来源"
 				m.sourceFilterID = ""
 			}
@@ -1082,7 +1099,7 @@ func (m *mockup) liveTaskEmptyState(c *ui.Context) {
 			components.Muted(c, tr("正在读取任务…"))
 		case m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly:
 			components.Muted(c, tr("没有符合条件的任务"))
-			if ui.Button(c.Key("clear"), tr("清除筛选")).Clicked() {
+			if !m.listFilterControlsEnabled() && ui.Button(c.Key("clear"), tr("清除筛选")).Clicked() {
 				m.search, m.statusFilter, m.sourceFilter, m.taskWatchOnly = "", "全部状态", "全部来源", false
 				m.sourceFilterID = ""
 			}

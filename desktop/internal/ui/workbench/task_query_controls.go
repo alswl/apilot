@@ -31,6 +31,9 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 	}
 	if saved == nil && !converting {
 		label = tr("保存视图")
+		if m.listFilterControlsEnabled() && active == nil {
+			label = tr("另存为视图")
+		}
 	}
 	actions.Button.Label(label).Tooltip(label).Disabled(!canSave).Children(func() {
 		color := c.Theme().TextMuted
