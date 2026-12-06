@@ -439,3 +439,98 @@ func TestTaskSourceFirstOptionalPageTransportFailureMasksLoadedDetail(t *testing
 		})
 	}
 }
+
+func TestTaskSourceInformationUsesOnlyCurrentOriginals(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	task.NativeFields = map[string]string{"native.stale": "Untrusted snapshot"}
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	detail.sourceOpen = true
+
+	field := func(id, label, value string) common.WorkbenchTaskInventoryField {
+		return testTaskInventoryField(id, label, protocol.Value(protocol.FieldText, value))
+	}
+	headers := []common.WorkbenchTaskInventoryField{
+		field("a", "Estimate", "Authorized estimate"),
+		field("b", "Flagged", "Authorized flag"),
+		field("c", "Queue", "Authorized queue"),
+	}
+	layoutFields := append(append([]common.WorkbenchTaskInventoryField{}, headers...),
+		field("layout-only", "Layout-only field", "Layout-only value"))
+	first := setTestTaskInventory(m, task, layoutFields)
+	first.page.Inventory.Originals = headers
+	first.page.Inventory.OriginalsComplete = false
+
+	view := ui.NewTester(func(c *ui.Context) { m.sourceInformation(c, task) }, 700, 580)
+	if !view.HasText("Source field information is incomplete") || !view.HasText("Authorized estimate") ||
+		!view.HasText("Authorized flag") || !view.HasText("Authorized queue") || view.HasText("Layout-only value") ||
+		view.HasText("Untrusted snapshot") || view.HasText("No source details") {
+		t.Fatalf("partial source originals: %v", view.Texts())
+	}
+
+	originals := append(append([]common.WorkbenchTaskInventoryField{}, headers...),
+		field("d", "Empty source field", ""), field("e", "Source option", "Original option"),
+		field("f", "Source URL", "https://fixture.invalid/task"), field("g", "Only in Source Information", "Source-only value"))
+	newest := setTestTaskInventory(m, task, layoutFields)
+	newest.page.Inventory.Originals = originals
+	view.Frame()
+	for _, row := range originals {
+		if !view.HasText(row.Label) {
+			t.Fatalf("complete originals missing %q: %v", row.Label, view.Texts())
+		}
+	}
+	if view.HasText("Source field information is incomplete") || view.HasText("Layout-only value") ||
+		view.HasText("Untrusted snapshot") || !view.HasText("Empty") {
+		t.Fatalf("complete source originals: %v", view.Texts())
+	}
+	for _, row := range detailFields(currentFieldInventory(detail)) {
+		if row.name == "Only in Source Information · Source" {
+			t.Fatal("original-only field became configurable")
+		}
+	}
+
+	detail.invalidateFieldEvidence()
+	m.finishConnectorTaskSegment(task.ID, newest, "", newest.page, nil)
+	view.Frame()
+	if view.HasText("Source-only value") || view.HasText("Authorized estimate") || !view.HasText("Loading source details") {
+		t.Fatalf("detached response was shown: %v", view.Texts())
+	}
+	pending := detail.fieldInventory
+	cached := newest.page
+	cached.Cached = true
+	m.finishConnectorTaskSegment(task.ID, pending, "", cached, nil)
+	view.Frame()
+	if view.HasText("Source-only value") || !view.HasText("Retry") {
+		t.Fatalf("cached result supplied originals or lost retry: %v", view.Texts())
+	}
+	m.finishConnectorTaskSegment(task.ID, pending, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Revoked"))
+	m.finishConnectorTaskSegment(task.ID, pending, "", newest.page, nil)
+	view.Frame()
+	if !detail.sourceDenied || view.HasText("Source-only value") || view.HasText("Authorized estimate") {
+		t.Fatalf("denial did not detach original values: %v", view.Texts())
+	}
+}
+
+func TestTaskSourceInformationDistinguishesEmptyFromIncomplete(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	m.taskDetailUI(task.ID).sourceOpen = true
+	state := setTestTaskInventory(m, task, nil)
+	view := ui.NewTester(func(c *ui.Context) { m.sourceInformation(c, task) }, 680, 580)
+	if !view.HasText("No source details") || view.HasText("Source field information is incomplete") {
+		t.Fatalf("legitimate empty was not rendered: %v", view.Texts())
+	}
+	state.page.Inventory.OriginalsComplete = false
+	view.Frame()
+	if view.HasText("No source details") || !view.HasText("Source field information is incomplete") {
+		t.Fatalf("unconfirmed empty was rendered as authoritative: %v", view.Texts())
+	}
+}

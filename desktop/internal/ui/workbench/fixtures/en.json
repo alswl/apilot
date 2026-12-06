@@ -987,5 +987,6 @@
   "可用字段已变化，请重新编辑": "Available fields changed. Reopen the editor.",
   "字段布局已变化，请重新编辑": "The field layout changed. Reopen the editor.",
   "无法保存字段布局": "Could not save the field layout",
-  "无法读取字段布局": "Could not read the field layout"
+  "无法读取字段布局": "Could not read the field layout",
+  "无法确认完整的来源字段": "Source field information is incomplete"
 }

@@ -27,7 +27,7 @@ func setTestTaskInventory(m *mockup, task *sourceObject, rows []common.Workbench
 		TaskID: task.ID, ScopeID: task.ConnectionID, Version: "v1", Segment: "field_inventory",
 		Inventory: &common.WorkbenchTaskFieldInventory{
 			Evidence: evidence, ConnectorID: task.Kind, Namespace: "fixture", SchemaVersion: 1,
-			AuthorizationGeneration: 1, Fields: rows,
+			AuthorizationGeneration: 1, Fields: rows, Originals: rows, OriginalsComplete: true,
 			Common: map[string]protocol.FieldValue{"priority": protocol.Value(protocol.FieldNumber, 0)},
 		},
 	}, nil)

@@ -379,10 +379,12 @@ func (m *mockup) inventorySourceFields(c *ui.Context, task *sourceObject, detail
 		m.sourceSegmentFeedback(c, task.ID, state)
 		return
 	}
-	if len(evidence.Fields) == 0 {
+	if !evidence.OriginalsComplete {
+		components.Muted(c.Key("incomplete"), tr("无法确认完整的来源字段"))
+	} else if len(evidence.Originals) == 0 {
 		components.Muted(c.Key("empty"), tr("暂无来源详情"))
 	}
-	for _, field := range evidence.Fields {
+	for _, field := range evidence.Originals {
 		if field.ID == "status" || field.ID == "state" {
 			components.PropertyRow(c.Key("original-status/"+field.ID), tr("原始状态"), sourceFieldText(field.Value))
 			continue
