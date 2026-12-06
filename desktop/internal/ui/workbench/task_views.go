@@ -158,6 +158,7 @@ func (m *mockup) selectTaskView(id string) {
 		return
 	}
 	m.rememberQueryBrowsing()
+	m.listFilterPicker = taskListFilterPicker{}
 	m.taskViewDrafts[m.taskView] = m.viewState()
 	m.taskView = id
 	m.customQuery.revealTab = true
@@ -203,6 +204,7 @@ func (m *mockup) taskViewBar(c *ui.Context) {
 	if m.taskViewSaveError && !m.saveTaskViewOpen {
 		components.Muted(c.Key("save-error"), tr("无法保存视图"))
 	}
+	m.taskFilterDraftActions(c.Key("filter-draft"))
 	ui.Divider(c)
 	if m.activeTaskQuery() == nil && !m.taskBoard && m.taskDisplayOpen && !compact {
 		m.taskDisplayOptions(c.Key("display-options"))
@@ -344,7 +346,11 @@ func (m *mockup) saveCurrentTaskView() {
 	view.Query = m.taskQueryDraft()
 	view.State = m.viewState()
 	view.State.Page = 0
-	m.taskViewSaveError = m.saveNamedTaskView(view) != nil
+	err := m.saveNamedTaskView(view)
+	m.taskViewSaveError = err != nil
+	if m.customQuery.path != "" {
+		m.setTaskQueryProblem(err)
+	}
 }
 
 func (m *mockup) openSaveTaskView() {

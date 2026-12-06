@@ -121,8 +121,8 @@ func (m *mockup) layoutWorkspace(c *ui.Context, width float32) {
 		if stacked {
 			share, size = &m.layout.stackShare, availableHeight
 			firstMin, secondMin, reset = 220, 160, 52
-			if m.activeTaskQuery() != nil {
-				// Keep room for the query toolbar, summary, result rows and pager.
+			if m.activeTaskQuery() != nil || m.showListEmptyFilterReset() {
+				// Keep room for the query controls and the result or recovery action.
 				firstMin = queryListStackMin
 			}
 			m.layout.listHeight = (size - 1) * components.SplitShare(*share, size, firstMin, secondMin) / 100
