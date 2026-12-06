@@ -12,6 +12,45 @@ import (
 	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
+// openManualReconcileFixture gives a test ownership of imports and watch
+// observations. Tests that exercise real watcher or restart behavior open the
+// full service for that phase.
+func openManualReconcileFixture(t *testing.T, dir string) (*Service, *dal.Store, func()) {
+	t.Helper()
+	store, err := dal.Open(filepath.Join(dir, "apilot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &Service{
+		ctx:                 ctx,
+		cancel:              cancel,
+		store:               store,
+		workbenchPlugins:    BuiltinWorkbenchPluginRegistry().plugins,
+		workbenchActive:     make(map[string]context.CancelFunc),
+		workbenchDirty:      make(map[string]bool),
+		workbenchPaths:      make(map[string]map[string]bool),
+		workbenchWatchReady: make(map[string]workbenchWatchReadiness),
+		operationRunning:    make(map[string]bool),
+		obsidianSync:        ObsidianSyncOptions{MaxRetries: 3},
+	}
+	s.workbenchReader = s.readWorkbench
+	closed := false
+	closeFixture := func() {
+		if closed {
+			return
+		}
+		closed = true
+		s.StopAdmission()
+		s.wg.Wait()
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(closeFixture)
+	return s, store, closeFixture
+}
+
 func TestReconcileOperationConfirmsOnlyObservedSource(t *testing.T) {
 	vault := t.TempDir()
 	path := filepath.Join(vault, "tasks.md")
@@ -19,14 +58,7 @@ func TestReconcileOperationConfirmsOnlyObservedSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	s, err := openService(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, closeFixture := openManualReconcileFixture(t, dir)
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -86,13 +118,12 @@ func TestReconcileOperationConfirmsOnlyObservedSource(t *testing.T) {
 	if err != nil || operation.Phase != "needs_review" {
 		t.Fatalf("stale observation changed operation: %+v %v", operation, err)
 	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s, err = openService(dir)
+	closeFixture()
+	restarted, err := openService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s = restarted
 	defer s.Close()
 	deadline := time.Now().Add(5 * time.Second)
 	confirmed := false
@@ -137,19 +168,7 @@ func TestReconcileOperationWithoutNativeIDUsesHeading(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# First\n- [ ] Review\n# Second\n- [ ] Review\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	store, err := dal.Open(filepath.Join(t.TempDir(), "apilot.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer store.Close()
-	// Own the initial import in this test so the vault watcher cannot replace
-	// the snapshot before we admit the two callers' reconciliation request.
-	s := &Service{
-		ctx:              context.Background(),
-		store:            store,
-		workbenchPlugins: BuiltinWorkbenchPluginRegistry().plugins,
-		obsidianSync:     ObsidianSyncOptions{MaxRetries: 3},
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -208,15 +227,7 @@ func TestReconcileOperationWithUnrelatedDuplicateIdentity(t *testing.T) {
 	if err := os.WriteFile(path, []byte("- [ ] First 🆔 a\n- [ ] Target 🆔 b\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -271,14 +282,7 @@ func TestLegacyOperationReplayRestoresRequestForSafeReconciliation(t *testing.T)
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	s, err := openService(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, closeFixture := openManualReconcileFixture(t, dir)
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -302,13 +306,12 @@ func TestLegacyOperationReplayRestoresRequestForSafeReconciliation(t *testing.T)
 	if err := os.WriteFile(path, source, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Close(); err != nil {
-		t.Fatal(err)
-	}
-	s, err = openService(dir)
+	closeFixture()
+	restarted, err := openService(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s = restarted
 	defer s.Close()
 	wrong := input
 	wrong.State = "open"
@@ -335,15 +338,7 @@ func TestOperationReadbackDoesNotRemoveUnrelatedUnverifiedTask(t *testing.T) {
 	if err := os.WriteFile(path, []byte("- [ ] Other 🆔 other\n- [ ] Target 🆔 target\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -407,35 +402,14 @@ func TestReconcileOperationAfterPermissionChange(t *testing.T) {
 				t.Fatalf("tasks: %+v %v", tasks, err)
 			}
 			matchWorkbench(conn, nil, tasks)
-			// Seed before starting the service so its watcher cannot import the same task concurrently.
-			func() {
-				store, err := dal.Open(filepath.Join(dir, "apilot.db"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() {
-					if err := store.Close(); err != nil {
-						t.Error(err)
-					}
-				}()
-				if err := store.SaveWorkbench(conn, false); err != nil {
-					t.Fatal(err)
-				}
-				now := time.Now().UTC()
-				if err := store.RecordWorkbench(conn, nil, nil, tasks, &now); err != nil {
-					t.Fatal(err)
-				}
-			}()
-			open := func() (*Service, error) {
-				return NewWithWorkbenchDependencies(dir, func(path string) (Store, error) { return dal.Open(path) },
-					BuiltinWorkbenchPluginRegistry(), ObsidianSyncOptions{MaxRetries: 3},
-					WorkbenchGitHubDependencies{Credentials: githubTestCredentials{}})
-			}
-			s, err := open()
-			if err != nil {
+			s, store, closeFixture := openManualReconcileFixture(t, dir)
+			if err := store.SaveWorkbench(conn, false); err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = s.Close() }()
+			now := time.Now().UTC()
+			if err := store.RecordWorkbench(conn, nil, nil, tasks, &now); err != nil {
+				t.Fatal(err)
+			}
 			input := common.WorkbenchTaskWrite{RequestID: "request", ConnectionID: conn.ID, ConnectionVersion: 1, SourceObjectID: tasks[0].ID, State: "done", TargetVersion: workbenchFingerprint(tasks[0])}
 			if _, _, err := s.admitWorkbenchTaskOperation(input); err != nil {
 				t.Fatal(err)
@@ -457,13 +431,15 @@ func TestReconcileOperationAfterPermissionChange(t *testing.T) {
 				if _, err := s.PauseWorkbench(conn.ID, conn.Version, true); err != nil {
 					t.Fatal(err)
 				}
-				if err := s.Close(); err != nil {
-					t.Fatal(err)
-				}
-				s, err = open()
+				closeFixture()
+				restarted, err := NewWithWorkbenchDependencies(dir, func(path string) (Store, error) { return dal.Open(path) },
+					BuiltinWorkbenchPluginRegistry(), ObsidianSyncOptions{MaxRetries: 3},
+					WorkbenchGitHubDependencies{Credentials: githubTestCredentials{}})
 				if err != nil {
 					t.Fatal(err)
 				}
+				s = restarted
+				defer s.Close()
 			case "revoke", "scope":
 				enabled := false
 				if change == "scope" {
@@ -494,15 +470,7 @@ func TestLocationBoundReconcileRejectsPreviouslyDuplicatedTask(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# Tasks\n- [ ] Review\n- [ ] Review\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -624,15 +592,7 @@ func TestCreationReadbackUsesVerifiedSingleNote(t *testing.T) {
 	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -695,15 +655,7 @@ func TestLocationBoundReconcileRejectsChangedBaselineText(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# Tasks\n- [ ] Review #old\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -754,15 +706,7 @@ func TestNativeIDReadbackFallsBackWhenAnotherNoteChanges(t *testing.T) {
 	if err := os.WriteFile(path, []byte("- [ ] Task 🆔 stable\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
