@@ -1064,7 +1064,9 @@ func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 			if problem == "" {
 				components.Muted(c, tr("没有符合条件的任务"))
 			}
-			if !m.listFilterControlsEnabled() && components.IconButton(c.Key("clear"), "xmark.circle", tr("清除筛选"), false).Clicked() {
+			if m.listFilterControlsEnabled() {
+				m.taskListClearAllFilters(c.Key("clear-all"))
+			} else if components.IconButton(c.Key("clear"), "xmark.circle", tr("清除筛选"), false).Clicked() {
 				m.search, m.statusFilter, m.sourceFilter = "", "全部状态", "全部来源"
 				m.sourceFilterID = ""
 			}
@@ -1098,8 +1100,15 @@ func (m *mockup) liveTaskEmptyState(c *ui.Context) {
 		case !m.liveLoaded:
 			components.Muted(c, tr("正在读取任务…"))
 		case m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly:
+			if m.listFilterControlsEnabled() {
+				ui.Row(c.Key("filtered")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Muted(c.Key("message"), tr("没有符合条件的任务"))
+					m.taskListClearAllFilters(c.Key("clear-all"))
+				})
+				return
+			}
 			components.Muted(c, tr("没有符合条件的任务"))
-			if !m.listFilterControlsEnabled() && ui.Button(c.Key("clear"), tr("清除筛选")).Clicked() {
+			if ui.Button(c.Key("clear"), tr("清除筛选")).Clicked() {
 				m.search, m.statusFilter, m.sourceFilter, m.taskWatchOnly = "", "全部状态", "全部来源", false
 				m.sourceFilterID = ""
 			}

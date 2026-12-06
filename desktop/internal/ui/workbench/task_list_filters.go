@@ -55,6 +55,22 @@ func (m *mockup) clearListFilters() {
 	m.statusFilter = "全部状态"
 }
 
+func (m *mockup) showListEmptyFilterReset() bool {
+	return m.listFilterControlsEnabled() &&
+		(m.live == nil || (m.liveLoaded && !m.liveError)) &&
+		(m.search != "" || m.hasTaskStatusFilter() || m.sourceFilter != "全部来源" || m.taskWatchOnly) &&
+		len(m.taskRows()) == 0
+}
+
+// Empty results offer a full reset alongside the condition row's local clear.
+func (m *mockup) taskListClearAllFilters(c *ui.Context) {
+	if ui.Button(c, tr("清除全部筛选")).Clicked() {
+		m.search, m.statusFilter = "", "全部状态"
+		m.sourceFilter, m.sourceFilterID, m.taskWatchOnly = "全部来源", "", false
+		m.restoreTaskFocus, m.keyboard.focusSearch = false, true
+	}
+}
+
 func (m *mockup) listFilterAnchor(c *ui.Context, key, label, field string, term searchTerm, terms []searchTerm, opaque bool) {
 	picker := &m.listFilterPicker
 	button := ui.Button(c, label).MaxWidth(260)
