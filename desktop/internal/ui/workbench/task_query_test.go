@@ -567,8 +567,31 @@ func TestTaskViewLifecycleWithIndependentDisplayDrafts(t *testing.T) {
 	p.Frame()
 	menu("Delete view")
 	click(t, p, "Delete")
-	if m.taskView != duplicate {
-		t.Fatal("deleting the selected view did not select the remaining view")
+	if m.taskView != "" || m.activeTaskQuery() != nil {
+		t.Fatal("deleting the selected view did not return to All tasks")
+	}
+	data, err := os.ReadFile(m.locationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var location workbenchLocation
+	if err := json.Unmarshal(data, &location); err != nil {
+		t.Fatal(err)
+	}
+	if location.TaskView != "" {
+		t.Fatalf("deletion persisted task view %q instead of All tasks", location.TaskView)
+	}
+	m = openLocationTestWorkspace(dir).model
+	if m.taskView != "" || m.activeTaskQuery() != nil {
+		t.Fatal("reopening did not restore All tasks")
+	}
+	if len(m.savedTaskViews) != 1 || m.savedTaskViews[0].ID != duplicate || m.savedTaskViews[0].Name != "Escalations" {
+		t.Fatalf("deletion did not preserve the remaining view: %+v", m.savedTaskViews)
+	}
+	m.selectTaskView(duplicate)
+	if remaining := m.activeTaskQuery(); remaining == nil || remaining.Expression != copyDraft.Expression ||
+		!reflect.DeepEqual(remaining.List, copyDraft.List) || !reflect.DeepEqual(remaining.Board, copyDraft.Board) {
+		t.Fatalf("deletion changed the remaining view: %+v", remaining)
 	}
 	p.Frame()
 	menu("Delete view")
