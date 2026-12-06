@@ -52,5 +52,6 @@ func builtinTaskFieldInventory(task common.WorkbenchTask) *common.WorkbenchTaskF
 		}
 		inventory.Common["assignees"] = protocol.Value(protocol.FieldAccounts, accounts)
 	}
+	inventory.Originals, inventory.OriginalsComplete = inventory.Fields, true
 	return inventory
 }

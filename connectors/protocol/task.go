@@ -24,9 +24,20 @@ type MappingRule struct {
 	Values map[string]string `json:"values,omitempty"`
 }
 
+type FieldCatalogStatus string
+
+const (
+	FieldCatalogComplete    FieldCatalogStatus = "complete"
+	FieldCatalogUnsupported FieldCatalogStatus = "unsupported"
+)
+
 type FieldCatalog struct {
-	Fields   []FieldDefinition      `json:"fields"`
-	Defaults map[string]MappingRule `json:"defaults"`
+	// Unsupported means the provider has no catalog and authorizes each returned
+	// field through its current scoped task detail chain. Complete can be empty.
+	// Omitting the status preserves the v1 catalog semantics.
+	CatalogStatus FieldCatalogStatus     `json:"catalog_status,omitempty" enum:"complete,unsupported"`
+	Fields        []FieldDefinition      `json:"fields"`
+	Defaults      map[string]MappingRule `json:"defaults"`
 }
 
 type DetailParams struct {

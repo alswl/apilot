@@ -17,21 +17,39 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for FieldCatalogCatalogStatus.
+const (
+	FieldCatalogCatalogStatusComplete    FieldCatalogCatalogStatus = "complete"
+	FieldCatalogCatalogStatusUnsupported FieldCatalogCatalogStatus = "unsupported"
+)
+
+// Valid indicates whether the value is a known member of the FieldCatalogCatalogStatus enum.
+func (e FieldCatalogCatalogStatus) Valid() bool {
+	switch e {
+	case FieldCatalogCatalogStatusComplete:
+		return true
+	case FieldCatalogCatalogStatusUnsupported:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkbenchAttemptCoverage.
 const (
-	Complete   WorkbenchAttemptCoverage = "complete"
-	Partial    WorkbenchAttemptCoverage = "partial"
-	Unverified WorkbenchAttemptCoverage = "unverified"
+	WorkbenchAttemptCoverageComplete   WorkbenchAttemptCoverage = "complete"
+	WorkbenchAttemptCoveragePartial    WorkbenchAttemptCoverage = "partial"
+	WorkbenchAttemptCoverageUnverified WorkbenchAttemptCoverage = "unverified"
 )
 
 // Valid indicates whether the value is a known member of the WorkbenchAttemptCoverage enum.
 func (e WorkbenchAttemptCoverage) Valid() bool {
 	switch e {
-	case Complete:
+	case WorkbenchAttemptCoverageComplete:
 		return true
-	case Partial:
+	case WorkbenchAttemptCoveragePartial:
 		return true
-	case Unverified:
+	case WorkbenchAttemptCoverageUnverified:
 		return true
 	default:
 		return false
@@ -474,10 +492,14 @@ type FieldCatalog struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/FieldCatalog.json
-	Schema   *string                `json:"$schema,omitempty"`
-	Defaults map[string]MappingRule `json:"defaults"`
-	Fields   *[]FieldDefinition     `json:"fields"`
+	Schema        *string                    `json:"$schema,omitempty"`
+	CatalogStatus *FieldCatalogCatalogStatus `json:"catalog_status,omitempty"`
+	Defaults      map[string]MappingRule     `json:"defaults"`
+	Fields        *[]FieldDefinition         `json:"fields"`
 }
+
+// FieldCatalogCatalogStatus defines model for FieldCatalog.CatalogStatus.
+type FieldCatalogCatalogStatus string
 
 // FieldDefinition defines model for FieldDefinition.
 type FieldDefinition struct {
@@ -1368,8 +1390,14 @@ type WorkbenchTaskFieldInventory struct {
 	Fields                  *[]WorkbenchTaskInventoryField      `json:"fields"`
 	LocalLabels             *[]WorkbenchLabel                   `json:"local_labels,omitempty"`
 	Namespace               string                              `json:"namespace"`
-	SchemaVersion           int64                               `json:"schema_version"`
-	SnapshotVersion         string                              `json:"snapshot_version"`
+
+	// Originals Current original source fields available for Source Information, independently of layout eligibility.
+	Originals *[]WorkbenchTaskInventoryField `json:"originals"`
+
+	// OriginalsComplete False when an ambiguous catalog limits the response to independently confirmed originals.
+	OriginalsComplete bool   `json:"originals_complete"`
+	SchemaVersion     int64  `json:"schema_version"`
+	SnapshotVersion   string `json:"snapshot_version"`
 }
 
 // WorkbenchTaskFieldInventoryEvidence defines model for WorkbenchTaskFieldInventory.Evidence.
@@ -1620,7 +1648,7 @@ type ListWorkbenchTasksParamsState string
 
 // GetWorkbenchTaskDetailParams defines parameters for GetWorkbenchTaskDetail.
 type GetWorkbenchTaskDetailParams struct {
-	// Segment Use top_fields for the initial task header. Use field_inventory with scope_id for a complete live authorized inventory. Ordinary fields and items remain paginated.
+	// Segment Use top_fields for the initial task header. Use field_inventory with scope_id for layout fields and authorized originals, with a completeness marker. Ordinary fields and items remain paginated.
 	Segment *GetWorkbenchTaskDetailParamsSegment `form:"segment,omitempty" json:"segment,omitempty"`
 	Page    *string                              `form:"page,omitempty" json:"page,omitempty"`
 	ScopeId *string                              `form:"scope_id,omitempty" json:"scope_id,omitempty"`

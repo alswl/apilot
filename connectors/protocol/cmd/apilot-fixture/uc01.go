@@ -37,6 +37,9 @@ type fixtureConfig struct {
 	UnverifiedScope   string `json:"unverified_scope"`
 	EmptyScope        string `json:"empty_scope"`
 
+	InventoryCatalogStatus protocol.FieldCatalogStatus `json:"inventory_catalog_status"`
+	InventoryCatalogEmpty  bool                        `json:"inventory_catalog_empty"`
+
 	InventoryLabel       *string `json:"inventory_label"`
 	InventoryHideCatalog bool    `json:"inventory_hide_catalog"`
 }
@@ -212,7 +215,11 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		if problem := config.checkScope(p); problem != nil {
 			return nil, problem
 		}
+		if config.InventoryCatalogEmpty {
+			return protocol.FieldCatalog{CatalogStatus: config.InventoryCatalogStatus, Fields: []protocol.FieldDefinition{}}, nil
+		}
 		catalog := fixtureCatalog()
+		catalog.CatalogStatus = config.InventoryCatalogStatus
 		if config.InventoryFixture {
 			catalog.Fields = append(catalog.Fields, fixtureInventoryDefinitions(config.InventoryLabel)...)
 			if config.InventoryHideCatalog {

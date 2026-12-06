@@ -292,21 +292,16 @@ func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailP
 		AuthorizationGeneration: scope.AuthGeneration, Fields: []common.WorkbenchTaskInventoryField{},
 		Common: map[string]protocol.FieldValue{},
 	}
+	definitions, complete, err := connectorOriginalFieldDefinitions(catalog, fields, topFields)
+	if err != nil {
+		return protocol.DetailPage{}, nil, err
+	}
+	inventory.Originals = []common.WorkbenchTaskInventoryField{}
+	inventory.OriginalsComplete = complete
 	rules := make(map[string]protocol.MappingRule, len(catalog.Defaults)+len(scope.Mapping))
-	maps.Copy(rules, catalog.Defaults)
-	maps.Copy(rules, scope.Mapping)
-	definitions := catalog.Fields
-	if definitions != nil && len(definitions) == 0 {
-		// Protocol v1 cannot distinguish an empty legacy catalog from an
-		// intentionally empty catalog. Independently declared header fields
-		// have a positive detail contract. Their values still require a
-		// complete live scoped field chain.
-		for _, field := range connectorTaskTopFields(topFields, fields) {
-			definitions = append(definitions, protocol.FieldDefinition{
-				ID: field.ID, Label: field.Title, Type: field.Value.Type,
-			})
-		}
-		clear(rules)
+	if len(catalog.Fields) > 0 {
+		maps.Copy(rules, catalog.Defaults)
+		maps.Copy(rules, scope.Mapping)
 	}
 	seen := make(map[string]bool, len(definitions))
 	for _, definition := range definitions {
@@ -322,11 +317,13 @@ func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailP
 		var synchronized protocol.FieldValue
 		row.Synchronized = json.Unmarshal([]byte(task.NativeFields["native."+definition.ID]), &synchronized) == nil &&
 			synchronized.Type == live.Type && validInventoryValue(synchronized)
-		if strings.TrimSpace(row.Label) == "" {
-			if !row.Synchronized {
-				continue
-			}
+		blankLabel := strings.TrimSpace(row.Label) == ""
+		if blankLabel {
 			row.Label = row.ID
+		}
+		inventory.Originals = append(inventory.Originals, row)
+		if !row.Synchronized && (blankLabel || catalog.CatalogStatus == protocol.FieldCatalogUnsupported) {
+			continue
 		}
 		for target, rule := range rules {
 			if rule.Field != row.ID || workbenchMappingTypes[target] != live.Type {
@@ -346,8 +343,56 @@ func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailP
 		slices.Sort(row.CommonFields)
 		inventory.Fields = append(inventory.Fields, row)
 	}
-	slices.SortFunc(inventory.Fields, func(a, b common.WorkbenchTaskInventoryField) int { return strings.Compare(a.ID, b.ID) })
+	byID := func(a, b common.WorkbenchTaskInventoryField) int { return strings.Compare(a.ID, b.ID) }
+	slices.SortFunc(inventory.Fields, byID)
+	slices.SortFunc(inventory.Originals, byID)
 	return protocol.DetailPage{Version: version}, inventory, nil
+}
+
+// A complete catalog can intentionally withdraw every field. Only an explicit
+// unsupported signal transfers catalog authority to the successful live chain.
+func connectorOriginalFieldDefinitions(catalog protocol.FieldCatalog, fields map[string]protocol.FieldValue,
+	topFields []protocol.TaskTopField) ([]protocol.FieldDefinition, bool, error) {
+	switch catalog.CatalogStatus {
+	case protocol.FieldCatalogComplete:
+		if catalog.Fields == nil {
+			return nil, false, integrations.ErrWorkbenchConnectorProtocol
+		}
+		return catalog.Fields, true, nil
+	case protocol.FieldCatalogUnsupported:
+		if len(catalog.Fields) > 0 || len(catalog.Defaults) > 0 {
+			return nil, false, integrations.ErrWorkbenchConnectorProtocol
+		}
+		titles := make(map[string]string, len(topFields))
+		for _, field := range topFields {
+			titles[field.ID] = field.Title
+		}
+		definitions := make([]protocol.FieldDefinition, 0, len(fields))
+		for id, value := range fields {
+			if strings.TrimSpace(id) == "" {
+				return nil, false, integrations.ErrWorkbenchConnectorProtocol
+			}
+			definitions = append(definitions, protocol.FieldDefinition{ID: id, Label: titles[id], Type: value.Type})
+		}
+		return definitions, true, nil
+	case "":
+		if len(catalog.Fields) > 0 {
+			return catalog.Fields, true, nil
+		}
+		var definitions []protocol.FieldDefinition
+		if catalog.Fields != nil {
+			// V1 cannot distinguish a placeholder from an intentional empty list.
+			// Only independently declared headers can supply eligibility here.
+			for _, field := range connectorTaskTopFields(topFields, fields) {
+				definitions = append(definitions, protocol.FieldDefinition{
+					ID: field.ID, Label: field.Title, Type: field.Value.Type,
+				})
+			}
+		}
+		return definitions, false, nil
+	default:
+		return nil, false, integrations.ErrWorkbenchConnectorProtocol
+	}
 }
 
 func collectConnectorInventory(read func(protocol.DetailParams) (protocol.DetailPage, error),

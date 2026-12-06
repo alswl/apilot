@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,8 @@ func TestTaskDetail164LiveFieldChain(t *testing.T) {
 	wantLabels := map[string]string{
 		"reporting_project": "Reporting project", "external_tier": "Tier", "flagged": "Flagged", "estimate": "Estimate",
 	}
-	if len(legacy.Fields) != len(wantLabels) || len(legacy.Common) != 0 {
+	if len(legacy.Fields) != len(wantLabels) || len(legacy.Common) != 0 ||
+		len(legacy.Originals) != len(wantLabels) || legacy.OriginalsComplete {
 		t.Fatalf("empty catalog disclosed fields outside the header contract: %+v", legacy)
 	}
 	for _, row := range legacy.Fields {
@@ -236,7 +238,10 @@ func TestTaskDetail164InventoryDisclosure(t *testing.T) {
 	writeUC01JSON(t, fixture, map[string]any{
 		"inventory_fixture": true, "account": "inventory-b", "inventory_label": "", "inventory_hide_catalog": true,
 	})
-	_, hidden := inventory(taskA, scopeA)
+	hiddenResult, hidden := inventory(taskA, scopeA)
+	if slices.ContainsFunc(hiddenResult.Inventory.Originals, func(row common.WorkbenchTaskInventoryField) bool { return row.ID == noteA.ID }) {
+		t.Fatal("a field omitted by the modern catalog remained in originals")
+	}
 	if _, exists := hidden[noteA.ID]; exists {
 		t.Fatal("field missing from the live catalog was disclosed")
 	}
@@ -246,6 +251,34 @@ func TestTaskDetail164InventoryDisclosure(t *testing.T) {
 	if _, exists := changed["inventory_note"]; exists || after.Version != a.Version ||
 		after.Inventory.SnapshotVersion != a.Inventory.SnapshotVersion {
 		t.Fatalf("stale field after withdrawal: %+v", after.Inventory)
+	}
+	if slices.ContainsFunc(after.Inventory.Originals, func(row common.WorkbenchTaskInventoryField) bool { return row.ID == noteA.ID }) {
+		t.Fatal("withdrawn field remained in originals")
+	}
+	writeUC01JSON(t, fixture, map[string]any{
+		"inventory_fixture": true, "account": "inventory-b",
+		"inventory_catalog_status": "complete", "inventory_catalog_empty": true,
+	})
+	empty, _ := inventory(taskA, scopeA)
+	if !empty.Inventory.OriginalsComplete || len(empty.Inventory.Originals) != 0 || len(empty.Inventory.Fields) != 0 {
+		t.Fatalf("authoritative empty catalog was treated as unsupported: %+v", empty.Inventory)
+	}
+	writeUC01JSON(t, fixture, map[string]any{
+		"inventory_fixture": true, "account": "inventory-b",
+		"inventory_catalog_status": "unsupported", "inventory_catalog_empty": true,
+	})
+	detailOnly, configurable := inventory(taskA, scopeA)
+	originals := make(map[string]common.WorkbenchTaskInventoryField)
+	for _, row := range detailOnly.Inventory.Originals {
+		originals[row.ID] = row
+	}
+	if !detailOnly.Inventory.OriginalsComplete || len(detailOnly.Inventory.Common) != 0 ||
+		string(originals["inventory_empty"].Value.Value) != `""` ||
+		!protocol.FieldEqual(configurable[noteA.ID].Value, noteA.Value) || configurable[noteA.ID].Label != noteA.ID {
+		t.Fatalf("live unsupported-catalog originals/configurable partition: %+v", detailOnly.Inventory)
+	}
+	if raw, exists := originals["promised"]; !exists || raw.Synchronized || configurable["promised"].ID != "" {
+		t.Fatalf("detail-only field had incorrect eligibility: %+v / %+v", raw, configurable["promised"])
 	}
 	var snapshot common.WorkbenchTask
 	api.call("GET", "/tasks/"+taskA, nil, &snapshot)

@@ -163,6 +163,8 @@ type WorkbenchTaskFieldInventory struct {
 	SnapshotVersion         string                         `json:"snapshot_version"`
 	AuthorizationGeneration int64                          `json:"authorization_generation"`
 	Fields                  []WorkbenchTaskInventoryField  `json:"fields"`
+	Originals               []WorkbenchTaskInventoryField  `json:"originals" doc:"Current original source fields available for Source Information, independently of layout eligibility."`
+	OriginalsComplete       bool                           `json:"originals_complete" doc:"False when an ambiguous catalog limits the response to independently confirmed originals."`
 	Common                  map[string]protocol.FieldValue `json:"common"`
 	LocalLabels             []WorkbenchLabel               `json:"local_labels,omitempty"`
 }
