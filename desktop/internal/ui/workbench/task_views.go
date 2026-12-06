@@ -261,13 +261,13 @@ func (m *mockup) taskViewStrip(c *ui.Context) {
 }
 
 func (m *mockup) taskViewActions(c *ui.Context, compact bool) {
-	if m.unifiedTasks() {
+	if m.unifiedTasks() && !m.usesTaskListDiscovery() {
 		m.taskLayoutControl(c.Key("layout"))
 	}
+	m.queryTabButtons(c.Key("query-actions"))
 	if m.usesTaskListDiscovery() {
 		return
 	}
-	m.queryTabButtons(c.Key("query-actions"))
 	if m.activeTaskQuery() != nil {
 		return
 	}

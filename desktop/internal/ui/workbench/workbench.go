@@ -772,7 +772,7 @@ func (m *mockup) taskValues(o sourceObject) []string {
 	if m.usesTaskListDiscovery() {
 		result := m.taskListResult()
 		updated = taskListUpdated(o, result != nil && result.SortOverride == "updated-desc")
-		source, labels = taskListSourceLabel(o, m.sourceText(m.connectionName(o.ConnectionID))), taskListEffectiveLabels(o)
+		source, labels = taskListSourceLabel(o, m.sourceText(m.connectionName(o.ConnectionID))), o.EffectiveLabels()
 	}
 	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), source, due, updated, strings.Join(labels, ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
 }

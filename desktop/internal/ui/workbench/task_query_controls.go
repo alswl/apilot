@@ -20,6 +20,9 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 	if components.IconButton(c.Key("new"), "plus", tr("新视图"), false).Clicked() {
 		m.queryTabAction("new")
 	}
+	if m.usesTaskListDiscovery() {
+		return
+	}
 	saved := m.currentSavedView()
 	actions := ui.SplitButton(c.Key("actions"), "")
 	_, converting := q.conversion[m.taskView]

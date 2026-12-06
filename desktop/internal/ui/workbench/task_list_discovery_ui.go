@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/alswl/apilot/core/pkg/common"
@@ -16,12 +15,19 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 	q := &m.taskList
 	ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		components.Symbol(c.Key("search-icon"), "magnifyingglass", c.Theme().TextMuted)
-		input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Grow(1).MinWidth(60)
+		diagnostic := ""
+		if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
+			diagnostic = q.err.Error()
+		}
+		input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Description(diagnostic).Grow(1).MinWidth(60)
 		if m.keyboard.focusSearch {
 			input.Focus()
 			m.keyboard.focusSearch = false
 		}
 		m.keyboard.editingText = input.Focused()
+		if m.keyboard.editingText {
+			m.restoreTaskFocus = false
+		}
 		if q.text != "" && components.IconButton(c.Key("clear-text"), "xmark.circle", tr("清除搜索"), false).Clicked() {
 			q.text = ""
 			input.Focus()
@@ -93,25 +99,11 @@ func (m *mockup) taskListScopeLabel(selected connection) string {
 	return name
 }
 
-func taskListEffectiveLabels(task sourceObject) []string {
-	var labels []string
-	for i, label := range taskLabelValues(task) {
-		if i < len(task.Labels) && task.Kind == obsidianTasks {
-			label = strings.TrimPrefix(label, "#")
-		}
-		label = strings.TrimSpace(label)
-		if label != "" && !slices.Contains(labels, label) {
-			labels = append(labels, label)
-		}
-	}
-	return labels
-}
-
 func (m *mockup) taskListLabelOptions() []string {
 	seen := make(map[string]bool)
 	var labels []string
 	for _, task := range m.objects {
-		for _, label := range taskListEffectiveLabels(task) {
+		for _, label := range task.EffectiveLabels() {
 			if !seen[label] {
 				seen[label] = true
 				labels = append(labels, label)

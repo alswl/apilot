@@ -48,6 +48,11 @@ func TestTaskListDiscoveryComposesIndependentConditions(t *testing.T) {
 	if labels := m.taskListLabelOptions(); !slices.Equal(labels, []string{"release", "status:In review", "workspace"}) {
 		t.Fatalf("label picker missing source or workspace labels: %v", labels)
 	}
+	m.objects = append(m.objects, sourceObject{Kind: common.WorkbenchObsidianTasks, Labels: []string{"#review", "", "#review"},
+		WorkbenchLabels: []common.WorkbenchLabel{{Name: " #review "}}, LabelValues: map[string]string{"risk": "high"}})
+	if labels := m.taskListLabelOptions(); !slices.Equal(labels, []string{"#review", "release", "review", "risk:high", "status:In review", "workspace"}) {
+		t.Fatalf("picker changed the Core distinction between source and workspace labels: %v", labels)
+	}
 	m.connectionsData[0].Name, m.connectionsData[1].Name = "Identical name", "Identical name"
 	if m.taskListScopeLabel(m.connectionsData[0]) == m.taskListScopeLabel(m.connectionsData[1]) || !slices.Equal(m.taskListInput().SourceIDs, input.SourceIDs) {
 		t.Fatal("same-name connections must remain distinguishable and scoped by ID")
@@ -102,6 +107,88 @@ func TestTaskListDiscoveryStaleContinuationRestartsAtFirstPage(t *testing.T) {
 	m.finishTaskListSelection(restarted)
 	if m.taskSelection != "" || !slices.Equal(m.taskListRows(), []int{1}) {
 		t.Fatal("expired page identity leaked into the recovered first page")
+	}
+}
+
+func TestTaskListDiscoveryPreviousPageKeepsSnapshot(t *testing.T) {
+	input := common.WorkbenchTaskQuery{Limit: 1, ListQuery: "rollout"}
+	snapshot := &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: "2026-12-01", PageToken: "snapshot"}
+	calls := 0
+	runner := taskQueryRunnerFunc(func(_ context.Context, got common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+		calls++
+		want := input
+		if calls == 1 {
+			want.RequiredRevision, want.AsOfDate, want.PageToken = 9, "2026-12-01", "snapshot"
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("request %d on return to offset zero: %+v", calls, got)
+		}
+		if calls == 1 {
+			return common.WorkbenchTaskQueryResult{}, common.Err("STALE_REVISION", "expired")
+		}
+		return common.WorkbenchTaskQueryResult{Revision: 10, PageToken: "new"}, nil
+	})
+	result, page, restarted, err := readTaskListPage(t.Context(), runner, input, 0, snapshot)
+	if err != nil || calls != 2 || page != 0 || !restarted || result.PageToken != "new" {
+		t.Fatalf("previous-page recovery: result=%+v page=%d restarted=%t err=%v", result, page, restarted, err)
+	}
+}
+
+func TestTaskListDiscoveryKeyboardOpensNextPageDetail(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 1
+	m.updateTaskListInput(m.taskListInput())
+	q := &m.taskList
+	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[0]}}}
+	m.layout.detailHidden = true
+	m.openFullTask(0)
+	m.moveSelection(1)
+	if q.page != 1 || m.inspector || !q.openEdgeDetail {
+		t.Fatal("keyboard next should retain the detail intent while requesting the next page")
+	}
+	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+	q.resultPage = 1
+	m.finishTaskListSelection(false)
+	if !m.inspector || !m.fullTask || m.objects[m.selected].ID != "canonical-a" || !m.layout.detailReturnHidden {
+		t.Fatal("keyboard continuation lost the new canonical detail or its return layout")
+	}
+}
+
+func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskList.text, m.taskList.label = "rollout", "release"
+	p := ui.NewTester(m.view, 1190, 730)
+	if _, ok := p.Find("任务布局"); ok {
+		t.Fatal("layout switching belongs to View")
+	}
+	click(t, p, "新视图")
+	m.customQuery.name = "Separate View"
+	if !m.applyQueryTabAction() {
+		t.Fatal("explicit new View action failed")
+	}
+	view := m.activeTaskQuery()
+	if view == nil || view.Expression != "" || view.Keyword != "" || view.QuerySyntax != "" {
+		t.Fatalf("new View inherited List input: %+v", view)
+	}
+	p.Frame()
+	if _, ok := p.Find("任务布局"); !ok {
+		t.Fatal("View lost its List/Board control")
+	}
+	m.selectTaskView("")
+	if m.taskList.text != "rollout" || m.taskList.label != "release" {
+		t.Fatal("creating a View changed the temporary List")
+	}
+}
+
+func TestTaskListDiscoveryKeepsSearchFocusOnInvalidation(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.updateTaskListInput(m.taskListInput())
+	m.openFullTask(0)
+	m.keyboard.editingText = true
+	m.taskList.text = "rollout ("
+	m.updateTaskListInput(m.taskListInput())
+	if m.restoreTaskFocus || m.taskSelection != "" {
+		t.Fatal("query invalidation restored table focus while editing")
 	}
 }
 
@@ -213,6 +300,9 @@ func TestTaskListDiscoveryNativeRowsAndFeedback(t *testing.T) {
 	m.updateTaskListInput(m.taskListInput())
 	q.err = common.Err("INVALID_ARGUMENT", "Expected closing parenthesis at line 1, column 12")
 	p.SetSize(680, 580)
+	if field, ok := p.Access("搜索任务"); !ok || field.Description != q.err.Error() {
+		t.Fatalf("search field did not expose its positional error: %+v", field)
+	}
 	if !p.HasText(q.err.Error()) || !p.HasText("来源：fixture/a") || p.HasText("Alpha rollout") || p.HasText("没有符合条件的任务") || q.text == "" || q.label != "release" {
 		t.Fatal("validation must retain the editable inputs and withhold previous rows")
 	}

@@ -19,6 +19,7 @@ type taskListDiscovery struct {
 	input                        common.WorkbenchTaskQuery
 	page, resultPage, autoLimit  int
 	selectEdge                   int
+	openEdgeDetail, returnHidden bool
 	result                       *common.WorkbenchTaskQueryResult
 	err                          error
 	restarted                    bool
@@ -52,6 +53,7 @@ func (q *taskListDiscovery) reset() {
 	q.stop()
 	q.result, q.err = nil, nil
 	q.page, q.selectEdge, q.restarted = 0, 0, false
+	q.openEdgeDetail, q.returnHidden = false, false
 }
 
 var taskListSortFields = map[string]string{
@@ -108,14 +110,14 @@ func readTaskListPage(ctx context.Context, remote taskQueryRunner, input common.
 	if snapshot == nil {
 		page = 0
 	}
-	if page > 0 {
+	if snapshot != nil {
 		request.Offset = page * input.Limit
 		request.RequiredRevision, request.AsOfDate, request.PageToken = snapshot.Revision, snapshot.AsOfDate, snapshot.PageToken
 	}
 	result, err := remote.QueryWorkbenchTasks(ctx, request)
 	if err != nil && common.ProtocolError(err).Code == "STALE_REVISION" {
 		result, err = remote.QueryWorkbenchTasks(ctx, input)
-		return result, 0, page > 0, err
+		return result, 0, snapshot != nil, err
 	}
 	return result, page, false, err
 }
@@ -172,7 +174,7 @@ func (m *mockup) ensureTaskList() {
 		return
 	}
 	if q.result != nil && (q.result.Revision != m.customQuery.liveRevision || taskListDateChanged(q.input.Timezone, q.result.AsOfDate, time.Now())) {
-		wasPaged := q.page > 0
+		wasPaged := q.page > 0 || q.resultPage > 0
 		q.reset()
 		q.restarted = wasPaged
 		if wasPaged {
@@ -209,6 +211,7 @@ func (m *mockup) ensureTaskList() {
 			} else if m.liveStale || result.Revision != m.customQuery.liveRevision {
 				q.restarted = q.restarted || q.page > 0
 				q.result, q.page, q.selectEdge = nil, 0, 0
+				q.openEdgeDetail, q.returnHidden = false, false
 				m.refreshLive()
 			} else {
 				q.result = &result
@@ -228,13 +231,18 @@ func (m *mockup) clearTaskListSelection() {
 	if m.inspector {
 		m.closeInspector()
 	}
+	if m.keyboard.editingText || m.keyboard.focusSearch {
+		m.restoreTaskFocus = false
+	}
 	m.taskSelection = ""
 	m.pageScroll[tasksPage].ScrollTo(0, 0, ui.Animation{})
 }
 
 func (m *mockup) finishTaskListSelection(restarted bool) {
 	q := &m.taskList
-	defer func() { q.selectEdge = 0 }()
+	defer func() {
+		q.selectEdge, q.openEdgeDetail, q.returnHidden = 0, false, false
+	}()
 	if restarted {
 		m.clearTaskListSelection()
 		return
@@ -245,7 +253,12 @@ func (m *mockup) finishTaskListSelection(restarted bool) {
 		if q.selectEdge < 0 {
 			edge = len(rows) - 1
 		}
-		m.selectTask(rows[edge])
+		if q.openEdgeDetail {
+			m.openFullTask(rows[edge])
+			m.layout.detailReturnHidden = q.returnHidden
+		} else {
+			m.selectTask(rows[edge])
+		}
 	} else if !m.inspector && !slices.ContainsFunc(rows, func(index int) bool { return m.objects[index].ID == m.taskSelection }) {
 		m.taskSelection = ""
 	}
@@ -290,6 +303,8 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 		return false
 	}
 	m.taskList.page, m.taskList.selectEdge = page+delta, edge
+	m.taskList.openEdgeDetail = edge != 0 && m.inspector
+	m.taskList.returnHidden = m.layout.detailReturnHidden
 	m.taskList.restarted = false
 	m.clearTaskListSelection()
 	m.restoreTaskFocus = true
