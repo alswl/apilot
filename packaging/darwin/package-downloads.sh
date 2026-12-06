@@ -4,6 +4,7 @@ cd "$(dirname "$0")/../.."
 
 app_path=build/darwin-arm64/Apilot.app
 output_dir=${APILOT_DIST_DIR:-dist}
+version=${1:-$(python3 -c 'import json; print(json.load(open("desktop/mygo.json"))["version"])')}
 if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
   echo 'Packaging requires macOS arm64.' >&2
   exit 1
@@ -14,26 +15,26 @@ test -x bin/apilot
 codesign --verify --deep --strict "$app_path"
 python3 scripts/verify-bundled-connectors.py "$app_path" --arch arm64
 lipo "$app_path/Contents/Resources/bin/apilot" -verify_arch arm64
-"$app_path/Contents/Resources/bin/apilot" version --json | python3 -c 'import json,sys; from pathlib import Path; assert json.load(sys.stdin)["data"]["app_version"] == json.loads(Path("desktop/mygo.json").read_text())["version"], "Bundled CLI version must match App"'
-./bin/apilot version --json | python3 -c 'import json,sys; from pathlib import Path; assert json.load(sys.stdin)["data"]["app_version"] == json.loads(Path("desktop/mygo.json").read_text())["version"], "CLI and App versions must match"'
+for cli in "$app_path/Contents/Resources/bin/apilot" ./bin/apilot; do
+  "$cli" version --json | python3 -c 'import json,sys; assert json.load(sys.stdin)["data"]["app_version"] == sys.argv[1], "CLI version does not match the package"' "$version"
+done
 mkdir -p "$output_dir"
 # Package the image generated from the sealed App.
-version=$(python3 -c 'import json; print(json.load(open("desktop/mygo.json"))["version"])')
 dmg_path="build/darwin-arm64/apilot-$version-arm64.dmg"
 hdiutil verify "$dmg_path"
 cp "$dmg_path" "$output_dir/apilot-macos-arm64.dmg"
 rm -f "$output_dir/apilot-macos-arm64.zip" "$output_dir/apilot-cli-macos-arm64.tar.gz"
 ditto -c -k --sequesterRsrc --keepParent "$app_path" "$output_dir/apilot-macos-arm64.zip"
 tar -C bin -czf "$output_dir/apilot-cli-macos-arm64.tar.gz" apilot
-python3 - <<'PY'
-import datetime, hashlib, json, os, platform, subprocess
+python3 - "$version" <<'PY'
+import datetime, hashlib, json, os, platform, subprocess, sys
 from pathlib import Path
 
 def command(*args):
     return subprocess.check_output(args, text=True).strip()
 
 info = {
-    'version': json.loads(Path('desktop/mygo.json').read_text())['version'],
+    'version': sys.argv[1],
     'source_commit': command('git', 'rev-parse', 'HEAD'),
     'source_dirty': bool(command('git', 'status', '--porcelain')),
     'app_binary_sha256': hashlib.sha256(Path('build/darwin-arm64/Apilot.app/Contents/MacOS/Apilot').read_bytes()).hexdigest(),

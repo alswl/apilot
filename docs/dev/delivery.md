@@ -5,7 +5,7 @@
 1. 在集中需求仓库的 Issue 定义一个问题或需求、预期结果和目标版本。涉及规格的改动在 Issue 链接对应的 `specs/`，把实现约束和可复用的验收步骤维护在 spec。
 2. 一个 PR 解决一个 Issue。在 Issue 中用行内代码记录 PR 的仓库名和编号，关联从 Issue 侧查看。PR 正文简述改动和 reviewer 需要留意的地方。
 3. 每个 Issue 维护一份验收记录，放在 Issue 正文或一条持续更新的评论里。写明验证的 commit、命令或场景、实际结果和未验证项，按需链接 CI 和截图或录屏。
-4. 合并后把 Issue 及其绑定 PR 纳入同一次版本发布，在 Issue 记录发布 tag 或 Release 链接。
+4. 日常合并后使用对应 `master` 提交的 `-dev` Actions artifact 验收，在 Issue 记录完整提交、构建运行链接与验收结果。正式发布时记录 Release 链接。
 
 ## 验证顺序
 
@@ -17,7 +17,7 @@
    make VERIFY_SKIP_BUILD=1 verify-ui verify-lifecycle
    ```
 
-3. 日常 PR 和主分支检查以测试为止。CI 在版本 tag 或显式请求签名公证时产出分发包，见[分发说明](../distribution.md)。
+3. PR 跑相应检查。主分支 CI 另外构建 ad-hoc 签名的 `-dev` 安装包。需要正式分发或验证公证时，按[分发说明](../distribution.md)选择 tag 或手动签名构建。
 
 ## 跟进 CI
 

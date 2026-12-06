@@ -25,6 +25,7 @@ env:
   CGO_ENABLED: '1'
   GOFLAGS: '-mod=readonly -trimpath'
   PACKAGE_REQUESTED: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.notarize) }}
+  DEV_PACKAGE_REQUESTED: ${{ github.ref == 'refs/heads/master' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.notarize)) }}
   ARTIFACT_NAME: apilot-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
@@ -65,7 +66,7 @@ jobs:
           fi
           echo "enabled=$REQUESTED" >> "$GITHUB_OUTPUT"
       - name: Set up Go and restore cache
-        if: steps.changes.outputs.full == 'true'
+        if: steps.changes.outputs.full == 'true' || env.DEV_PACKAGE_REQUESTED == 'true'
         id: go
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
@@ -115,6 +116,9 @@ jobs:
           go -C desktop vet ./...
           make race-ui
           go -C desktop test -tags apilot_mockup ./cmd/apilot-mockup
+      - name: Build and verify the master development package
+        if: env.DEV_PACKAGE_REQUESTED == 'true'
+        run: packaging/darwin/build-dev.sh
       - name: Build ad-hoc App and DMG for tagged release
         if: env.PACKAGE_REQUESTED == 'true' && steps.signing.outputs.enabled == 'false'
         run: make app
@@ -132,7 +136,7 @@ jobs:
       - name: Platform acceptance boundary
         if: steps.changes.outputs.full == 'true'
         run: |
-          if [ "$PACKAGE_REQUESTED" != true ]; then
+          if [ "$PACKAGE_REQUESTED" != true ] && [ "$DEV_PACKAGE_REQUESTED" != true ]; then
             echo 'For local no-key packaging, run make app on macOS.' >> "$GITHUB_STEP_SUMMARY"
           fi
           echo 'Packaged window, menu, and Quit acceptance: NOT_VERIFIED on this noninteractive runner. Run make verify-ui verify-lifecycle in a macOS desktop session.' >> "$GITHUB_STEP_SUMMARY"
@@ -149,7 +153,7 @@ jobs:
           assert info['signing'] == 'developer-id' and info['notarized'], 'Requested signing/notarization must succeed'
           PY
       - name: Upload downloads
-        if: env.PACKAGE_REQUESTED == 'true'
+        if: env.PACKAGE_REQUESTED == 'true' || env.DEV_PACKAGE_REQUESTED == 'true'
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -159,7 +163,7 @@ jobs:
           retention-days: 7
           compression-level: 0
       - name: Download summary
-        if: env.PACKAGE_REQUESTED == 'true'
+        if: env.PACKAGE_REQUESTED == 'true' || env.DEV_PACKAGE_REQUESTED == 'true'
         env:
           ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
           GO_CACHE_HIT: ${{ steps.go.outputs.cache-hit }}
@@ -169,7 +173,7 @@ jobs:
             echo "[Download App, CLI and checksums]($ARTIFACT_URL) (GitHub sign-in required; retained 7 days)."
             echo
             echo "Go cache hit: $GO_CACHE_HIT"
-            python3 -c 'import json; x=json.load(open("dist/build-info.json")); print("Signing: " + x["signing"] + "; notarized: " + str(x["notarized"]) + ". Apple Silicon only.")'
+            python3 -c 'import json; x=json.load(open("dist/build-info.json")); print("Version: " + x["version"] + "; signing: " + x["signing"] + "; notarized: " + str(x["notarized"]) + ". Apple Silicon only.")'
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:

@@ -62,12 +62,20 @@ When false/unset, downloads remain ad hoc and metadata says `notarized: false`.
 When enabled, a missing/invalid secret or failed notarization fails the signed build;
 it never silently publishes an unsigned replacement.
 
-Pushed `v*` tags use signing/notarization when enabled; the tag must match
-`desktop/mygo.json`. To build a signed temporary package without a tag or Release, run
-the workflow on the desired branch with `notarize=true`. Its verified files are
-available as an Actions artifact for seven days. PRs, regular pushes and manual
-runs without that option run checks. Use `make app` locally for their development
-packages. The macOS packaging job has a 15-minute signing step limit.
+## Development artifacts and tagged releases
+
+Each push to `master` produces an ad-hoc signed macOS arm64 development package.
+For routine acceptance, use the artifact from the exact commit's successful
+[Build macOS run](https://github.com/alswl/apilot/actions/workflows/build.yml?query=branch%3Amaster).
+The App and CLI report `<base>-dev.g<short-sha>`. Record the full commit from
+`build-info.json` and the run URL with the acceptance result. Actions artifacts
+are retained for seven days. A manual run on `master` with `notarize=false`
+also builds the development package.
+
+Pushed `v*` tags publish GitHub Releases. The tag must match `desktop/mygo.json`.
+Those builds use signing and notarization when enabled. A manual run with
+`notarize=true` produces a signed Actions artifact for temporary verification.
+The macOS packaging job has a 15-minute signing step limit.
 
 `packaging/darwin/sign-release.sh` imports the certificate and stores notarytool
 credentials in a temporary keychain. MyGo builds the App and signs its bundled

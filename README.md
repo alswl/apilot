@@ -51,7 +51,7 @@ The installer creates `~/.local/bin/apilot` as a link to the App's bundled CLI. 
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-For a development build, run `make app` locally on Apple Silicon. Version tags and manually requested notarized builds also produce [Actions artifacts](https://github.com/alswl/apilot/actions/workflows/build.yml). These require GitHub sign-in and expire after seven days. Downloads include an App ZIP, standalone CLI archive and `SHA256SUMS`. Verify downloaded files with `shasum -a 256 --check SHA256SUMS`.
+For routine verification, open the successful [Build macOS run for the desired master commit](https://github.com/alswl/apilot/actions/workflows/build.yml?query=branch%3Amaster) and download its commit-stamped `-dev` artifact. These Apple Silicon builds are ad-hoc signed. Actions downloads require GitHub sign-in and expire after seven days. They include a DMG, App ZIP, standalone CLI archive, and build metadata. Check the source commit in `build-info.json` and run `shasum -a 256 --check SHA256SUMS`. For local development, run `make app` on Apple Silicon.
 
 ## Quick start
 
