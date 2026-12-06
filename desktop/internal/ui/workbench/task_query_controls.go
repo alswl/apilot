@@ -66,31 +66,19 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 			m.queryTabAction("delete")
 		}
 		if menu.Item(tr("重新载入视图")).Disabled(!q.configConflict).Chosen() && q.configConflict {
-			delete(q.drafts, m.taskView)
-			delete(m.taskViewDrafts, m.taskView)
-			if m.currentSavedView() == nil && m.taskView != "" {
-				m.selectTaskView("")
+			if m.currentSavedView() == nil && !m.hasTaskView(m.taskView) {
+				m.removeTaskViewSession(m.taskView)
 			} else {
-				m.restoreView(m.taskViewBaseline())
+				m.discardTaskView()
 			}
 			q.configConflict, q.problem = false, ""
-			m.invalidateTaskQuery()
 		}
 
 		if menu.Item(tr("取消转换")).Disabled(!converting).Chosen() && converting {
-			old := m.taskView
-			delete(q.conversion, old)
-			delete(q.drafts, old)
-			m.selectTaskView("")
-			delete(m.taskViewDrafts, old)
-			delete(q.browsing, old)
+			m.removeTaskViewSession(m.taskView)
 		}
-		if menu.Item(tr("还原草稿")).Disabled(converting || (!m.taskViewChanged() && !m.customQueryChanged())).Chosen() {
-			delete(q.drafts, m.taskView)
-			delete(m.taskViewDrafts, m.taskView)
-			m.restoreView(m.taskViewBaseline())
-			q.page, q.slice = 0, nil
-			m.invalidateTaskQuery()
+		if menu.Item(tr("还原草稿")).Disabled(converting || !m.taskViewDirty(m.taskView)).Chosen() {
+			m.discardTaskView()
 		}
 		canSaveAs := !converting && !q.configConflict && (active != nil && active.SyntaxMode && q.valid || active == nil && (m.taskViewChanged() || m.customQueryChanged()))
 		if menu.Item(tr("另存为新视图…")).Disabled(!canSaveAs).Chosen() && canSaveAs {
@@ -206,11 +194,7 @@ func (m *mockup) applyQueryTabAction() bool {
 		return false
 	}
 	if action == "delete" {
-		m.selectTaskView("")
-		delete(q.browsing, selected)
-		delete(q.drafts, selected)
-		delete(q.effective, selected)
-		delete(m.taskViewDrafts, selected)
+		m.removeTaskViewSession(selected)
 	} else if action != "rename" {
 		m.selectTaskView(candidate.ID)
 	}
@@ -343,7 +327,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	} else {
 		summary(c.Key("summary"))
 	}
-	if conversion, converting := q.conversion[m.taskView]; converting {
+	if conversion, converting := q.conversion[m.taskView]; m.tasksPanel == tasksViewPanel && converting {
 		if conversion.original != "" {
 			components.Muted(c.Key("legacy-query"), conversion.original)
 		}

@@ -3,7 +3,24 @@ package components
 import "github.com/egoist/mygo/ui"
 
 type ViewItem struct {
-	ID, Title string
+	ID, Title, Label string
+}
+
+func SegmentedChoice(c *ui.Context, label string, options []string, selected *int) bool {
+	segments := ui.SegmentedBase(c, selected, len(options))
+	theme := c.Theme()
+	segments.Track.Label(label).Shrink(0).Padding(2).Gap(2).Radius(6).Border(1, theme.Border).Children(func() {
+		for i, option := range options {
+			segment := segments.Segment(i).Label(option).Padding(3, 8).MinHeight(24).Radius(4)
+			if i == *selected {
+				segment.Background(theme.Selection)
+			} else if segment.Hovered() {
+				segment.Background(theme.SurfaceHover)
+			}
+			segment.Children(func() { DataText(c, option).TextColor(theme.Text).SingleLine() })
+		}
+	})
+	return segments.Track.Changed()
 }
 
 func ViewStrip(c *ui.Context, items []ViewItem, active string) string {
@@ -24,7 +41,11 @@ func viewStrip(c *ui.Context, items []ViewItem, active string, wrap, reveal bool
 	}
 	row.Children(func() {
 		for _, item := range items {
-			entry := ui.ButtonBase(c.Key(item.ID)).Label(item.Title).Selected(active == item.ID).
+			label := item.Label
+			if label == "" {
+				label = item.Title
+			}
+			entry := ui.ButtonBase(c.Key(item.ID)).Label(label).Selected(active == item.ID).
 				Padding(6, 10).MinHeight(28).Radius(6)
 			color := c.Theme().TextMuted
 			if active == item.ID {

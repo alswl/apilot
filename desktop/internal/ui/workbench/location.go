@@ -18,8 +18,9 @@ var pageLocationIDs = [...]string{
 }
 
 type workbenchLocation struct {
-	Page     string `json:"page"`
-	TaskView string `json:"task_view,omitempty"`
+	Page       string     `json:"page"`
+	TaskView   string     `json:"task_view,omitempty"`
+	TasksPanel tasksPanel `json:"tasks_panel,omitempty"`
 }
 
 func (m *mockup) loadHostedNavigation(dataDir string) {
@@ -54,10 +55,11 @@ func (m *mockup) restoreLocation(path string) {
 		return
 	}
 
-	// Apply the browse view while Tasks is active so its layout is available
-	// even when the remembered top-level destination is another page.
 	if m.hasTaskView(location.TaskView) {
-		m.selectTaskView(location.TaskView)
+		m.taskView = location.TaskView
+	}
+	if location.TasksPanel == tasksViewPanel {
+		m.selectTasksPanel(tasksViewPanel)
 	}
 	m.navigate(page)
 }
@@ -74,7 +76,7 @@ func (m *mockup) rememberLocation() {
 	if m.locationPath == "" || m.page < 0 || m.page >= len(pageLocationIDs) || pageLocationIDs[m.page] == "" {
 		return
 	}
-	location := workbenchLocation{Page: pageLocationIDs[m.page], TaskView: m.taskView}
+	location := workbenchLocation{Page: pageLocationIDs[m.page], TaskView: m.persistedTaskView(), TasksPanel: m.tasksPanel}
 	if err := writeWorkbenchLocation(m.locationPath, location); err != nil {
 		log.Printf("Could not save Workbench location: %v", err)
 	}

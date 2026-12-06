@@ -18,6 +18,7 @@ const (
 )
 
 type taskViewportGeometry struct {
+	panel                               tasksPanel
 	windowHeight, listWidth, stackShare float32
 	views                               int
 	source, status                      string
@@ -173,7 +174,7 @@ func (m *mockup) layoutTaskList(c *ui.Context) {
 		m.taskPagination(c.Key("pagination"))
 		_, height := c.Size()
 		geometry := taskViewportGeometry{
-			windowHeight: height, listWidth: m.layout.listWidth, stackShare: m.layout.stackShare, views: len(m.savedTaskViews),
+			windowHeight: height, listWidth: m.layout.listWidth, stackShare: m.layout.stackShare, views: len(m.savedTaskViews), panel: m.tasksPanel,
 			source: m.sourceFilter, status: m.statusFilter, stacked: m.layout.stacked, detailHidden: m.layout.detailHidden, displayOptions: m.taskDisplayOpen, searchFields: m.searchExpanded, tags: m.showChangeTags,
 		}
 		if geometry != m.layout.taskViewport {

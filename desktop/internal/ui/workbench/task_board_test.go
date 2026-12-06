@@ -16,6 +16,7 @@ func TestTaskBoardUsesAllMatchingTasksAndPreservesView(t *testing.T) {
 	m.useAdaptiveLayout()
 	m.live, m.liveLoaded = &services.Remote{}, true
 	m.layout.detailHidden = true
+	m.selectTasksPanel(tasksViewPanel)
 	m.connectionsData = []connection{{ID: "one", Name: "QA Board Alpha"}, {ID: "two", Name: "QA Board Beta"}}
 	m.objects = nil
 	for _, conn := range m.connectionsData {
@@ -97,7 +98,7 @@ func TestTaskBoardUsesAllMatchingTasksAndPreservesView(t *testing.T) {
 	if !p.Focused("搜索任务") {
 		t.Fatal("search is unavailable at zero results")
 	}
-	click(t, p, "列表")
+	click(t, p, "表格")
 	if m.taskBoard || m.search != "no match" || m.taskGrouping != "按来源分组" || m.taskPageSizeOverride != 10 {
 		t.Fatal("return to list lost state or list configuration")
 	}

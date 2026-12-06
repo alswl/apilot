@@ -116,6 +116,7 @@ func TestCompactFiltersKeepTaskResultsAvailable(t *testing.T) {
 	m := newMockup()
 	m.objects = append(m.objects, loadExtendedTasks()...)
 	m.useAdaptiveLayout()
+	m.selectTasksPanel(tasksViewPanel)
 	p := ui.NewTester(m.view, 680, 580)
 	pageSize := m.taskPageSize
 	rows := m.pagedTaskRows(m.taskRows())
@@ -159,7 +160,7 @@ func TestExpandedDetailKeepsSelectionAndCommentTabs(t *testing.T) {
 		t.Fatal("the detail visibility toggle should be the rightmost toolbar action")
 	}
 	click(t, p, "全宽打开任务详情")
-	if !m.layout.detailExpanded || p.HasText("全部任务") {
+	if !m.layout.detailExpanded || p.HasText("列表") {
 		t.Fatal("expanded detail should fill the main workspace")
 	}
 	click(t, p, "评论", "任务评论")
@@ -170,7 +171,7 @@ func TestExpandedDetailKeepsSelectionAndCommentTabs(t *testing.T) {
 		t.Fatal("posting a comment should update the current task")
 	}
 	click(t, p, "还原任务详情")
-	if m.layout.detailExpanded || m.taskSelection != "refund" || !p.HasText("全部任务") || detail.tab != taskCommentsTab {
+	if m.layout.detailExpanded || m.taskSelection != "refund" || !p.HasText("列表") || detail.tab != taskCommentsTab {
 		t.Fatal("restoring split view should keep the task and selected tab")
 	}
 	click(t, p, "活动")
@@ -216,7 +217,8 @@ func TestCustomTaskBreadcrumbReturnsToQuery(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newMockup()
 			m.useAdaptiveLayout()
-			m.taskView, m.taskBoard = "cel-view", tc.board
+			m.selectTaskView("cel-view")
+			m.taskBoard = tc.board
 			view := taskQueryView{Engine: "cel", Expression: `task.title == "QA Shared 03" && task.status == "done"`}
 			m.changeTaskQuery(view)
 			slice := "local"
@@ -244,7 +246,7 @@ func TestCustomTaskBreadcrumbRestoresFocusWithoutScrolling(t *testing.T) {
 	m := newMockup()
 	m.useAdaptiveLayout()
 	m.layout.detailHidden = true
-	m.taskView = "cel-view"
+	m.selectTaskView("cel-view")
 	m.changeTaskQuery(taskQueryView{
 		Engine: "cel",
 		List:   common.WorkbenchQueryDisplay{Fields: []string{"task.status", "task.source"}},
@@ -274,7 +276,7 @@ func TestCustomTaskBreadcrumbRestoresFocusWithoutScrolling(t *testing.T) {
 func TestMinimumWindowQueryRowIsReadableAndOpensFromDefaultSplit(t *testing.T) {
 	m := newMockup()
 	m.useAdaptiveLayout()
-	m.taskView = "cel-view"
+	m.selectTaskView("cel-view")
 	m.savedTaskViews = []savedTaskView{{ID: m.taskView, Name: "QA custom view"}}
 	m.customQuery.path = t.TempDir() + "/views.json"
 	chips := make([]taskQueryChip, 9)
