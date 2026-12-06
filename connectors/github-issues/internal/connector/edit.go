@@ -76,10 +76,11 @@ func (c *Connector) editMetadata(ctx context.Context, p protocol.DetailParams) (
 	if !writable {
 		return out, nil
 	}
+	var issue githubIssue
 	if p.SourceID == "" {
 		out.Create = true
 	} else {
-		issue, problem := client.readMutationIssue(ctx, p.ScopeRef, p.SourceID, p.Number)
+		issue, problem = client.readMutationIssue(ctx, p.ScopeRef, p.SourceID, p.Number)
 		if problem != nil {
 			return nil, problem
 		}
@@ -92,9 +93,12 @@ func (c *Connector) editMetadata(ctx context.Context, p protocol.DetailParams) (
 			},
 		}
 	}
-	labels, problem := client.repositoryLabelOptions(ctx, repo, p.ScopeRef)
 	for _, field := range githubEditFields() {
+		if !out.Create && !githubEditValueKnown(issue, field.ID) {
+			continue
+		}
 		if field.ID == "labels" {
+			labels, problem := client.repositoryLabelOptions(ctx, repo, p.ScopeRef)
 			if problem != nil {
 				continue
 			}
@@ -133,10 +137,27 @@ func (c *apiClient) repositoryLabelOptions(ctx context.Context, repo, scope stri
 	return options, problem
 }
 
+// A missing collection in a provider response is weaker evidence than [].
+func githubEditValueKnown(issue githubIssue, field string) bool {
+	switch field {
+	case "labels":
+		return issue.Labels != nil
+	case "assignees":
+		return issue.Assignees != nil
+	default:
+		return true
+	}
+}
+
 func githubMutationFields(issue githubIssue) map[string]protocol.FieldValue {
 	record, _ := issueRecord(issue)
 	if record.Fields == nil {
 		record.Fields = map[string]protocol.FieldValue{}
+	}
+	for _, field := range []string{"labels", "assignees"} {
+		if !githubEditValueKnown(issue, field) {
+			delete(record.Fields, field)
+		}
 	}
 	record.Fields["state"] = protocol.Value(protocol.FieldText, issue.State)
 	record.Fields["title"] = protocol.Value(protocol.FieldText, issue.Title)
@@ -286,6 +307,9 @@ func (c *Connector) mutate(ctx context.Context, p protocol.MutationParams, recon
 			current := githubMutationFields(issue)
 			if !creating {
 				for key := range values {
+					if !githubEditValueKnown(issue, key) {
+						return rejected, nil
+					}
 					if !githubFieldMatches(current[key], p.Baseline[key]) {
 						return protocol.MutationResult{Status: "conflict", Current: current}, nil
 					}

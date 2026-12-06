@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"math"
 	"os"
@@ -137,6 +138,7 @@ type mockup struct {
 	assistantThreads                                          map[string]*assistantThread
 	taskDetails                                               map[string]*taskDetailUI
 	taskSourceDetailID                                        string
+	detailFieldLayouts                                        detailFieldLayoutStore
 	provider                                                  string
 	objects                                                   []sourceObject
 	feedback                                                  feedback
@@ -1148,11 +1150,13 @@ func (m *mockup) taskDetail(c *ui.Context, o *sourceObject) {
 	}
 	components.Title(c, m.sourceText(o.Title))
 	components.Muted(c, m.sourceText(o.Locator))
-	ui.Row(c.Key("facts")).Gap(8).AlignItems(ui.Center).Children(func() {
-		components.DataText(c, tr(o.NativeFields["status"]))
-		components.Muted(c, tr("优先级 ")+tr(o.NativeFields["priority"]))
-	})
-	if evidence := o.NativeFields["excerpt"]; evidence != "" {
+	if m.live == nil {
+		ui.Row(c.Key("facts")).Gap(8).AlignItems(ui.Center).Children(func() {
+			components.DataText(c, tr(o.NativeFields["status"]))
+			components.Muted(c, tr("优先级 ")+tr(o.NativeFields["priority"]))
+		})
+	}
+	if evidence := o.NativeFields["excerpt"]; m.live == nil && evidence != "" {
 		ui.Divider(c)
 		components.SectionHeading(c.Key("source-heading"), "doc.text", tr("来源摘录"))
 		components.Body(c, tr(evidence))
@@ -1167,8 +1171,25 @@ func (m *mockup) taskProperties(c *ui.Context, o *sourceObject) {
 		if !m.pendingTaskEdits[o.ID] {
 			m.writeback(c, o)
 		}
-	} else if due := taskDueValue(*o); due != "" {
+	} else if due := taskDueValue(*o); m.live == nil && due != "" {
 		components.PropertyGrid(c.Key("due"), []components.Property{{ID: "due", Title: tr("截止日"), Value: tr(due)}}, 2)
+	}
+	if m.live != nil {
+		m.taskFields(c.Key("detail-fields"), o)
+		if evidence := currentFieldInventory(m.taskDetailUI(o.ID)); evidence != nil {
+			source := *o
+			source.NativeFields = make(map[string]string, len(evidence.Fields))
+			for _, field := range evidence.Fields {
+				var value string
+				if json.Unmarshal(field.Value.Value, &value) == nil {
+					source.NativeFields[field.ID] = value
+				}
+			}
+			m.obsidianSourceLink(c.Key("obsidian-link"), &source)
+			m.authorizedQueryProperties(c.Key("custom-query"), o, evidence)
+		}
+		m.workbenchLabelProperty(c.Key("local-labels"), o)
+		return
 	}
 	m.obsidianSourceLink(c.Key("obsidian-link"), o)
 	if conn := m.taskConnection(*o); conn != nil && (conn.SourceKind == common.WorkbenchGitHubRepository || conn.SourceKind == managedGitHub) {
@@ -1185,9 +1206,6 @@ func (m *mockup) taskProperties(c *ui.Context, o *sourceObject) {
 	m.taskDateProperties(c.Key("dates"), o)
 	m.taskLabelProperty(c.Key("labels"), o)
 	m.customQueryProperties(c.Key("custom-query"), o.ID)
-	if m.live != nil {
-		m.workbenchLabelProperty(c.Key("local-labels"), o)
-	}
 	if m.isObsidianTask(*o) {
 		var properties []components.Property
 		for _, field := range []string{"file", "section", "path", "line", "recurrence", "depends_on", "on_completion"} {

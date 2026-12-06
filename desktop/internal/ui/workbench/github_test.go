@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alswl/apilot/connectors/protocol"
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/config"
 	"github.com/alswl/apilot/core/pkg/server"
@@ -344,11 +345,19 @@ func TestHostedTasksReachOfflineGitHubDetail(t *testing.T) {
 		t.Fatalf("signed offline fixture did not reach hosted Tasks: rows=%v connections=%+v", rows, m.connectionsData)
 	}
 	m.selectTask(rows[0])
+	confirm := func() {
+		task := &m.objects[rows[0]]
+		m.prepareTaskSource(task)
+		state := setTestTaskInventory(m, task, nil)
+		state.page.Inventory.Common["description"] = protocol.Value(protocol.FieldRichText, issue.Summary)
+	}
+	confirm()
 	view := ui.NewTester(m.layoutTaskDetail, 680, 580)
 	if !view.HasText(issue.Summary) {
 		t.Fatal("selected issue did not reach the common inspector")
 	}
 	m.openFullTask(rows[0])
+	confirm()
 	view = ui.NewTester(m.taskPage, 1190, 730)
 	if !view.HasText(issue.Summary) {
 		t.Fatal("selected issue did not reach the common full page")

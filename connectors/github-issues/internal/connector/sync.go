@@ -229,6 +229,7 @@ func issueRecord(issue githubIssue) (protocol.SourceRecord, bool) {
 		Title: issue.Title, State: state, StateID: issue.State, StateLabel: issue.State,
 		Fields: map[string]protocol.FieldValue{
 			"title":        protocol.Value(protocol.FieldText, issue.Title),
+			"status":       protocol.Value(protocol.FieldText, state),
 			"state_reason": {Type: protocol.FieldText, Value: json.RawMessage(strconv.Quote(issue.StateReason))},
 			"labels":       {Type: protocol.FieldLabels, Value: labelJSON},
 			"assignees":    {Type: protocol.FieldAccounts, Value: accountJSON},

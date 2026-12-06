@@ -258,6 +258,14 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 		k.prefix = keystroke{}
 		return
 	}
+	if detail := m.activeDetailFieldEditor(); detail != nil {
+		if c.Shortcut(0, ui.KeyEscape) {
+			detail.closeFieldEditor()
+			c.Invalidate()
+		}
+		k.prefix = keystroke{}
+		return
+	}
 	if m.page == connectionsPage && m.connectionReturnToTasks && c.Shortcut(0, ui.KeyEscape) {
 		m.returnToTaskList()
 		c.Invalidate()

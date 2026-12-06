@@ -131,6 +131,45 @@ func (s *Service) WorkbenchTasks(q common.WorkbenchQuery) (common.WorkbenchPage,
 	return page, nil
 }
 
+// WorkbenchTaskForDisclosure and WorkbenchTasksForDisclosure keep raw managed
+// snapshots private while preserving the workbench's projected list contract.
+func (s *Service) WorkbenchTasksForDisclosure(q common.WorkbenchQuery) (common.WorkbenchPage, error) {
+	page, err := s.WorkbenchTasks(q)
+	for i := range page.Items {
+		discloseWorkbenchTaskSnapshot(&page.Items[i])
+	}
+	return page, err
+}
+
+func (s *Service) WorkbenchTaskForDisclosure(id string) (common.WorkbenchTask, error) {
+	task, err := s.WorkbenchTask(id)
+	discloseWorkbenchTaskSnapshot(&task)
+	return task, err
+}
+
+func discloseWorkbenchTaskSnapshot(task *common.WorkbenchTask) {
+	switch task.Kind {
+	case "", common.WorkbenchLocal, common.WorkbenchObsidianTasks, common.WorkbenchGitHubRepository, common.WorkbenchGitHubIssues:
+		return
+	}
+	// The list can sort and filter the indexed snapshot, but its transport
+	// representation must not turn those indexes into detail field grants.
+	task.NativeFields = map[string]string{}
+	task.Priority, task.DueDate = nil, ""
+	task.Assignees, task.Labels, task.LabelValues = nil, nil, nil
+	task.Summary, task.Related, task.Activity = "", nil, nil
+}
+
+// QueryWorkbenchTasksForDisclosure retains query projections and filtering while
+// applying the same disclosure boundary to embedded Task snapshots.
+func (s *Service) QueryWorkbenchTasksForDisclosure(ctx context.Context, input common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+	result, err := s.QueryWorkbenchTasks(ctx, input)
+	for i := range result.Items {
+		discloseWorkbenchTaskSnapshot(&result.Items[i].Task)
+	}
+	return result, err
+}
+
 func (s *Service) WorkbenchTask(id string) (common.WorkbenchTask, error) {
 	st, err := s.workbenchStore()
 	if err != nil {

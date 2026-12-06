@@ -59,19 +59,17 @@ func (s *Service) WorkbenchConnectorMapping(ctx context.Context, id string, inpu
 		if sample.ConnectionID != id {
 			return output, common.Err("INVALID_ARGUMENT", "Sample task belongs to another scope")
 		}
-		output.PendingRead = previewConnectorMapping(&sample, rules)
-		if output.PendingRead && len(output.Issues) == 0 {
-			page, err := callWorkbenchConnector[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail,
-				protocol.DetailParams{ScopeContext: scope.Context, SourceID: sample.SourceKey, Number: sample.NativeID, Segment: "fields"}, nil)
-			if err == nil && page.Version == sample.NativeFields["source_version"] {
-				sample.NativeFields = maps.Clone(sample.NativeFields)
-				for key, value := range page.Fields {
-					raw, _ := json.Marshal(value)
-					sample.NativeFields["native."+key] = string(raw)
-				}
-				output.PendingRead = previewConnectorMapping(&sample, rules)
-			}
+		evidence, err := s.WorkbenchConnectorTaskDetail(ctx, sample.ID, "field_inventory", "", id)
+		if err != nil {
+			return output, err
 		}
+		discloseWorkbenchTaskSnapshot(&sample)
+		for _, field := range evidence.Inventory.Originals {
+			raw, _ := json.Marshal(field.Value)
+			sample.NativeFields["native."+field.ID] = string(raw)
+		}
+		output.PendingRead = previewConnectorMapping(&sample, rules)
+		sample.NativeFields = map[string]string{}
 		output.Sample = &sample
 	}
 	if !save || len(output.Issues) > 0 {
