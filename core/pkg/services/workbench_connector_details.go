@@ -131,7 +131,7 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	switch segment {
 	case "field_inventory":
 		params.Segment = "fields"
-		body, inventory, err = readConnectorFieldInventory(ctx, read, params, process, scope, task)
+		body, inventory, err = readConnectorFieldInventory(ctx, read, params, process, scope, task, connector.description.TaskTopFields)
 	case "top_fields":
 		if len(connector.description.TaskTopFields) == 0 {
 			result.Version, result.CapturedAt = version, time.Now().UTC()
@@ -270,7 +270,7 @@ func readConnectorDetailPage(read func(protocol.DetailParams) (protocol.DetailPa
 
 func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailParams) (protocol.DetailPage, error),
 	params protocol.DetailParams, process *integrations.WorkbenchConnectorProcess, scope common.WorkbenchConnectorStoredScope,
-	task common.WorkbenchTask) (protocol.DetailPage, *common.WorkbenchTaskFieldInventory, error) {
+	task common.WorkbenchTask, topFields []protocol.TaskTopField) (protocol.DetailPage, *common.WorkbenchTaskFieldInventory, error) {
 	if scope.Context.EndpointRef == "" || scope.Context.ScopeSchemaVersion <= 0 {
 		return protocol.DetailPage{}, nil, common.Err("SOURCE_UNAVAILABLE", "Connector field namespace is unavailable")
 	}
@@ -295,8 +295,21 @@ func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailP
 	rules := make(map[string]protocol.MappingRule, len(catalog.Defaults)+len(scope.Mapping))
 	maps.Copy(rules, catalog.Defaults)
 	maps.Copy(rules, scope.Mapping)
-	seen := make(map[string]bool, len(catalog.Fields))
-	for _, definition := range catalog.Fields {
+	definitions := catalog.Fields
+	if definitions != nil && len(definitions) == 0 {
+		// Protocol v1 cannot distinguish an empty legacy catalog from an
+		// intentionally empty catalog. Independently declared header fields
+		// have a positive detail contract. Their values still require a
+		// complete live scoped field chain.
+		for _, field := range connectorTaskTopFields(topFields, fields) {
+			definitions = append(definitions, protocol.FieldDefinition{
+				ID: field.ID, Label: field.Title, Type: field.Value.Type,
+			})
+		}
+		clear(rules)
+	}
+	seen := make(map[string]bool, len(definitions))
+	for _, definition := range definitions {
 		if definition.ID == "" || seen[definition.ID] {
 			return protocol.DetailPage{}, nil, integrations.ErrWorkbenchConnectorProtocol
 		}

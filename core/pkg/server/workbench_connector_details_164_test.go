@@ -79,6 +79,33 @@ func TestTaskDetail164LiveFieldChain(t *testing.T) {
 	assertUnavailable("comments", first.NextPage, "CONFLICT", scope)
 	assertUnavailable("fields", first.NextPage, "FORBIDDEN", "other-scope")
 
+	setMode("empty-catalog")
+	legacy := mustRead("field_inventory", "").Inventory
+	wantLabels := map[string]string{
+		"reporting_project": "Reporting project", "external_tier": "Tier", "flagged": "Flagged", "estimate": "Estimate",
+	}
+	if len(legacy.Fields) != len(wantLabels) || len(legacy.Common) != 0 {
+		t.Fatalf("empty catalog disclosed fields outside the header contract: %+v", legacy)
+	}
+	for _, row := range legacy.Fields {
+		if label, exists := wantLabels[row.ID]; !exists || row.Label != label || !row.Synchronized {
+			t.Fatalf("unconfirmed legacy row: %+v", row)
+		}
+	}
+	setMode("catalog-hide-tier")
+	modern := mustRead("field_inventory", "").Inventory
+	for _, row := range modern.Fields {
+		if row.ID == "external_tier" {
+			t.Fatal("a live declared header field bypassed a nonempty catalog")
+		}
+	}
+	setMode("catalog-null")
+	if received := mustRead("field_inventory", "").Inventory; len(received.Fields) != 0 {
+		t.Fatalf("null catalog supplied an eligibility grant: %+v", received)
+	}
+	setMode("catalog-unsupported")
+	assertUnavailable("field_inventory", "", "SOURCE_UNAVAILABLE", scope)
+
 	setMode("temporary")
 	if stillFirst := mustRead("fields", ""); stillFirst.NextPage == "" {
 		t.Fatal("ordinary detail should read only its requested page")
