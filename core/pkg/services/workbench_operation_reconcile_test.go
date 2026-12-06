@@ -137,14 +137,18 @@ func TestReconcileOperationWithoutNativeIDUsesHeading(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# First\n- [ ] Review\n# Second\n- [ ] Review\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
+	store, err := dal.Open(filepath.Join(t.TempDir(), "apilot.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
+	defer store.Close()
+	// Own the initial import in this test so the vault watcher cannot replace
+	// the snapshot before we admit the two callers' reconciliation request.
+	s := &Service{
+		ctx:              context.Background(),
+		store:            store,
+		workbenchPlugins: BuiltinWorkbenchPluginRegistry().plugins,
+		obsidianSync:     ObsidianSyncOptions{MaxRetries: 3},
 	}
 	conn := common.WorkbenchConnection{ID: "vault", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1, WriteEnabled: true}
 	if err := store.SaveWorkbench(conn, false); err != nil {
@@ -159,18 +163,21 @@ func TestReconcileOperationWithoutNativeIDUsesHeading(t *testing.T) {
 	if err := store.RecordWorkbench(conn, nil, nil, tasks, &now); err != nil {
 		t.Fatal(err)
 	}
-	input := common.WorkbenchTaskWrite{RequestID: "review", ConnectionID: conn.ID, ConnectionVersion: 1, SourceObjectID: tasks[1].ID, State: "done", TargetVersion: workbenchFingerprint(tasks[1])}
+	target, err := s.WorkbenchTask(tasks[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := common.WorkbenchTaskWrite{RequestID: "review", ConnectionID: conn.ID, ConnectionVersion: 1, SourceObjectID: target.ID, State: "done", TargetVersion: target.TargetVersion}
 	if _, _, err := s.admitWorkbenchTaskOperation(input); err != nil {
 		t.Fatal(err)
 	}
-	ops := s.store.(workbenchTaskOperationStore)
-	claimed, err := ops.ClaimWorkbenchTaskOperation(input.RequestID)
+	claimed, err := store.ClaimWorkbenchTaskOperation(input.RequestID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	receipt := claimed.Receipt
 	receipt.SyncState = "needs_review"
-	if err := ops.AdvanceWorkbenchTaskOperation(input.RequestID, "dispatching", "needs_review", receipt); err != nil {
+	if err := store.AdvanceWorkbenchTaskOperation(input.RequestID, "dispatching", "needs_review", receipt); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("# First\n- [ ] Review\n# Second\n- [x] Review ✅ 2026-11-20\n"), 0600); err != nil {
