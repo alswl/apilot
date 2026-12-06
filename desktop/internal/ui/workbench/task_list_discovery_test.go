@@ -196,6 +196,69 @@ func TestTaskListDiscoveryKeyboardEdgeDetailFollowsFocus(t *testing.T) {
 	}
 }
 
+func TestTaskListDiscoveryRenderedDetailSurvivesKeyboardPageLoad(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, tc := range []struct {
+		name         string
+		detailHidden bool
+	}{
+		{name: "visible split detail"},
+		{name: "row selection only", detailHidden: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := hostedTaskListFixture(t)
+			m.layout.detailHidden = tc.detailHidden
+			m.taskPageSizeOverride = 1
+			m.taskSort = ui.SortOrder{Column: "title"}
+			beta, alpha := &m.objects[0], &m.objects[1]
+			alpha.Locator = "https://github.com/fixture/a/issues/7"
+			beta.Locator = "https://github.com/fixture/b/issues/7"
+			for _, task := range []*sourceObject{alpha, beta} {
+				setTestTaskInventory(m, task, nil)
+			}
+			q := &m.taskList
+			q.text = `("Alpha rollout" OR "Beta rollout") AND (repo:fixture/a OR repo:fixture/b)`
+			m.updateTaskListInput(m.taskListInput())
+			q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: *alpha}}}
+
+			preview := ui.NewTester(m.view, 1190, 730)
+			click(t, preview, alpha.Title)
+			row, ok := preview.AccessByRole(ui.RoleRow, alpha.Title)
+			if !ok || !row.Focused || m.inspector {
+				t.Fatalf("single click should focus the Alpha row: found=%t focused=%t inspector=%t", ok, row.Focused, m.inspector)
+			}
+			_, hasBreadcrumb := preview.Access("Back to Tasks")
+			_, hasAlphaLink := preview.Access("Open in GitHub · " + alpha.Locator)
+			if hasBreadcrumb != !tc.detailHidden || hasAlphaLink != !tc.detailHidden {
+				t.Fatalf("wrong initial detail visibility: breadcrumb=%t Alpha link=%t", hasBreadcrumb, hasAlphaLink)
+			}
+
+			preview.Key(0, ui.KeyJ)
+			preview.Frame()
+			if q.page != 1 || !preview.HasText("Loading tasks…") {
+				t.Fatalf("one keypress should advance to the pending second page: page=%d", q.page)
+			}
+			q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: *beta}}}
+			q.resultPage = 1
+			m.finishTaskListSelection(false)
+			preview.Frame()
+			preview.Frame()
+
+			row, ok = preview.AccessByRole(ui.RoleRow, beta.Title)
+			if !ok || !row.Selected || m.taskSelection != beta.ID || !preview.HasText("Page 2 of 2") {
+				t.Fatalf("page two lost the Beta selection: found=%t selected=%t id=%q", ok, row.Selected, m.taskSelection)
+			}
+			_, hasBreadcrumb = preview.Access("Back to Tasks")
+			_, hasBetaLink := preview.Access("Open in GitHub · " + beta.Locator)
+			_, hasAlphaLink = preview.Access("Open in GitHub · " + alpha.Locator)
+			if hasBreadcrumb != !tc.detailHidden || hasBetaLink != !tc.detailHidden || hasAlphaLink || m.inspector || preview.Focused("Search tasks") {
+				t.Fatalf("wrong detail after one keypress: breadcrumb=%t Beta link=%t Alpha link=%t inspector=%t", hasBreadcrumb, hasBetaLink, hasAlphaLink, m.inspector)
+			}
+		})
+	}
+}
+
 func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
 	m := hostedTaskListFixture(t)
 	m.taskList.text, m.taskList.label = "rollout", "release"

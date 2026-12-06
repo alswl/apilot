@@ -319,6 +319,8 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	m.taskList.openEdgeDetail = edge != 0 && m.inspector
 	m.taskList.returnHidden = m.layout.detailReturnHidden
 	m.taskList.restarted = false
+	// Forget the previous page's keyed row before selecting an edge on a different page.
+	m.taskTable.Choose(-1)
 	m.clearTaskListSelection()
 	m.layout.focusDetail = false
 	m.restoreTaskFocus = true
