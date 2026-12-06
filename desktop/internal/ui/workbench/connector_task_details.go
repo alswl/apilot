@@ -54,6 +54,12 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		!validTaskFieldInventory(taskID, state, value))) {
 		err = common.Err("SOURCE_UNAVAILABLE", tr("无法确认来源访问"))
 	}
+	if err == nil && cursor != "" && (state.page.NextPage != cursor ||
+		value.TaskID != "" && value.TaskID != taskID ||
+		value.ScopeID != "" && value.ScopeID != state.scopeID ||
+		value.Segment != "" && value.Segment != state.segment) {
+		err = common.Err("CONFLICT", tr("来源详情已变化，请重试"))
+	}
 	if detail.sourceRetry && detail.connectorDetail == state {
 		detail.sourceRetry = false
 		if err == nil {
@@ -63,6 +69,12 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 	if err != nil {
 		problem := common.ProtocolError(err)
 		state.problem = problem.Message
+		// A failed continuation cannot supply new data. Keep the confirmed
+		// prefix only while the current visit still has its source evidence.
+		if problem.Code == "SOURCE_UNAVAILABLE" && !value.Cached && m.canKeepSourcePages(taskID, detail, state, cursor) {
+			state.retryPage = cursor
+			return
+		}
 		switch problem.Code {
 		case "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND":
 			detail.sourceDenied = true
@@ -137,6 +149,21 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 	if detail.sourceTransportRetry == state {
 		detail.sourceTransportRetry = nil
 	}
+}
+
+func (m *mockup) canKeepSourcePages(taskID string, detail *taskDetailUI, state *connectorTaskDetailState, cursor string) bool {
+	inventory := detail.fieldInventory
+	if cursor == "" || cursor != state.page.NextPage || state.cursors[cursor] ||
+		detail.sourceSegments[state.segment] != state || state.page.Cached || state.page.Version == "" ||
+		taskID != m.taskSourceDetailID || detail.sourceDenied || inventory == nil ||
+		inventory.problem != "" || inventory.page.Cached || !validTaskFieldInventory(taskID, inventory, inventory.page) {
+		return false
+	}
+	identity := detail.sourceIdentity
+	return identity.scopeID == state.scopeID && inventory.scopeID == state.scopeID &&
+		identity.version == state.version && identity.connectionVersion == state.connectionVersion &&
+		identity.mappingRevision == state.mappingRevision &&
+		detail.sourceAccess == taskScopeAccess(m.connectorParents, state.scopeID)
 }
 
 func sameTaskFieldAuthorization(previous, next *common.WorkbenchTaskFieldInventory) bool {

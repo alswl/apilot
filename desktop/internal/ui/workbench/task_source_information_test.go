@@ -337,7 +337,7 @@ func TestTaskSourceFreshVisitRechecksProviderAccessWithoutVersionChange(t *testi
 }
 
 func TestTaskSourceContinuationFailureRequiresFreshFirstPage(t *testing.T) {
-	for _, code := range []string{"SOURCE_UNAVAILABLE", "IPC_TIMEOUT", "IPC_UNAVAILABLE"} {
+	for _, code := range []string{"CONFLICT", "IPC_TIMEOUT", "IPC_UNAVAILABLE"} {
 		t.Run(code, func(t *testing.T) {
 			m := connectorUIFixture()
 			task := &m.objects[0]
@@ -580,5 +580,95 @@ func TestTaskSourceOrdinaryRefreshKeepsAuthorizedPages(t *testing.T) {
 	m.finishConnectorTaskSegment(task.ID, pages["attachments"], "page2", comment.page, nil)
 	if len(detail.sourceSegments) != 0 {
 		t.Fatal("changed authorization or late response left a protected page")
+	}
+}
+
+func TestTaskSourceThirdPageTemporaryFailureKeepsConfirmedComments(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, outcome := range []string{"recover", "denied", "switch-task", "switch-scope", "authorization", "unconfirmed", "cached", "wrong-response-scope"} {
+		t.Run(outcome, func(t *testing.T) {
+			m := connectorUIFixture()
+			task := &m.objects[0]
+			task.Kind = "qa-jira"
+			m.connectorParents[0].Connection.ConnectorID = task.Kind
+			m.prepareTaskSource(task)
+			detail := m.taskDetailUI(task.ID)
+			detail.sourceOpen, detail.sourceSection = true, "来源评论"
+			evidence := setTestTaskInventory(m, task, nil)
+			state := m.newSourceSegment(task, "comments")
+			detail.sourceSegments = map[string]*connectorTaskDetailState{"comments": state}
+			page := func(next, id, label string) common.WorkbenchTaskDetail {
+				return common.WorkbenchTaskDetail{
+					TaskID: task.ID, ScopeID: task.ConnectionID, Segment: "comments", Version: "v1", NextPage: next,
+					Items: []protocol.DetailItem{{ID: id, Label: label}},
+				}
+			}
+			m.finishConnectorTaskSegment(task.ID, state, "", page("page2", "a", "First comment"), nil)
+			m.finishConnectorTaskSegment(task.ID, state, "page2", page("page3", "b", "Second comment"), nil)
+			view := ui.NewTester(func(c *ui.Context) { m.sourceInformation(c, task) }, 700, 620)
+			if !view.HasText("First comment") || !view.HasText("Second comment") {
+				t.Fatalf("missing test setup pages: %v", view.Texts())
+			}
+			click(t, view, "Load more")
+			switch outcome {
+			case "unconfirmed":
+				m.finishConnectorTaskSegment(task.ID, evidence, "", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "No current inventory"))
+				m.finishConnectorTaskSegment(task.ID, state, "page3", page("", "c", "Third comment"), nil)
+			case "cached":
+				cached := page("", "c", "Third comment")
+				cached.Cached = true
+				m.finishConnectorTaskSegment(task.ID, state, "page3", cached, nil)
+			case "wrong-response-scope":
+				wrong := page("", "c", "Third comment")
+				wrong.ScopeID = "different-scope"
+				m.finishConnectorTaskSegment(task.ID, state, "page3", wrong, nil)
+			default:
+				m.finishConnectorTaskSegment(task.ID, state, "page3", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Temporary fault"))
+				view.Frame()
+				if !view.HasText("First comment") || !view.HasText("Second comment") ||
+					!view.HasText("Showing previously loaded pages") || !view.HasText("Retry") ||
+					view.HasText("Load more") || state.retryPage != "page3" || detail.fieldInventory != evidence {
+					t.Fatalf("temporary fault lost pages, retry cursor or current evidence: %v, cursor %q", view.Texts(), state.retryPage)
+				}
+				click(t, view, "Retry")
+				if !state.loading || !view.HasText("First comment") || !view.HasText("Second comment") {
+					t.Fatal("retry hid the confirmed prefix")
+				}
+				switch outcome {
+				case "recover":
+					recovered := page("", "c", "Third comment")
+					recovered.Items = append([]protocol.DetailItem{{ID: "b", Label: "Second comment"}}, recovered.Items...)
+					m.finishConnectorTaskSegment(task.ID, state, "page3", recovered, nil)
+					view.Frame()
+					if len(state.page.Items) != 3 || state.page.Items[0].ID != "a" || state.page.Items[1].ID != "b" ||
+						state.page.Items[2].ID != "c" || !view.HasText("Third comment") || view.HasText("Retry") {
+						t.Fatalf("continuation did not recover in order without duplicate items: %v, %+v", view.Texts(), state.page.Items)
+					}
+					return
+				case "denied":
+					m.finishConnectorTaskSegment(task.ID, state, "page3", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Access revoked"))
+					if !detail.sourceDenied {
+						t.Fatal("authorization denial did not invalidate the visit")
+					}
+				case "switch-task":
+					m.prepareTaskSource(&m.objects[1])
+				case "switch-scope":
+					task.ConnectionID = m.objects[1].ConnectionID
+					m.prepareTaskSource(task)
+				case "authorization":
+					inventory := *evidence.page.Inventory
+					inventory.AuthorizationGeneration++
+					result := evidence.page
+					result.Inventory = &inventory
+					m.finishConnectorTaskSegment(task.ID, evidence, "", result, nil)
+				}
+				m.finishConnectorTaskSegment(task.ID, state, "page3", page("", "c", "Third comment"), nil)
+			}
+			view.Frame()
+			if view.HasText("First comment") || view.HasText("Second comment") || view.HasText("Third comment") {
+				t.Fatalf("unconfirmed pages reached the UI: %v", view.Texts())
+			}
+		})
 	}
 }
