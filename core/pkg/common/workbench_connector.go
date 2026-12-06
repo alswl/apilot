@@ -68,6 +68,9 @@ type WorkbenchSyncRun struct {
 	Changed         int        `json:"changed"`
 	RateLimits      int        `json:"rate_limits"`
 	UsageComplete   bool       `json:"usage_complete"`
+
+	ConnectorVersion string `json:"connector_version,omitempty" doc:"Connector release used for this run, when recorded"`
+	Diagnostic       string `json:"diagnostic,omitempty" doc:"Redacted diagnostic code supplied by the Connector, when available"`
 }
 
 type WorkbenchConnectorRelease struct {

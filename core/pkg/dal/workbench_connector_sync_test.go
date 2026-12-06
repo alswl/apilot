@@ -140,16 +140,28 @@ func TestWorkbenchConnectorFailedSyncDoesNotPublishHidden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := common.WorkbenchSyncRun{ID: "failed", ScopeID: "scope", Trigger: "manual", Mode: "full", Status: "running", StartedAt: now}
+	run := common.WorkbenchSyncRun{ID: "failed", ConnectorVersion: release.ReleaseVersion, ScopeID: "scope", Trigger: "manual", Mode: "full", Status: "running", StartedAt: now}
 	if _, err := store.StartWorkbenchConnectorRun(run); err != nil {
 		t.Fatal(err)
 	}
 	run.Status = "failed"
 	run.ErrorKind = "temporary"
+	run.FailedStage = "read"
+	run.Diagnostic = "fixture_source_unavailable"
 	run.FinishedAt = &now
 	commit := common.WorkbenchConnectorSyncCommit{Scope: scope, Run: run, Release: release, PluginID: "fixture", Hidden: map[string]bool{"1": true}}
 	if err := store.FinishWorkbenchConnectorFailure(commit); err != nil {
 		t.Fatal(err)
+	}
+	upgraded := release
+	upgraded.ReleaseVersion = "0.2.0"
+	if err := store.RegisterWorkbenchPluginRelease("fixture", &upgraded); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.WorkbenchSyncRun(run.ID)
+	if err != nil || saved.ConnectorVersion != release.ReleaseVersion || saved.Diagnostic != run.Diagnostic ||
+		saved.FailedStage != run.FailedStage || saved.ErrorKind != run.ErrorKind {
+		t.Fatalf("historical failure: %+v %v", saved, err)
 	}
 	tasks, err := store.WorkbenchConnectorMembers("scope")
 	if err != nil || len(tasks) != 1 || tasks[0].Title != "Retained" {

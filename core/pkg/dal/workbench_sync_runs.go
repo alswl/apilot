@@ -14,7 +14,7 @@ const connectorRunFrom = ` FROM workbench_sync_runs r
 
 const connectorRunSelect = `SELECT r.rowid,r.id,r.scope_id,p.id,p.connector_id,r.trigger,r.mode,r.status,r.started_at,r.finished_at,
 	r.duration_ms,COALESCE(r.failed_stage,''),COALESCE(r.error_kind,''),r.retry_at,COALESCE(r.rate_limit_bucket,''),
-	r.requests,r.pages,r.fetched,r.changed,r.rate_limits,r.usage_complete` + connectorRunFrom
+	r.requests,r.pages,r.fetched,r.changed,r.rate_limits,r.usage_complete,COALESCE(r.connector_version,''),COALESCE(r.diagnostic,'')` + connectorRunFrom
 
 const connectorRunFilter = ` WHERE (?='' OR p.connector_id=?) AND (?='' OR p.id=?) AND (?='' OR r.scope_id=?)
 	AND (?='' OR r.mode=?) AND (?='' OR r.status=?)
@@ -29,7 +29,7 @@ func scanConnectorRun(row interface{ Scan(...any) error }) (common.WorkbenchSync
 	var start string
 	var end, retry sql.NullString
 	err := row.Scan(&run.LegacyID, &run.ID, &run.ScopeID, &run.ConnectionID, &run.ConnectorID, &run.Trigger, &run.Mode, &run.Status, &start, &end,
-		&run.DurationMS, &run.FailedStage, &run.ErrorKind, &retry, &run.RateLimitBucket, &run.Requests, &run.Pages, &run.Fetched, &run.Changed, &run.RateLimits, &run.UsageComplete)
+		&run.DurationMS, &run.FailedStage, &run.ErrorKind, &retry, &run.RateLimitBucket, &run.Requests, &run.Pages, &run.Fetched, &run.Changed, &run.RateLimits, &run.UsageComplete, &run.ConnectorVersion, &run.Diagnostic)
 	if err != nil {
 		return run, err
 	}

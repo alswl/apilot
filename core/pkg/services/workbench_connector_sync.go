@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"time"
@@ -18,6 +19,9 @@ import (
 const connectorDeltaInterval = 5 * time.Minute
 const connectorFullInterval = 24 * time.Hour
 const connectorMaxPages = 10000
+
+// Diagnostic codes are publisher-supplied redacted identifiers. Discard free-form values.
+var connectorDiagnosticCode = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
 type connectorRunCounter struct {
 	last *protocol.Usage
@@ -113,7 +117,8 @@ func (s *Service) startWorkbenchConnectorRunLocked(store workbenchManagedConnect
 	} else if until != nil && now.Before(*until) {
 		return 0, protocol.Problem(protocol.RateLimited, "account", "Connector backoff is active")
 	}
-	run := common.WorkbenchSyncRun{ID: common.ID(), ScopeID: id, Trigger: trigger, Mode: mode, Status: "running", StartedAt: now, UsageComplete: true}
+	run := common.WorkbenchSyncRun{ID: common.ID(), ScopeID: id, Trigger: trigger, Mode: mode, Status: "running",
+		StartedAt: now, UsageComplete: true, ConnectorVersion: connector.release.ReleaseVersion}
 	legacyID, err := store.StartWorkbenchConnectorRun(run)
 	if err != nil {
 		return 0, err
@@ -163,6 +168,9 @@ func (s *Service) runWorkbenchConnector(ctx context.Context, cancel context.Canc
 		}
 		var rpc *protocol.RPCError
 		if errors.As(err, &rpc) {
+			if connectorDiagnosticCode.MatchString(rpc.Data.Diagnostic) {
+				commit.Run.Diagnostic = rpc.Data.Diagnostic
+			}
 			commit.Run.RetryAt = rpc.Data.RetryAt
 			if rpc.Data.Kind == protocol.RateLimited {
 				commit.Run.RateLimitBucket = rpc.Data.RateLimitBucket

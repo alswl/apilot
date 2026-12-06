@@ -1872,6 +1872,12 @@ components:
           type: string
         connector_id:
           type: string
+        connector_version:
+          description: Connector release used for this run, when recorded
+          type: string
+        diagnostic:
+          description: Redacted diagnostic code supplied by the Connector, when available
+          type: string
         duration_ms:
           format: int64
           type: integer

@@ -18,8 +18,8 @@ func (s *Store) RecoverWorkbenchConnectorRuns() error {
 }
 
 func (s *Store) StartWorkbenchConnectorRun(run common.WorkbenchSyncRun) (int64, error) {
-	res, err := s.db.Exec(`INSERT INTO workbench_sync_runs(id,scope_id,trigger,mode,status,started_at)
-		VALUES(?,?,?,?,?,?)`, run.ID, run.ScopeID, run.Trigger, run.Mode, run.Status, formatWorkbenchTime(&run.StartedAt))
+	res, err := s.db.Exec(`INSERT INTO workbench_sync_runs(id,scope_id,trigger,mode,status,started_at,connector_version)
+		VALUES(?,?,?,?,?,?,NULLIF(?,''))`, run.ID, run.ScopeID, run.Trigger, run.Mode, run.Status, formatWorkbenchTime(&run.StartedAt), run.ConnectorVersion)
 	if err != nil {
 		return 0, err
 	}
@@ -38,9 +38,9 @@ func readConnectorRun(tx *sql.Tx, id string) (*common.WorkbenchSyncRun, error) {
 }
 
 func finishConnectorRun(tx *sql.Tx, run common.WorkbenchSyncRun) error {
-	res, err := tx.Exec(`UPDATE workbench_sync_runs SET status=?,finished_at=?,duration_ms=?,failed_stage=?,error_kind=?,
+	res, err := tx.Exec(`UPDATE workbench_sync_runs SET status=?,finished_at=?,duration_ms=?,failed_stage=?,error_kind=?,diagnostic=NULLIF(?,''),
 		retry_at=?,rate_limit_bucket=?,requests=?,pages=?,fetched=?,changed=?,rate_limits=?,usage_complete=? WHERE id=? AND status='running'`,
-		run.Status, formatWorkbenchTime(run.FinishedAt), run.DurationMS, run.FailedStage, run.ErrorKind,
+		run.Status, formatWorkbenchTime(run.FinishedAt), run.DurationMS, run.FailedStage, run.ErrorKind, run.Diagnostic,
 		formatWorkbenchTime(run.RetryAt), run.RateLimitBucket, run.Requests, run.Pages, run.Fetched, run.Changed, run.RateLimits, run.UsageComplete, run.ID)
 	if err != nil {
 		return err
