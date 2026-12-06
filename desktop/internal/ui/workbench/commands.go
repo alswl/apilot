@@ -31,8 +31,10 @@ func (m *mockup) navigate(page int) {
 		}
 		m.layout.detailExpanded, m.layout.detailReturnHidden = false, false
 		m.taskBackStack = nil
-		q := &m.customQuery
-		q.viewOpen, q.expressionOpen, q.conditionOpen, q.fieldsOpen, q.lookupOpen = false, false, false, false, false
+		if m.page == tasksPage {
+			m.closeTaskControls()
+			m.invalidateTaskQuery()
+		}
 		m.page, m.inspector, m.editingDue, m.fullTask = page, false, false, false
 		m.rememberLocation()
 	}
@@ -173,7 +175,10 @@ func (m *mockup) activeCommands() []command {
 		if m.taskSelection != "" || len(rows) > 0 || m.inspector {
 			items = append(items, command{"task.open", tr("打开完整任务"), m.openCurrentTask})
 		}
-		items = append(items, command{"tasks.insert", tr("输入任务搜索"), m.openSearch}, command{"view.save", tr("保存视图"), m.saveCurrentTaskView})
+		items = append(items, command{"tasks.insert", tr("输入任务搜索"), m.openSearch})
+		if m.tasksPanel == tasksViewPanel {
+			items = append(items, command{"view.save", tr("保存视图"), m.saveCurrentTaskView})
+		}
 		page, pages := m.taskPageIndex, m.taskPages(len(rows))
 		if m.activeTaskQuery() != nil {
 			page, pages = m.queryPagePosition()

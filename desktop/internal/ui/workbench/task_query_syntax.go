@@ -51,7 +51,7 @@ func (m *mockup) customQueryFeedback(c *ui.Context) {
 	if q.diagnostic != "" {
 		components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.diagnostic, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 	}
-	if q.problem != "" {
+	if m.tasksPanel == tasksViewPanel && q.problem != "" {
 		components.Muted(c.Key("config-problem"), q.problem)
 	}
 }

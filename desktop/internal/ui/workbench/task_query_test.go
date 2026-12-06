@@ -88,9 +88,9 @@ func TestTaskQueryExactGitHubLookupControlAndSavedView(t *testing.T) {
 	m.customQuery.path = path
 	m.adoptTaskQueryConfig(cfg)
 	m.customQuery.config.Timezone = "UTC"
+	m.selectTaskView("saved")
 	m.customQuery.result = &common.WorkbenchTaskQueryResult{}
 	m.customQuery.valid = true
-	m.taskView = "saved"
 	m.sourceFilter, m.sourceFilterID, m.statusFilter = "Repo A", "repo-a", "待处理"
 	m.connectionsData = []connection{{ID: "repo-a", Name: "Repo A"}}
 	preview := ui.NewTester(func(c *ui.Context) {
@@ -153,7 +153,8 @@ func TestTaskQueryLookupModalOwnsKeyboardAndDismissal(t *testing.T) {
 	t.Cleanup(func() { englishUI.Store(previousLanguage) })
 	view := taskQueryView{Engine: "cel", Environment: 1}
 	m := newFramework()
-	m.page, m.taskView = tasksPage, "saved"
+	m.page = tasksPage
+	m.selectTaskView("saved")
 	m.customQuery.config.Timezone = "UTC"
 	m.customQuery.drafts = map[string]taskQueryView{"saved": view}
 	preview := ui.NewTester(func(c *ui.Context) {
@@ -215,7 +216,7 @@ func TestTaskQueryLookupClosesWhenContextChanges(t *testing.T) {
 		t.Fatal("page navigation left lookup modal open")
 	}
 	m.page = tasksPage
-	m.taskView = "before"
+	m.selectTaskView("before")
 	m.taskViewDrafts = make(map[string]taskViewState)
 	m.customQuery.lookupOpen = true
 	m.selectTaskView("after")
@@ -349,7 +350,7 @@ func TestTaskQueryConversionShowsDifferenceIDs(t *testing.T) {
 		t.Fatalf("shared tasks are not differences: %q", comparison)
 	}
 	m := newFramework()
-	m.taskView = "converted"
+	m.selectTaskView("converted")
 	m.customQuery.conversion = map[string]taskQueryConversion{m.taskView: {}}
 	m.customQuery.comparison = comparison
 	p := ui.NewTester(func(c *ui.Context) {
@@ -492,6 +493,7 @@ func TestTaskViewLifecycleWithIndependentDisplayDrafts(t *testing.T) {
 	t.Cleanup(func() { englishUI.Store(previousLanguage) })
 	dir := t.TempDir()
 	m := openLocationTestWorkspace(dir).model
+	m.selectTasksPanel(tasksViewPanel)
 	p := ui.NewTester(func(c *ui.Context) {
 		ui.Column(c).Children(func() {
 			m.queryTabButtons(c.Key("buttons"))
