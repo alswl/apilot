@@ -33,7 +33,6 @@ func (m *mockup) navigate(page int) {
 		m.taskBackStack = nil
 		q := &m.customQuery
 		q.viewOpen, q.expressionOpen, q.conditionOpen, q.fieldsOpen, q.lookupOpen = false, false, false, false, false
-		m.listFilterPicker = taskListFilterPicker{}
 		m.page, m.inspector, m.editingDue, m.fullTask = page, false, false, false
 		m.rememberLocation()
 	}
@@ -249,7 +248,7 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 		k.prefix = keystroke{}
 		return
 	}
-	if m.listFilterPicker.open || m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
+	if m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
 		(m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
 		k.prefix = keystroke{}
 		return
