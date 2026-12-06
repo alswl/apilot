@@ -35,6 +35,8 @@ func NewHostedWorkspace(service *services.Remote, keybindingsPath, language stri
 		return nil, err
 	}
 	m := newFramework()
+	delete(m.taskColumnsHidden, "assignee")
+	delete(m.taskColumnsHidden, "labels")
 	m.connectionsData = nil
 	m.live = service
 	m.hosted = true
@@ -60,12 +62,16 @@ func workbenchMinimumHeight() int {
 func (w *HostedWorkspace) Open() *mygo.Window {
 	m := w.model
 	if m.win == nil || m.win.IsDestroyed() {
+		m.taskList.leave()
 		m.win = mygo.NewWindow(mygo.WindowOptions{
 			Title: m.windowTitle(), Width: 1190, Height: 730, MinWidth: workbenchMinWidth, MinHeight: workbenchMinimumHeight(), StateKey: "workbench",
 			TitleBarStyle: mygo.TitleBarHiddenInset, Content: ui.View(m.view),
 		})
 		m.win.OnBlur(func() { m.keyboard.prefix = keystroke{} })
 		m.win.OnFocus(func() {
+			if result := m.taskList.result; result != nil && taskListDateChanged(m.taskList.input.Timezone, result.AsOfDate, time.Now()) {
+				m.win.Invalidate()
+			}
 			if result := m.customQuery.result; result != nil {
 				if zone, err := time.LoadLocation(m.customQuery.config.Timezone); err == nil && result.AsOfDate != time.Now().In(zone).Format(time.DateOnly) {
 					m.invalidateTaskQuery()

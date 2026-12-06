@@ -11,21 +11,34 @@ import (
 	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
-type taskSyntaxPredicate func(common.WorkbenchTask, common.WorkbenchConnection) bool
+type taskSyntaxPredicate func(workbenchPreparedRow) bool
 
 type workbenchTaskSyntax struct {
-	match       taskSyntaxPredicate
+	predicate   taskSyntaxPredicate
 	updatedDesc bool
+}
+
+func (syntax workbenchTaskSyntax) match(task common.WorkbenchTask, source common.WorkbenchConnection) bool {
+	return syntax.predicate == nil || syntax.predicate(workbenchPreparedRow{task: queryTask{item: common.WorkbenchQueryItem{Task: task}}, source: source})
+}
+
+func (syntax workbenchTaskSyntax) matchRow(row workbenchPreparedRow) bool {
+	return syntax.predicate == nil || syntax.predicate(row)
 }
 
 type taskSyntaxParser struct {
 	input       []rune
 	pos         int
+	list        bool
 	updatedDesc bool
 }
 
 func parseWorkbenchTaskSyntax(input string) (workbenchTaskSyntax, error) {
-	p := taskSyntaxParser{input: []rune(input)}
+	return parseTaskSyntax(input, false)
+}
+
+func parseTaskSyntax(input string, list bool) (workbenchTaskSyntax, error) {
+	p := taskSyntaxParser{input: []rune(input), list: list}
 	p.skipSpace()
 	if p.pos == len(p.input) {
 		return workbenchTaskSyntax{}, nil
@@ -34,7 +47,7 @@ func parseWorkbenchTaskSyntax(input string) (workbenchTaskSyntax, error) {
 	if err == nil && p.pos < len(p.input) {
 		err = p.problem(p.pos, "Unexpected token")
 	}
-	return workbenchTaskSyntax{match: match, updatedDesc: p.updatedDesc}, err
+	return workbenchTaskSyntax{predicate: match, updatedDesc: p.updatedDesc}, err
 }
 
 // Each alternative is a conjunction. Keeping alternatives and terms flat bounds
@@ -42,18 +55,22 @@ func parseWorkbenchTaskSyntax(input string) (workbenchTaskSyntax, error) {
 func (p *taskSyntaxParser) expression(depth int) (taskSyntaxPredicate, error) {
 	var alternatives [][]taskSyntaxPredicate
 	var terms []taskSyntaxPredicate
+	afterAnd := false
 	for {
 		p.skipSpace()
 		switch p.peek() {
 		case 0, ')':
+			if afterAnd {
+				return nil, p.problem(p.pos, "Expected a predicate after AND")
+			}
 			if len(terms) == 0 && (depth != 0 || !p.updatedDesc || len(alternatives) != 0) {
 				return nil, p.problem(p.pos, "Expected a predicate")
 			}
 			alternatives = append(alternatives, terms)
-			return func(task common.WorkbenchTask, source common.WorkbenchConnection) bool {
+			return func(row workbenchPreparedRow) bool {
 				return slices.ContainsFunc(alternatives, func(terms []taskSyntaxPredicate) bool {
 					return !slices.ContainsFunc(terms, func(term taskSyntaxPredicate) bool {
-						return !term(task, source)
+						return !term(row)
 					})
 				})
 			}, nil
@@ -71,10 +88,14 @@ func (p *taskSyntaxParser) expression(depth int) (taskSyntaxPredicate, error) {
 			}
 			p.pos++
 			terms = append(terms, group)
+			afterAnd = false
 		default:
 			start := p.pos
 			word := p.word()
 			if strings.EqualFold(word, "OR") {
+				if afterAnd {
+					return nil, p.problem(start, "Expected a predicate after AND")
+				}
 				if len(terms) == 0 {
 					return nil, p.problem(start, "Expected a predicate before OR")
 				}
@@ -82,15 +103,76 @@ func (p *taskSyntaxParser) expression(depth int) (taskSyntaxPredicate, error) {
 				terms = nil
 				continue
 			}
-			term, err := p.predicate(word, start, depth)
+			if p.list && strings.EqualFold(word, "AND") {
+				if len(terms) == 0 || afterAnd {
+					return nil, p.problem(start, "Expected a predicate before AND")
+				}
+				afterAnd = true
+				continue
+			}
+			term, err := p.term(word, start, depth)
 			if err != nil {
 				return nil, err
 			}
 			if term != nil {
 				terms = append(terms, term)
+				afterAnd = false
 			}
 		}
 	}
+}
+
+func (p *taskSyntaxParser) term(word string, start, depth int) (taskSyntaxPredicate, error) {
+	if !p.list || listSyntaxQualifier(word) {
+		return p.predicate(word, start, depth)
+	}
+	var keyword string
+	if word == "" {
+		value, err := p.quoted()
+		if err != nil {
+			return nil, err
+		}
+		if !taskSyntaxDelimiter(p.peek()) {
+			return nil, p.problem(p.pos, "Expected a separator after quoted value")
+		}
+		keyword = value
+	} else {
+		// A run of unqualified words keeps the legacy literal substring semantics.
+		end := p.pos
+		for {
+			p.skipSpace()
+			next := p.word()
+			if next == "" || strings.EqualFold(next, "OR") || strings.EqualFold(next, "AND") || listSyntaxQualifier(next) {
+				p.pos = end
+				break
+			}
+			end = p.pos
+		}
+		if p.peek() == '"' {
+			return nil, p.problem(p.pos, "Expected a separator before quoted value")
+		}
+		keyword = string(p.input[start:end])
+	}
+	keyword = strings.ToLower(strings.TrimSpace(keyword))
+	if keyword == "" {
+		return nil, p.problem(start, "Expected literal search text")
+	}
+	return func(row workbenchPreparedRow) bool {
+		return workbenchQueryKeyword(keyword, row.task, row.source, row.connector)
+	}, nil
+}
+
+// List lookahead identifies qualifier keys without consuming quoted values or setting sort.
+func listSyntaxQualifier(word string) bool {
+	key, _, found := strings.Cut(word, ":")
+	if !found {
+		return false
+	}
+	switch key {
+	case "is", "repo", "status", "sort":
+		return true
+	}
+	return false
 }
 
 func (p *taskSyntaxParser) predicate(word string, start, depth int) (taskSyntaxPredicate, error) {
@@ -115,19 +197,20 @@ func (p *taskSyntaxParser) predicate(word string, start, depth int) (taskSyntaxP
 	switch key {
 	case "is":
 		if value == "issue" {
-			return func(task common.WorkbenchTask, _ common.WorkbenchConnection) bool {
-				return isWorkbenchGitHubTask(task.Kind)
+			return func(row workbenchPreparedRow) bool {
+				return isWorkbenchGitHubTask(row.task.item.Task.Kind)
 			}, nil
 		}
 	case "repo":
 		if _, ok := integrations.GitHubRepositoryParts(value); ok {
-			return func(task common.WorkbenchTask, source common.WorkbenchConnection) bool {
-				return isWorkbenchGitHubTask(task.Kind) && strings.EqualFold(workbenchTaskRepository(task, source), value)
+			return func(row workbenchPreparedRow) bool {
+				task := row.task.item.Task
+				return isWorkbenchGitHubTask(task.Kind) && strings.EqualFold(workbenchTaskRepository(task, row.source), value)
 			}, nil
 		}
 	case "status":
-		return func(task common.WorkbenchTask, _ common.WorkbenchConnection) bool {
-			return strings.EqualFold(workbenchSyntaxStatus(task), value)
+		return func(row workbenchPreparedRow) bool {
+			return strings.EqualFold(workbenchSyntaxStatus(row.task.item.Task), value)
 		}, nil
 	case "sort":
 		if value == "updated-desc" && depth == 0 && !p.updatedDesc {

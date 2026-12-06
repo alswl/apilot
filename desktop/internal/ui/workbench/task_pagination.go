@@ -36,7 +36,7 @@ func (m *mockup) syncTaskPage(total int) {
 }
 
 func (m *mockup) pagedTaskRows(rows []int) []int {
-	if m.activeTaskQuery() != nil {
+	if m.usesTaskListDiscovery() || m.activeTaskQuery() != nil {
 		return rows
 	}
 	m.syncTaskPage(len(rows))
@@ -98,6 +98,10 @@ func (m *mockup) setTaskPage(page int) {
 }
 
 func (m *mockup) browseTaskPage(delta int) {
+	if m.usesTaskListDiscovery() {
+		m.browseTaskListPage(delta, 0)
+		return
+	}
 	if m.activeTaskQuery() != nil {
 		m.browseCustomQueryPage(delta)
 		return
@@ -111,7 +115,7 @@ func (m *mockup) browseTaskPage(delta int) {
 }
 
 func (m *mockup) locateTaskPage(rows []int, index int) bool {
-	if m.activeTaskQuery() != nil {
+	if m.usesTaskListDiscovery() || m.activeTaskQuery() != nil {
 		return slices.Contains(rows, index)
 	}
 	m.syncTaskPage(len(rows))

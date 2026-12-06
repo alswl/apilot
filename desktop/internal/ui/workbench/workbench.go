@@ -34,6 +34,7 @@ type mockup struct {
 	customQuery     taskQueryWorkspace
 	tasksPanel      tasksPanel
 	taskListSession taskListSession
+	taskList        taskListDiscovery
 
 	fixtureConnector                                          bool
 	connectorConflicts                                        map[string]common.WorkbenchTaskReceipt
@@ -770,7 +771,13 @@ func (m *mockup) taskValues(o sourceObject) []string {
 	if len(o.Activity) > 0 {
 		updated = taskActivityTime(o.Activity[len(o.Activity)-1])
 	}
-	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), m.taskSourceDescription(o), due, updated, strings.Join(taskLabelValues(o), ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
+	source, labels := m.taskSourceDescription(o), taskLabelValues(o)
+	if m.usesTaskListDiscovery() {
+		result := m.taskListResult()
+		updated = taskListUpdated(o, result != nil && result.SortOverride == "updated-desc")
+		source, labels = taskListSourceLabel(o, m.sourceText(m.connectionName(o.ConnectionID))), o.EffectiveLabels()
+	}
+	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), source, due, updated, strings.Join(labels, ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
 }
 
 func (m *mockup) matchesStatusFilter(task sourceObject) bool {
@@ -784,6 +791,9 @@ func (m *mockup) matchesStatusFilter(task sourceObject) bool {
 }
 
 func (m *mockup) taskRows() []int {
+	if m.usesTaskListDiscovery() {
+		return m.taskListRows()
+	}
 	if m.activeTaskQuery() != nil {
 		return m.customQueryRows()
 	}
@@ -871,6 +881,10 @@ func (m *mockup) taskListControls(c *ui.Context) {
 	m.taskViewBar(c.Key("task-views"))
 	if warning := m.customQuery.syncWarning; m.tasksPanel == tasksViewPanel && warning != "" {
 		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
+	}
+	if m.usesTaskListDiscovery() {
+		m.taskListDiscoveryControls(c.Key("list-search"))
+		return
 	}
 	if view := m.activeTaskQuery(); view != nil {
 		m.customQueryControls(c.Key("custom-query-controls"), *view)

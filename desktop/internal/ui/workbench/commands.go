@@ -25,6 +25,9 @@ func (m *mockup) navigate(page int) {
 		m.nowLibraryOpen = false
 	}
 	if m.page != page {
+		if m.page == tasksPage {
+			m.taskList.leave()
+		}
 		m.endTaskSourceVisit()
 		if m.page == nowPage {
 			m.clearNowReviews()
@@ -50,9 +53,15 @@ func (m *mockup) openTaskConnections() {
 
 func (m *mockup) returnToTaskList() {
 	m.navigate(tasksPage)
-	filtered := m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly
-	_, problem := m.parseSearch()
-	entryVisible := m.hasUnavailableTaskSource() || (len(m.taskRows()) == 0 && problem == "" && (m.liveError || (!filtered && m.liveLoaded)))
+	var entryVisible bool
+	if m.usesTaskListDiscovery() {
+		result := m.taskListResult()
+		entryVisible = m.liveError || m.liveDisconnected || (result != nil && result.QueryTotal == 0 && !m.taskList.filtered())
+	} else {
+		filtered := m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly
+		_, problem := m.parseSearch()
+		entryVisible = m.hasUnavailableTaskSource() || (len(m.taskRows()) == 0 && problem == "" && (m.liveError || (!filtered && m.liveLoaded)))
+	}
 	m.restoreConnectionEntryFocus = entryVisible
 	if !entryVisible {
 		m.restoreTaskFocus = false
@@ -94,7 +103,8 @@ func (m *mockup) moveSelection(delta int) {
 	if len(rows) == 0 {
 		return
 	}
-	if !m.taskBoard && m.activeTaskQuery() == nil {
+	discovery := m.usesTaskListDiscovery()
+	if !discovery && !m.taskBoard && m.activeTaskQuery() == nil {
 		m.syncTaskPage(len(rows))
 	}
 	current := -1
@@ -107,7 +117,7 @@ func (m *mockup) moveSelection(delta int) {
 	}
 	if current < 0 {
 		first, last := 0, len(rows)
-		if !m.taskBoard && m.activeTaskQuery() == nil {
+		if !discovery && !m.taskBoard && m.activeTaskQuery() == nil {
 			first = m.taskPageIndex * m.taskPageSize
 			last = min(first+m.taskPageSize, len(rows))
 		}
@@ -115,6 +125,9 @@ func (m *mockup) moveSelection(delta int) {
 		if delta < 0 {
 			current = last
 		}
+	}
+	if discovery && m.taskSelection != "" && (current+delta < 0 || current+delta >= len(rows)) && m.browseTaskListPage(delta, delta) {
+		return
 	}
 	if m.activeTaskQuery() != nil && m.taskSelection != "" &&
 		(current+delta < 0 || current+delta >= len(rows)) && m.browseCustomQueryPage(delta) {
@@ -180,7 +193,9 @@ func (m *mockup) activeCommands() []command {
 			items = append(items, command{"view.save", tr("保存视图"), m.saveCurrentTaskView})
 		}
 		page, pages := m.taskPageIndex, m.taskPages(len(rows))
-		if m.activeTaskQuery() != nil {
+		if m.usesTaskListDiscovery() {
+			page, pages = m.taskListPagePosition()
+		} else if m.activeTaskQuery() != nil {
 			page, pages = m.queryPagePosition()
 		}
 		if !m.taskBoard && (!m.inspector || m.unifiedTasks()) && page > 0 {

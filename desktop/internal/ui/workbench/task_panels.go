@@ -48,6 +48,7 @@ func (m *mockup) selectTasksPanel(panel tasksPanel) {
 	if m.tasksPanel == tasksViewPanel {
 		m.rememberTaskView()
 	} else {
+		m.taskList.leave()
 		state := m.viewState()
 		m.taskListSession.state = &state
 		m.taskListSession.browsing = m.taskBrowsing()

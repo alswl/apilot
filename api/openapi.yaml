@@ -2276,6 +2276,10 @@ components:
           maximum: 100
           minimum: 0
           type: integer
+        list_query:
+          description: List input combining literal text with is:issue, repo, status and sort:updated-desc. Adjacency and AND bind before OR. Other query constraints apply to the entire expression.
+          maxLength: 16384
+          type: string
         offset:
           format: int64
           minimum: 0
@@ -2395,6 +2399,11 @@ components:
           type:
             - array
             - "null"
+        sort_override:
+          description: Text sort directive overriding the requested display sort for List results.
+          enum:
+            - updated-desc
+          type: string
         sources:
           items:
             $ref: "#/components/schemas/WorkbenchQuerySource"
