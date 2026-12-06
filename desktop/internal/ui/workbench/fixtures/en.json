@@ -977,5 +977,15 @@
   "放弃筛选更改": "Discard filter changes",
   "另存为视图": "Save as view",
   "选择状态 %s": "Select status %s",
-  "标签包含 %s": "Label contains %s"
+  "标签包含 %s": "Label contains %s",
+  "详情字段": "Fields",
+  "编辑字段…": "Edit Fields\u2026",
+  "下移": "Move down",
+  "正在读取字段": "Loading fields",
+  "暂无可用字段": "No fields available",
+  "所有可用字段均已隐藏": "All available fields are hidden",
+  "可用字段已变化，请重新编辑": "Available fields changed. Reopen the editor.",
+  "字段布局已变化，请重新编辑": "The field layout changed. Reopen the editor.",
+  "无法保存字段布局": "Could not save the field layout",
+  "无法读取字段布局": "Could not read the field layout"
 }

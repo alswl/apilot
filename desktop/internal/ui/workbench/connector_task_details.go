@@ -19,7 +19,7 @@ type connectorTaskDetailState struct {
 	connectionVersion  int64
 	scopeID            string
 	mappingRevision    int64
-	segment            string
+	segment, kind      string
 	loading, loaded    bool
 	problem, retryPage string
 	page               common.WorkbenchTaskDetail
@@ -45,11 +45,15 @@ func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDet
 
 func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskDetailState, cursor string, value common.WorkbenchTaskDetail, err error) {
 	detail := m.taskDetails[taskID]
-	if m.taskSourceUnconfirmed() || detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.sourceSegments[state.segment] != state {
+	if m.taskSourceUnconfirmed() || detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.fieldInventory != state && detail.sourceSegments[state.segment] != state {
 		return
 	}
 	state.loading, state.loaded = false, true
 	state.problem, state.retryPage = "", ""
+	if err == nil && (value.Cached || (state.segment == "field_inventory" &&
+		!validTaskFieldInventory(taskID, state, value))) {
+		err = common.Err("SOURCE_UNAVAILABLE", tr("无法确认来源访问"))
+	}
 	if detail.sourceRetry && detail.connectorDetail == state {
 		detail.sourceRetry = false
 		if err == nil {
@@ -59,20 +63,30 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 	if err != nil {
 		problem := common.ProtocolError(err)
 		state.problem = problem.Message
+		if m.live != nil {
+			if state != detail.fieldInventory {
+				header := state == detail.connectorHeader
+				section := detail.sourceSegments[state.segment] == state
+				detail.invalidateFieldEvidence()
+				if header {
+					detail.connectorHeader = state
+				}
+				if section {
+					detail.sourceSegments = map[string]*connectorTaskDetailState{state.segment: state}
+				}
+			} else {
+				detail.connectorHeader, detail.sourceSegments = nil, nil
+			}
+		}
 		switch problem.Code {
 		case "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND":
 			detail.sourceDenied = true
 			detail.sourceTransportRetry = nil
-			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
+			detail.invalidateFieldEvidence()
+			detail.closeFieldEditor()
+			detail.connectorDetail = nil
 		case "IPC_TIMEOUT", "IPC_UNAVAILABLE":
 			detail.sourceTransportRetry = state
-			if state.keepContinuation(cursor) {
-				return
-			}
-		case "SOURCE_UNAVAILABLE", "RATE_LIMITED":
-			if state.keepContinuation(cursor) {
-				return
-			}
 		}
 		state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
 		return
@@ -92,17 +106,29 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		value = mergeTaskDetailPages(state.page, value)
 	}
 	state.page = value
+	if state == detail.fieldInventory {
+		m.scheduleFieldRefresh(taskID, detail, state)
+	}
 	if detail.sourceTransportRetry == state {
 		detail.sourceTransportRetry = nil
 	}
 }
 
-func (state *connectorTaskDetailState) keepContinuation(cursor string) bool {
-	if cursor == "" || state.page.Version == "" || state.page.NextPage != cursor {
+func validTaskFieldInventory(taskID string, state *connectorTaskDetailState, value common.WorkbenchTaskDetail) bool {
+	inventory := value.Inventory
+	if value.TaskID != taskID || value.ScopeID != state.scopeID || value.Segment != "field_inventory" ||
+		value.Version == "" || value.NextPage != "" || inventory == nil || inventory.ConnectorID != state.kind ||
+		inventory.Namespace == "" || inventory.SchemaVersion <= 0 {
 		return false
 	}
-	state.retryPage = cursor
-	return true
+	switch state.kind {
+	case common.WorkbenchLocal:
+		return inventory.Evidence == "local"
+	case common.WorkbenchObsidianTasks, common.WorkbenchGitHubRepository, common.WorkbenchGitHubIssues:
+		return inventory.Evidence == "source_snapshot"
+	default:
+		return inventory.Evidence == "live_connector"
+	}
 }
 
 func mergeTaskDetailPages(first, next common.WorkbenchTaskDetail) common.WorkbenchTaskDetail {
@@ -172,7 +198,8 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 	if state.loading {
 		components.StatusLabel(c.Key("loading"), components.Status{Text: tr("正在读取关键来源字段"), Loading: true, Color: c.Theme().TextMuted})
 	}
-	if len(state.page.TopFields) > 0 {
+	evidence := currentFieldInventory(m.taskDetailUI(task.ID))
+	if len(state.page.TopFields) > 0 && evidence != nil {
 		fields := make([]components.Property, 0, len(state.page.TopFields)+1)
 		if showScope {
 			label := m.connectionName(task.ConnectionID)
@@ -185,9 +212,16 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 			fields = append(fields, components.Property{ID: "connection-scope", Title: tr("同步范围"), Value: label})
 		}
 		for _, field := range state.page.TopFields {
-			fields = append(fields, components.Property{ID: "top/" + field.ID, Title: field.Title, Value: sourceFieldText(field.Value)})
+			for _, live := range evidence.Fields {
+				if live.ID == field.ID && live.Value.Type == field.Value.Type {
+					fields = append(fields, components.Property{ID: "top/" + field.ID, Title: field.Title, Value: sourceFieldText(live.Value)})
+					break
+				}
+			}
 		}
-		components.PropertyGrid(c.Key("top-fields"), fields, 2)
+		if len(fields) > 0 {
+			components.PropertyGrid(c.Key("top-fields"), fields, 2)
+		}
 	}
 	if state.page.Cached {
 		components.Muted(c.Key("cached"), tr("已缓存")+" · "+state.page.CapturedAt.Local().Format(time.DateTime))
@@ -260,7 +294,7 @@ func (m *mockup) taskDescriptionState(task *sourceObject, detail *taskDetailUI) 
 
 func (m *mockup) newSourceSegment(task *sourceObject, segment string) *connectorTaskDetailState {
 	return &connectorTaskDetailState{
-		version: task.TargetVersion, scopeID: task.ConnectionID, segment: segment,
+		version: task.TargetVersion, scopeID: task.ConnectionID, segment: segment, kind: task.Kind,
 		connectionVersion: task.ConnectionVersion, mappingRevision: m.connectorMappingRevision(task.ConnectionID),
 	}
 }
@@ -284,7 +318,7 @@ func (m *mockup) sourceSegmentFeedback(c *ui.Context, taskID string, state *conn
 	if state.page.Cached {
 		components.Muted(c.Key("cached"), tr("已缓存")+" · "+state.page.CapturedAt.Local().Format(time.DateTime))
 	}
-	if state.loaded && !state.loading && state.problem == "" && len(state.page.Items) == 0 && len(state.page.Fields) == 0 {
+	if state.segment != "field_inventory" && state.loaded && !state.loading && state.problem == "" && len(state.page.Items) == 0 && len(state.page.Fields) == 0 {
 		components.Muted(c.Key("empty"), tr("暂无来源详情"))
 	}
 }
@@ -314,25 +348,14 @@ func (detail *taskDetailUI) toggleSourceInformation(managed bool) {
 	if !detail.sourceOpen {
 		return
 	}
-	if detail.sourceOpened && managed {
+	if detail.sourceOpened {
 		detail.sourceSection = ""
-		for _, state := range detail.sourceSegments {
-			state.revalidate()
-		}
-		for _, state := range []*connectorTaskDetailState{detail.connectorDetail, detail.connectorHeader} {
-			if state != nil {
-				state.revalidate()
-			}
+		detail.invalidateFieldEvidence()
+		if managed {
+			detail.connectorDetail = nil
 		}
 	}
 	detail.sourceOpened = true
-}
-
-func (state *connectorTaskDetailState) revalidate() {
-	// Keep ownership of any in-flight denial. An in-flight continuation cannot
-	// merge with the cleared first page.
-	state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
-	state.loaded, state.problem, state.retryPage = false, "", ""
 }
 
 func (m *mockup) sourceInformation(c *ui.Context, task *sourceObject) {
@@ -345,38 +368,36 @@ func (m *mockup) sourceInformation(c *ui.Context, task *sourceObject) {
 			m.managedSourceInformation(c, task, detail)
 			return
 		}
-		sourceOriginalStatus(c.Key("status"), task)
-		if task.Mode == "mock" && task.Locator != "" {
-			components.PropertyRow(c.Key("locator"), tr("来源位置"), task.Locator)
-		}
-		for _, id := range sortedConnectorKeys(task.NativeFields) {
-			value := task.NativeFields[id]
-			if task.Kind == common.WorkbenchObsidianTasks && id == "checkbox" && value == " " {
-				value = ""
-			}
-			sourceField(c.Key("field/"+id), id, protocol.Value(protocol.FieldText, value))
-		}
+		m.inventorySourceFields(c, task, detail)
 	})
 }
 
-func sourceOriginalStatus(c *ui.Context, task *sourceObject) {
-	var status string
-	if task.Kind == common.WorkbenchObsidianTasks {
-		mark, present := task.NativeFields["checkbox"]
-		if present {
-			status = "[" + mark + "]"
-			if mark == " " {
-				status += " · " + tr("未勾选")
-			}
-		}
-	} else {
-		status = task.NativeFields["state_label"]
-		if status == "" {
-			status = task.NativeFields["state"]
-		}
+func (m *mockup) inventorySourceFields(c *ui.Context, task *sourceObject, detail *taskDetailUI) {
+	state := m.taskFieldInventoryState(task, detail)
+	evidence := currentFieldInventory(detail)
+	if evidence == nil {
+		m.sourceSegmentFeedback(c, task.ID, state)
+		return
 	}
-	if status != "" {
-		components.PropertyRow(c, tr("原始状态"), status)
+	if len(evidence.Fields) == 0 {
+		components.Muted(c.Key("empty"), tr("暂无来源详情"))
+	}
+	for _, field := range evidence.Fields {
+		if field.ID == "status" || field.ID == "state" {
+			components.PropertyRow(c.Key("original-status/"+field.ID), tr("原始状态"), sourceFieldText(field.Value))
+			continue
+		}
+		if task.Kind == common.WorkbenchObsidianTasks && field.ID == "checkbox" {
+			value := detailValue(field.Value)
+			if value == " " {
+				value = "[ ] · " + tr("未勾选")
+			} else {
+				value = "[" + value + "]"
+			}
+			components.PropertyRow(c.Key("original-status"), tr("原始状态"), value)
+			continue
+		}
+		sourceField(c.Key("field/"+field.ID), field.Label, field.Value)
 	}
 }
 
@@ -397,6 +418,14 @@ func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, det
 		}
 	})
 	segment := sections[detail.sourceSection]
+	if segment == "fields" {
+		m.inventorySourceFields(c.Key("inventory"), task, detail)
+		return
+	}
+	if currentFieldInventory(detail) == nil {
+		m.sourceSegmentFeedback(c.Key("inventory"), task.ID, m.taskFieldInventoryState(task, detail))
+		return
+	}
 	state := detail.sourceSegments[segment]
 	if state == nil {
 		if detail.sourceSegments == nil {
@@ -406,28 +435,6 @@ func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, det
 		detail.sourceSegments[segment] = state
 	}
 	m.sourceSegmentFeedback(c, task.ID, state)
-	fields := state.page.Fields
-	if state.page.Version != "" && !state.page.Cached {
-		sourceOriginalStatus(c.Key("status"), task)
-	}
-	if segment == "fields" && state.page.Version != "" && !state.page.Cached && state.page.NextPage == "" {
-		// The synchronized snapshot can contain fields outside the connector's detail inventory.
-		if nativeVersion := task.NativeFields["source_version"]; nativeVersion == state.page.Version {
-			fields = make(map[string]protocol.FieldValue)
-			for key, raw := range task.NativeFields {
-				if id, ok := strings.CutPrefix(key, "native."); ok {
-					var value protocol.FieldValue
-					if json.Unmarshal([]byte(raw), &value) == nil && value.Type != "" {
-						fields[id] = value
-					}
-				}
-			}
-			maps.Copy(fields, state.page.Fields)
-		}
-	}
-	for _, id := range sortedConnectorKeys(fields) {
-		sourceField(c.Key("field/"+id), id, fields[id])
-	}
 	for _, item := range state.page.Items {
 		ui.Column(c.Key("item/" + item.ID)).FillWidth().Gap(4).Children(func() {
 			if !sourceURLButton(c.Key("link"), item.Label, item.URL) {
@@ -456,7 +463,7 @@ func sourceFieldText(field protocol.FieldValue) string {
 func sourceField(c *ui.Context, id string, field protocol.FieldValue) {
 	text := sourceFieldText(field)
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		components.PropertyRow(c.Key("value"), fieldCaption(id), text)
+		components.PropertyRow(c.Key("value"), id, text)
 		sourceURLButton(c.Key("link"), tr("打开链接"), text)
 	})
 }

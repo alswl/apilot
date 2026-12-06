@@ -23,6 +23,10 @@ type taskComment struct {
 
 type taskDetailUI struct {
 	connectorDetail, connectorHeader                    *connectorTaskDetailState
+	fieldInventory                                      *connectorTaskDetailState
+	fieldTimer                                          *time.Timer
+	fieldDraft                                          *detailFieldDraft
+	fieldFocus, fieldProblem                            string
 	sourceTransportRetry                                *connectorTaskDetailState
 	sourceSegments                                      map[string]*connectorTaskDetailState
 	sourceIdentity                                      connectorTaskDetailState
@@ -61,6 +65,8 @@ func (m *mockup) collapseTaskSourceInformation(id string) {
 
 func (m *mockup) endTaskSourceVisit() {
 	if detail := m.taskDetails[m.taskSourceDetailID]; detail != nil {
+		detail.invalidateFieldEvidence()
+		detail.fieldDraft, detail.fieldFocus, detail.fieldProblem = nil, "", ""
 		detail.sourceOpen, detail.sourceOpened, detail.sourceDenied, detail.sourceRetry = false, false, false, false
 		detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 		detail.sourceSection = ""
@@ -73,6 +79,7 @@ func (m *mockup) endTaskSourceVisit() {
 func (m *mockup) setLiveStale(stale bool) {
 	if stale && !m.liveStale {
 		for _, detail := range m.taskDetails {
+			detail.invalidateFieldEvidence()
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 			detail.sourceRetry = false
 			detail.sourceTransportRetry = nil
@@ -131,7 +138,8 @@ func (m *mockup) prepareTaskSource(task *sourceObject) bool {
 	if id.version != task.TargetVersion || id.scopeID != task.ConnectionID ||
 		id.connectionVersion != task.ConnectionVersion || id.mappingRevision != revision {
 		if id.scopeID != "" {
-			detail.connectorDetail, detail.connectorHeader = nil, nil
+			detail.invalidateFieldEvidence()
+			detail.connectorDetail = nil
 		}
 		detail.sourceIdentity = *m.newSourceSegment(task, "")
 		detail.sourceSegments, detail.sourceSection = nil, ""
@@ -140,6 +148,9 @@ func (m *mockup) prepareTaskSource(task *sourceObject) bool {
 	}
 	if detail.sourceDenied || detail.sourceTransportRetry != nil || task.Kind != common.WorkbenchLocal && m.taskSourceUnconfirmed() {
 		return false
+	}
+	if m.live != nil {
+		m.taskFieldInventoryState(task, detail)
 	}
 	if detail.sourceVisitNeedsConfirmation && m.live != nil && m.isManagedConnector(task.Kind) {
 		header, body := m.taskHeaderState(task), m.taskDescriptionState(task, detail)

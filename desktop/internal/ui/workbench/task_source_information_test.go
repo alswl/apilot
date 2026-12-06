@@ -33,28 +33,27 @@ func TestTaskSourceInformationKeepsBodyInBothViews(t *testing.T) {
 			detail.connectorDetail.page.Items = []protocol.DetailItem{{
 				ID: "body", Text: &protocol.RichText{Format: "markdown", Content: protocol.Value(protocol.FieldText, "Original body").Value},
 			}}
-			fields := m.newSourceSegment(task, "fields")
-			fields.loaded = true
-			fields.page = common.WorkbenchTaskDetail{Version: "source-v1", Fields: map[string]protocol.FieldValue{
-				"estimate": protocol.Value(protocol.FieldNumber, 0),
-				"flagged":  protocol.Value(protocol.FieldBoolean, false),
-				"empty":    protocol.Value(protocol.FieldText, ""),
-				"missing":  protocol.Value(protocol.FieldText, nil),
-				"link":     protocol.Value(protocol.FieldText, task.Locator),
-			}}
-			detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": fields}
+			fields := setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+				testTaskInventoryField("status", "Original status", protocol.Value(protocol.FieldText, "Awaiting Review")),
+				testTaskInventoryField("unmapped", "Unmapped", protocol.Value(protocol.FieldText, "Authorized source value")),
+				testTaskInventoryField("estimate", "Estimate", protocol.Value(protocol.FieldNumber, 0)),
+				testTaskInventoryField("flagged", "Flagged", protocol.Value(protocol.FieldBoolean, false)),
+				testTaskInventoryField("empty", "Empty field", protocol.Value(protocol.FieldText, "")),
+				testTaskInventoryField("missing", "Missing field", protocol.Value(protocol.FieldText, nil)),
+				testTaskInventoryField("link", "Link", protocol.Value(protocol.FieldText, task.Locator)),
+			})
 			render, width := m.layoutTaskDetail, 680
 			if mode == "full page" {
 				render, width = m.taskPage, 1190
 			}
 			view := ui.NewTester(render, width, 580)
-			if !view.HasText("Source Information") || !view.HasText("Original body") || view.HasText("Awaiting Review") {
+			if !view.HasText("Source Information") || !view.HasText("Original body") || !view.HasText("Edit Fields…") || view.HasText("Awaiting Review") {
 				t.Fatalf("collapsed disclosure: %v", view.Texts())
 			}
 
 			detail.sourceOpen = true
 			view = ui.NewTester(render, width, 580)
-			for _, text := range []string{"Original body", "Awaiting Review", "Synchronized value", "0", "false", "Empty", "Missing", "Open link"} {
+			for _, text := range []string{"Original body", "Awaiting Review", "Authorized source value", "0", "false", "Empty", "Missing", "Open link"} {
 				if !view.HasText(text) {
 					t.Errorf("%q missing from expanded disclosure: %v", text, view.Texts())
 				}
@@ -62,7 +61,7 @@ func TestTaskSourceInformationKeepsBodyInBothViews(t *testing.T) {
 
 			m.finishConnectorTaskSegment(task.ID, fields, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Revoked"))
 			view = ui.NewTester(render, width, 580)
-			if !view.HasText("Source details unavailable") || view.HasText("Original body") || view.HasText("Synchronized value") {
+			if !view.HasText("Source details unavailable") || view.HasText("Original body") || view.HasText("Authorized source value") {
 				t.Fatalf("denied source still visible: %v", view.Texts())
 			}
 		})
@@ -77,7 +76,7 @@ func TestTaskSourceDetailMergesPagesAndRejectsChangedVersion(t *testing.T) {
 	detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": state}
 	captured := time.Now()
 	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{
-		Version: "v1", NextPage: "page2", Cached: true, CapturedAt: captured,
+		Version: "v1", NextPage: "page2", CapturedAt: captured,
 		Fields: map[string]protocol.FieldValue{"zero": protocol.Value(protocol.FieldNumber, 0)},
 		Items:  []protocol.DetailItem{{ID: "first"}},
 	}, nil)
@@ -85,9 +84,9 @@ func TestTaskSourceDetailMergesPagesAndRejectsChangedVersion(t *testing.T) {
 		Version: "v1", NextPage: "page3", Fields: map[string]protocol.FieldValue{"false": protocol.Value(protocol.FieldBoolean, false)},
 		Items: []protocol.DetailItem{{ID: "second"}},
 	}, nil)
-	if !state.page.Cached || !state.page.CapturedAt.Equal(captured) || len(state.page.Fields) != 2 ||
+	if state.page.Cached || len(state.page.Fields) != 2 ||
 		len(state.page.Items) != 2 || state.page.NextPage != "page3" {
-		t.Fatalf("compatible pages lost content or cached status: %+v", state.page)
+		t.Fatalf("compatible pages lost content: %+v", state.page)
 	}
 
 	m.finishConnectorTaskSegment(task.ID, state, "page3", common.WorkbenchTaskDetail{Version: "v2"}, nil)
@@ -117,7 +116,7 @@ func TestTaskSourceLinksRejectUnsafeTargets(t *testing.T) {
 	}
 }
 
-func TestTaskSourceRevalidationHidesPreviousPagesAndShowsOnlyConfirmedCache(t *testing.T) {
+func TestTaskSourceRevalidationRejectsCachedAndLateResponses(t *testing.T) {
 	old := englishUI.Swap(true)
 	t.Cleanup(func() { englishUI.Store(old) })
 	m := connectorUIFixture()
@@ -150,17 +149,21 @@ func TestTaskSourceRevalidationHidesPreviousPagesAndShowsOnlyConfirmedCache(t *t
 	detail.sourceOpen, detail.sourceOpened = true, true
 	detail.toggleSourceInformation(true)
 	detail.toggleSourceInformation(true)
-	body.loading, header.loading, fields.loading = true, true, true
+	currentBody := m.taskDescriptionState(task, detail)
+	currentBody.loading = true
+	currentHeader := m.taskHeaderState(task)
+	currentHeader.loading = true
+	currentInventory := m.taskFieldInventoryState(task, detail)
 	render := func() *ui.Tester { return ui.NewTester(m.layoutTaskDetail, 900, 620) }
 	if view := render(); view.HasText("Previously loaded") || view.HasText("Old raw status") || view.HasText("Old snapshot field") {
 		t.Fatalf("unconfirmed content remained visible: %v", view.Texts())
 	}
 	bodyPage.Cached, bodyPage.CapturedAt = true, time.Now()
-	m.finishConnectorTaskSegment(task.ID, body, "", bodyPage, nil)
-	m.finishConnectorTaskSegment(task.ID, fields, "", common.WorkbenchTaskDetail{Version: "v1", Cached: true}, nil)
-	if view := render(); !view.HasText("Cached") || !view.HasText("Previously loaded body") ||
+	m.finishConnectorTaskSegment(task.ID, currentBody, "", bodyPage, nil)
+	m.finishConnectorTaskSegment(task.ID, currentInventory, "", common.WorkbenchTaskDetail{Version: "v1", Cached: true}, nil)
+	if view := render(); view.HasText("Cached") || view.HasText("Previously loaded body") ||
 		view.HasText("Previously loaded key") || view.HasText("Old raw status") || view.HasText("Old snapshot field") {
-		t.Fatalf("cache provenance lost: %v", view.Texts())
+		t.Fatalf("cached or stale content was displayed: %v", view.Texts())
 	}
 
 	m.receiveLiveDisconnect()
@@ -220,8 +223,12 @@ func TestObsidianOriginalStatusUsesCheckbox(t *testing.T) {
 	t.Cleanup(func() { englishUI.Store(old) })
 	for _, tc := range []struct{ mark, display string }{{" ", "[ ] · Unchecked"}, {"x", "[x]"}, {"/", "[/]"}} {
 		view := ui.NewTester(func(c *ui.Context) {
-			task := sourceObject{Kind: common.WorkbenchObsidianTasks, NativeFields: map[string]string{"checkbox": tc.mark, "status": "mapped"}}
-			sourceOriginalStatus(c, &task)
+			m := connectorUIFixture()
+			task := sourceObject{ID: "note", Kind: common.WorkbenchObsidianTasks, ConnectionID: "notes"}
+			setTestTaskInventory(m, &task, []common.WorkbenchTaskInventoryField{
+				testTaskInventoryField("checkbox", "Checkbox", protocol.Value(protocol.FieldText, tc.mark)),
+			})
+			m.inventorySourceFields(c, &task, m.taskDetailUI(task.ID))
 		}, 400, 100)
 		if !view.HasText(tc.display) || view.HasText("mapped") {
 			t.Errorf("checkbox %q displayed as %v", tc.mark, view.Texts())
@@ -287,6 +294,9 @@ func TestTaskSourceFreshVisitRechecksProviderAccessWithoutVersionChange(t *testi
 	}}}
 	m.finishConnectorTaskSegment(task.ID, body, "", response, nil)
 	m.finishConnectorTaskSegment(task.ID, header, "", headerResponse, nil)
+	setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+		testTaskInventoryField("key", "Key", protocol.Value(protocol.FieldText, "Protected key value")),
+	})
 	view := ui.NewTester(m.layoutTaskDetail, 900, 620)
 	if !view.HasText("Protected source body") || !view.HasText("Protected key value") || !view.HasText(task.Locator) {
 		t.Fatalf("initial visit never rendered its authorized data: %v", view.Texts())
@@ -317,111 +327,43 @@ func TestTaskSourceFreshVisitRechecksProviderAccessWithoutVersionChange(t *testi
 	m.finishConnectorTaskSegment(task.ID, detail.connectorDetail, "", response, nil)
 	view.Frame()
 	m.finishConnectorTaskSegment(task.ID, detail.connectorHeader, "", headerResponse, nil)
+	setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+		testTaskInventoryField("key", "Key", protocol.Value(protocol.FieldText, "Protected key value")),
+	})
 	view.Frame()
 	if detail.sourceDenied || !view.HasText("Protected source body") || !view.HasText("Protected key value") || !view.HasText(task.Locator) {
 		t.Fatalf("successful scoped retry did not recover the detail: %v", view.Texts())
 	}
 }
 
-func TestTaskSourceContinuationRetryRetainsVerifiedPages(t *testing.T) {
-	old := englishUI.Swap(true)
-	t.Cleanup(func() { englishUI.Store(old) })
-	m := connectorUIFixture()
-	task := &m.objects[0]
-	detail := m.taskDetailUI(task.ID)
-	state := m.newSourceSegment(task, "fields")
-	detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": state}
-	detail.connectorDetail = m.newSourceSegment(task, "description")
-	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{
-		Version: "v1", NextPage: "page2", CapturedAt: time.Now(),
-		Fields: map[string]protocol.FieldValue{"zero": protocol.Value(protocol.FieldNumber, 0)},
-		Items:  []protocol.DetailItem{{ID: "first"}},
-	}, nil)
-	m.finishConnectorTaskSegment(task.ID, state, "page2", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Temporary fixture outage"))
-	view := ui.NewTester(func(c *ui.Context) {
-		m.sourceSegmentFeedback(c, task.ID, state)
-		m.sourceSegmentMore(c, task.ID, state)
-	}, 680, 200)
-	if state.retryPage != "page2" || state.page.NextPage != "page2" || len(state.page.Fields) != 1 || len(state.page.Items) != 1 ||
-		!view.HasText("Showing previously loaded pages") || view.HasText("Load more") || detail.connectorDetail == nil {
-		t.Fatalf("continuation lost verified pages, retry cursor or an independent segment: %+v %v", state, view.Texts())
-	}
-	click(t, view, "Retry")
-	m.finishConnectorTaskSegment(task.ID, state, "page2", common.WorkbenchTaskDetail{
-		Version: "v1", NextPage: "page3", Items: []protocol.DetailItem{{ID: "second"}},
-	}, nil)
-	if state.retryPage != "" || state.page.NextPage != "page3" || len(state.page.Items) != 2 || len(state.page.Fields) != 1 {
-		t.Fatalf("retry did not merge with verified pages: %+v", state.page)
-	}
-	m.finishConnectorTaskSegment(task.ID, state, "page3", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Revoked"))
-	if !detail.sourceDenied || detail.sourceSegments != nil || detail.connectorDetail != nil || len(state.page.Items) != 0 {
-		t.Fatal("denial did not clear all source segments")
-	}
-}
-
-func TestTaskSourceContinuationRequiresCoreAuthorityAfterTransportFailure(t *testing.T) {
-	old := englishUI.Swap(true)
-	t.Cleanup(func() { englishUI.Store(old) })
+func TestTaskSourceContinuationFailureRequiresFreshFirstPage(t *testing.T) {
 	for _, code := range []string{"SOURCE_UNAVAILABLE", "IPC_TIMEOUT", "IPC_UNAVAILABLE"} {
 		t.Run(code, func(t *testing.T) {
 			m := connectorUIFixture()
-			m.page, m.taskBoard = tasksPage, true
-			m.openFullTask(0)
 			task := &m.objects[0]
-			task.Locator = "https://github.com/example/pay/issues/42"
-			m.prepareTaskSource(task)
 			detail := m.taskDetailUI(task.ID)
-			body, header := m.taskDescriptionState(task, detail), m.taskHeaderState(task)
-			fields := m.newSourceSegment(task, "fields")
-			detail.sourceSegments = map[string]*connectorTaskDetailState{"fields": fields}
-			detail.sourceOpen = true
-			m.finishConnectorTaskSegment(task.ID, body, "", common.WorkbenchTaskDetail{Version: "v1", Items: []protocol.DetailItem{{
-				ID: "body", Text: &protocol.RichText{Content: protocol.Value(protocol.FieldText, "Previous source body").Value},
-			}}}, nil)
-			m.finishConnectorTaskSegment(task.ID, header, "", common.WorkbenchTaskDetail{Version: "v1", TopFields: []common.WorkbenchTaskTopField{{
-				TaskTopField: protocol.TaskTopField{ID: "key", Title: "Key"},
-				Value:        protocol.Value(protocol.FieldText, "Previous key field"),
-			}}}, nil)
-			m.finishConnectorTaskSegment(task.ID, fields, "", common.WorkbenchTaskDetail{Version: "v1", NextPage: "page2", Fields: map[string]protocol.FieldValue{
-				"first": protocol.Value(protocol.FieldText, "Previous field page"),
-			}}, nil)
-
-			m.finishConnectorTaskSegment(task.ID, fields, "page2", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture error"))
-			view := ui.NewTester(m.layoutTaskDetail, 900, 620)
-			if fields.retryPage != "page2" || len(fields.page.Fields) != 1 || !view.HasText("Retry") {
-				t.Fatalf("continuation was not recoverable: %+v, %v", fields, view.Texts())
+			state := m.newSourceSegment(task, "comments")
+			detail.sourceSegments = map[string]*connectorTaskDetailState{"comments": state}
+			previous := setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+				testTaskInventoryField("key", "Key", protocol.Value(protocol.FieldText, "Protected field")),
+			})
+			m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{
+				Version: "v1", NextPage: "page2", Items: []protocol.DetailItem{{ID: "first"}},
+			}, nil)
+			m.finishConnectorTaskSegment(task.ID, state, "page2", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture outage"))
+			if state.retryPage != "" || state.page.NextPage != "" || len(state.page.Items) != 0 ||
+				detail.fieldInventory != nil || state.problem == "" {
+				t.Fatalf("failure retained a previous authorization or continuation: %+v", state)
 			}
-			if code == "SOURCE_UNAVAILABLE" {
-				if !view.HasText("Previous field page") || !view.HasText("Showing previously loaded pages") || !view.HasText(task.Locator) {
-					t.Fatalf("structured provider failure lost confirmed content: %v", view.Texts())
-				}
-				return
+			m.finishConnectorTaskSegment(task.ID, previous, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Late denial"))
+			if detail.sourceDenied {
+				t.Fatal("detached inventory response changed the active visit")
 			}
-			if view.HasText("Previous") || view.HasText(task.Locator) || view.HasText("Cached") ||
-				view.HasText("Showing previously loaded pages") || !view.HasText("Could not confirm source access") || !view.HasText("Back to board") {
-				t.Fatalf("transport error showed unconfirmed data or lost navigation: %v", view.Texts())
-			}
-			click(t, view, "Retry")
-			if !fields.loading || fields.retryPage != "page2" || view.HasText("Previous") {
-				t.Fatalf("retry revealed unconfirmed pages: %v", view.Texts())
-			}
-			cached := code == "IPC_UNAVAILABLE"
-			m.finishConnectorTaskSegment(task.ID, fields, "page2", common.WorkbenchTaskDetail{Version: "v1", NextPage: "page3",
-				Cached: cached, CapturedAt: time.Now(), Fields: map[string]protocol.FieldValue{
-					"second": protocol.Value(protocol.FieldText, "Confirmed continuation"),
-				}}, nil)
-			view.Frame()
-			if detail.sourceTransportRetry != nil || !view.HasText("Previous field page") || !view.HasText("Confirmed continuation") ||
-				!view.HasText(task.Locator) || view.HasText("Cached") != cached {
-				t.Fatalf("confirmed result did not restore merged pages with accurate provenance: %v", view.Texts())
-			}
-
-			m.finishConnectorTaskSegment(task.ID, fields, "page3", common.WorkbenchTaskDetail{}, common.Err(code, "Fixture error"))
-			m.finishConnectorTaskSegment(task.ID, fields, "page3", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Scope revoked"))
-			view.Frame()
-			if detail.sourceTransportRetry != nil || len(fields.page.Fields) != 0 || view.HasText("Previous") ||
-				view.HasText(task.Locator) || !view.HasText("Source access denied") || !view.HasText("Back to board") {
-				t.Fatalf("denial did not clear transport-retained content: %v", view.Texts())
+			m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{
+				Version: "v1", NextPage: "fresh", Items: []protocol.DetailItem{{ID: "replacement"}},
+			}, nil)
+			if len(state.page.Items) != 1 || state.page.Items[0].ID != "replacement" || detail.sourceTransportRetry != nil {
+				t.Fatalf("fresh first page did not recover: %+v", state.page)
 			}
 		})
 	}
@@ -449,6 +391,9 @@ func TestTaskSourceFirstOptionalPageTransportFailureMasksLoadedDetail(t *testing
 				TaskTopField: protocol.TaskTopField{ID: "key", Title: "Key"},
 				Value:        protocol.Value(protocol.FieldText, "Protected key"),
 			}}}, nil)
+			setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+				testTaskInventoryField("key", "Key", protocol.Value(protocol.FieldText, "Protected key")),
+			})
 			view := ui.NewTester(m.layoutTaskDetail, 900, 620)
 			if !view.HasText("Protected body") || !view.HasText("Protected key") || !view.HasText(task.Locator) {
 				t.Fatalf("fixture did not load the default source detail: %v", view.Texts())
@@ -477,7 +422,9 @@ func TestTaskSourceFirstOptionalPageTransportFailureMasksLoadedDetail(t *testing
 					ID: "comment", Label: "Newly confirmed comment",
 				}}}, nil)
 				view.Frame()
-				if detail.sourceTransportRetry != nil || !view.HasText("Protected body") || !view.HasText("Protected key") ||
+				setTestTaskInventory(m, task, nil)
+				view.Frame()
+				if detail.sourceTransportRetry != nil || !view.HasText("Protected body") || view.HasText("Protected key") ||
 					!view.HasText(task.Locator) || !view.HasText("Newly confirmed comment") {
 					t.Fatalf("confirmed first page did not restore the source detail: %v", view.Texts())
 				}

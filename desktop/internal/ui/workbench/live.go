@@ -23,6 +23,7 @@ func (m *mockup) startLiveEvents() {
 	ctx, cancel := context.WithCancel(context.Background())
 	window.OnClosed(func() {
 		cancel()
+		m.endTaskSourceVisit()
 		m.invalidateTaskQuery()
 		m.stopPermissionRetry()
 		m.clearNowReviews()
@@ -68,6 +69,9 @@ func (m *mockup) receiveLiveDisconnect() {
 }
 
 func (m *mockup) receiveLiveEvent(event common.WorkbenchEvent) {
+	if detail := m.taskDetails[m.taskSourceDetailID]; detail != nil {
+		detail.invalidateFieldEvidence()
+	}
 	m.invalidateTaskQuery()
 	if m.win != nil && !m.win.IsDestroyed() {
 		m.win.Invalidate()

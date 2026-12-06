@@ -42,6 +42,7 @@ func NewHostedWorkspace(service *services.Remote, keybindingsPath, language stri
 	m.hostPanels = panels
 	m.useAdaptiveLayout()
 	m.loadHostedNavigation(config.DataDir())
+	m.detailFieldLayouts.load(config.DataDir())
 	m.keyboard.path = keybindingsPath
 	m.keyboard.reload()
 	m.initLanguage(language)

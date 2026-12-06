@@ -93,7 +93,11 @@ func (m *mockup) taskPage(c *ui.Context) {
 	width, _ := c.Size()
 	if !m.prepareTaskSource(o) {
 		ui.Column(c).Fill().Padding(16).Gap(8).Children(func() {
-			if components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false).KeyShortcuts(0, ui.KeyEscape).Clicked() {
+			back := components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false)
+			if m.activeDetailFieldEditor() == nil {
+				back.KeyShortcuts(0, ui.KeyEscape)
+			}
+			if back.Clicked() {
 				m.closeInspector()
 			}
 			m.taskDetailUnavailable(c.Key("source-status"), o)
@@ -103,7 +107,11 @@ func (m *mockup) taskPage(c *ui.Context) {
 	ui.Column(c).Grow(1).FillHeight().MinWidth(0).Background(c.Theme().Surface).Padding(16).Gap(12).Children(func() {
 		m.taskBackLink(c.Key("return-to-source"))
 		ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			if components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false).KeyShortcuts(0, ui.KeyEscape).Clicked() {
+			back := components.IconButton(c.Key("back"), "chevron.left", tr("返回")+tr("任务"), false)
+			if m.activeDetailFieldEditor() == nil {
+				back.KeyShortcuts(0, ui.KeyEscape)
+			}
+			if back.Clicked() {
 				m.closeInspector()
 			}
 			ui.Text(c, tr("任务")+" / "+displayTaskID(*o)).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine()
@@ -151,10 +159,10 @@ func (m *mockup) taskPageTitle(c *ui.Context, o *sourceObject) {
 			sourceLabel = tr("同步范围")
 		}
 		ui.Column(c.Key("overview")).FillWidth().MaxWidth(360).Children(func() {
-			components.PropertyGrid(c, []components.Property{
-				{ID: "status", Title: tr("状态"), Value: m.taskStateLabel(*o)},
-				{ID: "source", Title: sourceLabel, Value: tr(m.connectionName(o.ConnectionID))},
-			}, 2)
+			components.PropertyRow(c.Key("source"), sourceLabel, tr(m.connectionName(o.ConnectionID)))
+			if m.live == nil {
+				components.PropertyRow(c.Key("status"), tr("状态"), m.taskStateLabel(*o))
+			}
 		})
 		m.sourceInformationToggle(c.Key("source-information"), o)
 		m.connectorTaskHeader(c.Key("connector-header"), o, false)
@@ -162,8 +170,15 @@ func (m *mockup) taskPageTitle(c *ui.Context, o *sourceObject) {
 }
 
 func (m *mockup) taskDescription(c *ui.Context, o *sourceObject) {
-	if m.live != nil && m.isManagedConnector(o.Kind) {
-		m.managedTaskDetail(c, o, m.taskDetailUI(o.ID))
+	if m.live != nil {
+		detail := m.taskDetailUI(o.ID)
+		if m.isManagedConnector(o.Kind) {
+			m.managedTaskDetail(c, o, detail)
+		} else if evidence := currentFieldInventory(detail); evidence != nil {
+			if description, ok := evidence.Common["description"]; ok {
+				components.Body(c, detailValue(description))
+			}
+		}
 		return
 	}
 	if o.Summary != "" {
@@ -173,7 +188,7 @@ func (m *mockup) taskDescription(c *ui.Context, o *sourceObject) {
 
 func (m *mockup) taskPageBody(c *ui.Context, o *sourceObject) {
 	ui.Column(c).FillWidth().Gap(16).Children(func() {
-		if excerpt := o.NativeFields["excerpt"]; excerpt != "" {
+		if excerpt := o.NativeFields["excerpt"]; m.live == nil && excerpt != "" {
 			components.ContentSection(c.Key("source"), tr("来源摘录"), func() {
 				components.Muted(c, m.sourceText(o.Locator))
 				components.Body(c, tr(excerpt))
@@ -281,7 +296,9 @@ func (m *mockup) taskActivity(c *ui.Context, o *sourceObject) {
 
 func (m *mockup) taskPageProperties(c *ui.Context, o *sourceObject) {
 	ui.Column(c).FillWidth().Gap(12).Children(func() {
-		components.Heading(c, tr("属性"))
+		if m.live == nil {
+			components.Heading(c, tr("属性"))
+		}
 		m.taskProperties(c, o)
 	})
 }
