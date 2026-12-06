@@ -26,7 +26,7 @@ func (m *mockup) navigate(page int) {
 	}
 	if m.page != page {
 		if m.page == tasksPage {
-			m.taskList.stop()
+			m.taskList.leave()
 		}
 		m.endTaskSourceVisit()
 		if m.page == nowPage {

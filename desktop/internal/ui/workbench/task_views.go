@@ -161,7 +161,7 @@ func (m *mockup) selectTaskView(id string) {
 		}
 		return
 	}
-	m.taskList.stop()
+	m.taskList.leave()
 	m.rememberQueryBrowsing()
 	m.taskViewDrafts[m.taskView] = m.viewState()
 	m.taskView = id

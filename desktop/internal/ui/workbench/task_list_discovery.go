@@ -49,11 +49,19 @@ func (q *taskListDiscovery) stop() {
 	}
 }
 
-func (q *taskListDiscovery) reset() {
+func (q *taskListDiscovery) cancelEdgeDetail() {
+	q.openEdgeDetail, q.returnHidden = false, false
+}
+
+func (q *taskListDiscovery) leave() {
 	q.stop()
+	q.cancelEdgeDetail()
+}
+
+func (q *taskListDiscovery) reset() {
+	q.leave()
 	q.result, q.err = nil, nil
 	q.page, q.selectEdge, q.restarted = 0, 0, false
-	q.openEdgeDetail, q.returnHidden = false, false
 }
 
 var taskListSortFields = map[string]string{
@@ -211,7 +219,7 @@ func (m *mockup) ensureTaskList() {
 			} else if m.liveStale || result.Revision != m.customQuery.liveRevision {
 				q.restarted = q.restarted || q.page > 0
 				q.result, q.page, q.selectEdge = nil, 0, 0
-				q.openEdgeDetail, q.returnHidden = false, false
+				q.cancelEdgeDetail()
 				m.refreshLive()
 			} else {
 				q.result = &result
@@ -240,8 +248,13 @@ func (m *mockup) clearTaskListSelection() {
 
 func (m *mockup) finishTaskListSelection(restarted bool) {
 	q := &m.taskList
+	searchOwnsFocus := m.keyboard.editingText || m.keyboard.focusSearch
 	defer func() {
-		q.selectEdge, q.openEdgeDetail, q.returnHidden = 0, false, false
+		q.selectEdge = 0
+		q.cancelEdgeDetail()
+		if searchOwnsFocus {
+			m.restoreTaskFocus = false
+		}
 	}()
 	if restarted {
 		m.clearTaskListSelection()
@@ -253,7 +266,7 @@ func (m *mockup) finishTaskListSelection(restarted bool) {
 		if q.selectEdge < 0 {
 			edge = len(rows) - 1
 		}
-		if q.openEdgeDetail {
+		if q.openEdgeDetail && !searchOwnsFocus {
 			m.openFullTask(rows[edge])
 			m.layout.detailReturnHidden = q.returnHidden
 		} else {
@@ -307,6 +320,7 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	m.taskList.returnHidden = m.layout.detailReturnHidden
 	m.taskList.restarted = false
 	m.clearTaskListSelection()
+	m.layout.focusDetail = false
 	m.restoreTaskFocus = true
 	return true
 }

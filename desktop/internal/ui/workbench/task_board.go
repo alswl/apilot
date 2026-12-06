@@ -32,7 +32,7 @@ func (m *mockup) taskLayoutControl(c *ui.Context) {
 		}
 	})
 	if segments.Track.Changed() {
-		m.taskList.stop()
+		m.taskList.leave()
 		m.taskBoard = selected == 1
 		m.customQuery.page = 0
 		m.customQuery.immediate = true

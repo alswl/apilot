@@ -62,7 +62,7 @@ func workbenchMinimumHeight() int {
 func (w *HostedWorkspace) Open() *mygo.Window {
 	m := w.model
 	if m.win == nil || m.win.IsDestroyed() {
-		m.taskList.stop()
+		m.taskList.leave()
 		m.win = mygo.NewWindow(mygo.WindowOptions{
 			Title: m.windowTitle(), Width: 1190, Height: 730, MinWidth: workbenchMinWidth, MinHeight: workbenchMinimumHeight(), StateKey: "workbench",
 			TitleBarStyle: mygo.TitleBarHiddenInset, Content: ui.View(m.view),

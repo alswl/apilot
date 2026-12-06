@@ -134,23 +134,65 @@ func TestTaskListDiscoveryPreviousPageKeepsSnapshot(t *testing.T) {
 	}
 }
 
-func TestTaskListDiscoveryKeyboardOpensNextPageDetail(t *testing.T) {
-	m := hostedTaskListFixture(t)
-	m.taskPageSizeOverride = 1
-	m.updateTaskListInput(m.taskListInput())
-	q := &m.taskList
-	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[0]}}}
-	m.layout.detailHidden = true
-	m.openFullTask(0)
-	m.moveSelection(1)
-	if q.page != 1 || m.inspector || !q.openEdgeDetail {
-		t.Fatal("keyboard next should retain the detail intent while requesting the next page")
-	}
-	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
-	q.resultPage = 1
-	m.finishTaskListSelection(false)
-	if !m.inspector || !m.fullTask || m.objects[m.selected].ID != "canonical-a" || !m.layout.detailReturnHidden {
-		t.Fatal("keyboard continuation lost the new canonical detail or its return layout")
+func TestTaskListDiscoveryKeyboardEdgeDetailFollowsFocus(t *testing.T) {
+	for _, action := range []string{"keep browsing", "switch View", "focus search", "queue search focus"} {
+		t.Run(action, func(t *testing.T) {
+			m := hostedTaskListFixture(t)
+			m.taskPageSizeOverride = 1
+			q := &m.taskList
+			q.text, q.state = "rollout", "open"
+			m.updateTaskListInput(m.taskListInput())
+			q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[0]}}}
+			m.layout.detailHidden = true
+			m.openFullTask(0)
+			m.moveSelection(1)
+			if q.page != 1 || m.inspector || !q.openEdgeDetail {
+				t.Fatal("keyboard next should retain the detail intent while requesting the next page")
+			}
+			var preview *ui.Tester
+			switch action {
+			case "switch View":
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				q.cancel = cancel
+				m.selectTaskView("pending")
+				m.selectTaskView("")
+				if ctx.Err() == nil || q.openEdgeDetail || q.returnHidden || q.page != 1 || q.selectEdge != 1 || q.text != "rollout" || q.state != "open" {
+					t.Fatal("leaving List should release detail intent while retaining page, edge selection and conditions")
+				}
+			case "focus search":
+				preview = ui.NewTester(m.view, 1190, 730)
+				click(t, preview, "搜索任务")
+				if !preview.Focused("搜索任务") || q.openEdgeDetail || q.text != "rollout" {
+					t.Fatal("search focus alone should release detail intent without submitting a new query")
+				}
+			case "queue search focus":
+				m.openSearch()
+			}
+			q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+			q.resultPage = 1
+			m.finishTaskListSelection(false)
+			if action == "keep browsing" {
+				if !m.inspector || !m.fullTask || m.objects[m.selected].ID != "canonical-a" || !m.layout.detailReturnHidden {
+					t.Fatal("keyboard continuation lost the new canonical detail or its return layout")
+				}
+				return
+			}
+			if m.inspector || m.taskSelection != "canonical-a" || q.openEdgeDetail || q.selectEdge != 0 {
+				t.Fatal("the result should select the new edge without opening its detail")
+			}
+			if action == "focus search" || action == "queue search focus" {
+				if m.restoreTaskFocus {
+					t.Fatal("result requested table focus while search owns it")
+				}
+				if preview != nil {
+					preview.Frame()
+					if !preview.Focused("搜索任务") {
+						t.Fatal("search lost focus when the next page arrived")
+					}
+				}
+			}
+		})
 	}
 }
 

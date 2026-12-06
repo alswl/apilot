@@ -21,11 +21,13 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 		}
 		input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Description(diagnostic).Grow(1).MinWidth(60)
 		if m.keyboard.focusSearch {
+			q.cancelEdgeDetail()
 			input.Focus()
 			m.keyboard.focusSearch = false
 		}
 		m.keyboard.editingText = input.Focused()
 		if m.keyboard.editingText {
+			q.cancelEdgeDetail()
 			m.restoreTaskFocus = false
 		}
 		if q.text != "" && components.IconButton(c.Key("clear-text"), "xmark.circle", tr("清除搜索"), false).Clicked() {
