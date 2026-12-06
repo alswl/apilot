@@ -154,7 +154,29 @@ type WorkbenchTaskTopField struct {
 	Value protocol.FieldValue `json:"value"`
 }
 
+// WorkbenchTaskFieldInventory records fields available under its source evidence.
+type WorkbenchTaskFieldInventory struct {
+	Evidence                string                         `json:"evidence" enum:"live_connector,source_snapshot,local"`
+	ConnectorID             string                         `json:"connector_id"`
+	Namespace               string                         `json:"namespace"`
+	SchemaVersion           int                            `json:"schema_version"`
+	SnapshotVersion         string                         `json:"snapshot_version"`
+	AuthorizationGeneration int64                          `json:"authorization_generation"`
+	Fields                  []WorkbenchTaskInventoryField  `json:"fields"`
+	Common                  map[string]protocol.FieldValue `json:"common"`
+	LocalLabels             []WorkbenchLabel               `json:"local_labels,omitempty"`
+}
+
+type WorkbenchTaskInventoryField struct {
+	ID           string              `json:"id"`
+	Label        string              `json:"label"`
+	Value        protocol.FieldValue `json:"value"`
+	Synchronized bool                `json:"synchronized"`
+	CommonFields []string            `json:"common_fields,omitempty"`
+}
+
 type WorkbenchTaskDetail struct {
+	Inventory  *WorkbenchTaskFieldInventory   `json:"inventory,omitempty"`
 	TopFields  []WorkbenchTaskTopField        `json:"top_fields,omitempty"`
 	TaskID     string                         `json:"task_id"`
 	ScopeID    string                         `json:"scope_id"`

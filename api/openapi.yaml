@@ -2101,6 +2101,8 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/FieldValue"
           type: object
+        inventory:
+          $ref: "#/components/schemas/WorkbenchTaskFieldInventory"
         items:
           items:
             $ref: "#/components/schemas/DetailItem"
@@ -2145,6 +2147,76 @@ components:
         - at
         - time
         - text
+      type: object
+    WorkbenchTaskFieldInventory:
+      additionalProperties: false
+      properties:
+        authorization_generation:
+          format: int64
+          type: integer
+        common:
+          additionalProperties:
+            $ref: "#/components/schemas/FieldValue"
+          type: object
+        connector_id:
+          type: string
+        evidence:
+          enum:
+            - live_connector
+            - source_snapshot
+            - local
+          type: string
+        fields:
+          items:
+            $ref: "#/components/schemas/WorkbenchTaskInventoryField"
+          type:
+            - array
+            - "null"
+        local_labels:
+          items:
+            $ref: "#/components/schemas/WorkbenchLabel"
+          type:
+            - array
+            - "null"
+        namespace:
+          type: string
+        schema_version:
+          format: int64
+          type: integer
+        snapshot_version:
+          type: string
+      required:
+        - evidence
+        - connector_id
+        - namespace
+        - schema_version
+        - snapshot_version
+        - authorization_generation
+        - fields
+        - common
+      type: object
+    WorkbenchTaskInventoryField:
+      additionalProperties: false
+      properties:
+        common_fields:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        id:
+          type: string
+        label:
+          type: string
+        synchronized:
+          type: boolean
+        value:
+          $ref: "#/components/schemas/FieldValue"
+      required:
+        - id
+        - label
+        - value
+        - synchronized
       type: object
     WorkbenchTaskQuery:
       additionalProperties: false
@@ -5308,13 +5380,13 @@ paths:
           schema:
             minLength: 1
             type: string
-        - description: Use top_fields for the initial task header. Ordinary fields and items remain paginated.
+        - description: Use top_fields for the initial task header. Use field_inventory with scope_id for a complete live authorized inventory. Ordinary fields and items remain paginated.
           explode: false
           in: query
           name: segment
           schema:
             default: fields
-            description: Use top_fields for the initial task header. Ordinary fields and items remain paginated.
+            description: Use top_fields for the initial task header. Use field_inventory with scope_id for a complete live authorized inventory. Ordinary fields and items remain paginated.
             enum:
               - fields
               - description
@@ -5323,6 +5395,7 @@ paths:
               - links
               - history
               - top_fields
+              - field_inventory
             type: string
         - explode: false
           in: query

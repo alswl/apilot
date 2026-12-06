@@ -213,7 +213,7 @@ func registerWorkbenchHTTP(api huma.API, s *services.Service) {
 	registerWorkbenchSyncRunHTTP(api, s)
 	registerWorkbenchContext(api, http.MethodPost, workbenchPath+"/task-query", "queryWorkbenchTasks", "Query and group the visible task snapshot", "Tasks", []int{400, 409, 503},
 		func(ctx context.Context, in *workbenchBody[common.WorkbenchTaskQuery]) (common.WorkbenchTaskQueryResult, error) {
-			return s.QueryWorkbenchTasks(ctx, in.Body)
+			return s.QueryWorkbenchTasksForDisclosure(ctx, in.Body)
 		})
 	huma.Register(api, huma.Operation{
 		Method: http.MethodGet, Path: workbenchPath + "/github-review-requests", OperationID: "listGitHubReviewRequests",
@@ -384,7 +384,7 @@ func registerWorkbenchHTTP(api huma.API, s *services.Service) {
 				}
 				query.Priority = &priority
 			}
-			return s.WorkbenchTasks(query)
+			return s.WorkbenchTasksForDisclosure(query)
 		})
 	registerWorkbench(api, http.MethodGet, workbenchPath+"/labels", "listWorkbenchLabels", "List local task labels", "Tasks", nil,
 		func(_ *struct{}) (workbenchItems[common.WorkbenchLabel], error) {
@@ -412,7 +412,7 @@ func registerWorkbenchHTTP(api huma.API, s *services.Service) {
 			return workbenchResultID{in.AnnotationID}, err
 		})
 	registerWorkbench(api, http.MethodGet, workbenchPath+"/tasks/{id}", "getWorkbenchTask", "Read a task", "Tasks", []int{404},
-		func(in *workbenchID) (common.WorkbenchTask, error) { return s.WorkbenchTask(in.ID) })
+		func(in *workbenchID) (common.WorkbenchTask, error) { return s.WorkbenchTaskForDisclosure(in.ID) })
 	registerWorkbench(api, http.MethodPost, workbenchPath+"/tasks", "createWorkbenchTask", "Create a task", "Tasks", []int{400, 404, 409},
 		func(in *workbenchBody[common.WorkbenchTaskWrite]) (common.WorkbenchTaskReceipt, error) {
 			if in.Body.SourceObjectID != "" {

@@ -315,7 +315,16 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 		}
 		return result, nil
 	case protocol.FieldsDescribe:
-		return fixtureCatalog(), nil
+		catalog := fixtureCatalog()
+		if fixtureScopeMode == "scope-edit-paged" {
+			catalog.Fields = append(catalog.Fields,
+				protocol.FieldDefinition{ID: "reporting_project", Label: "Reporting project", Type: protocol.FieldOption},
+				protocol.FieldDefinition{ID: "external_tier", Label: "Tier", Type: protocol.FieldOption},
+				protocol.FieldDefinition{ID: "flagged", Label: "Flagged", Type: protocol.FieldBoolean},
+				protocol.FieldDefinition{ID: "estimate", Label: "Estimate", Type: protocol.FieldNumber},
+			)
+		}
+		return catalog, nil
 	case protocol.TaskDetail, protocol.EditMetadata:
 		var p protocol.DetailParams
 		if err := protocol.DecodeParams(req, &p); err != nil {

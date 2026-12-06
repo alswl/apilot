@@ -197,6 +197,27 @@ func (e WorkbenchQueryValueReason) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchTaskFieldInventoryEvidence.
+const (
+	LiveConnector  WorkbenchTaskFieldInventoryEvidence = "live_connector"
+	Local          WorkbenchTaskFieldInventoryEvidence = "local"
+	SourceSnapshot WorkbenchTaskFieldInventoryEvidence = "source_snapshot"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchTaskFieldInventoryEvidence enum.
+func (e WorkbenchTaskFieldInventoryEvidence) Valid() bool {
+	switch e {
+	case LiveConnector:
+		return true
+	case Local:
+		return true
+	case SourceSnapshot:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SyncWorkbenchConnectorConnectionParamsMode.
 const (
 	SyncWorkbenchConnectorConnectionParamsModeAuto SyncWorkbenchConnectorConnectionParamsMode = "auto"
@@ -325,13 +346,14 @@ func (e ListWorkbenchTasksParamsState) Valid() bool {
 
 // Defines values for GetWorkbenchTaskDetailParamsSegment.
 const (
-	Attachments GetWorkbenchTaskDetailParamsSegment = "attachments"
-	Comments    GetWorkbenchTaskDetailParamsSegment = "comments"
-	Description GetWorkbenchTaskDetailParamsSegment = "description"
-	Fields      GetWorkbenchTaskDetailParamsSegment = "fields"
-	History     GetWorkbenchTaskDetailParamsSegment = "history"
-	Links       GetWorkbenchTaskDetailParamsSegment = "links"
-	TopFields   GetWorkbenchTaskDetailParamsSegment = "top_fields"
+	Attachments    GetWorkbenchTaskDetailParamsSegment = "attachments"
+	Comments       GetWorkbenchTaskDetailParamsSegment = "comments"
+	Description    GetWorkbenchTaskDetailParamsSegment = "description"
+	FieldInventory GetWorkbenchTaskDetailParamsSegment = "field_inventory"
+	Fields         GetWorkbenchTaskDetailParamsSegment = "fields"
+	History        GetWorkbenchTaskDetailParamsSegment = "history"
+	Links          GetWorkbenchTaskDetailParamsSegment = "links"
+	TopFields      GetWorkbenchTaskDetailParamsSegment = "top_fields"
 )
 
 // Valid indicates whether the value is a known member of the GetWorkbenchTaskDetailParamsSegment enum.
@@ -342,6 +364,8 @@ func (e GetWorkbenchTaskDetailParamsSegment) Valid() bool {
 	case Comments:
 		return true
 	case Description:
+		return true
+	case FieldInventory:
 		return true
 	case Fields:
 		return true
@@ -1314,17 +1338,18 @@ type WorkbenchTaskDetail struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchTaskDetail.json
-	Schema     *string                  `json:"$schema,omitempty"`
-	Cached     bool                     `json:"cached"`
-	CapturedAt time.Time                `json:"captured_at"`
-	Fields     *map[string]FieldValue   `json:"fields,omitempty"`
-	Items      *[]DetailItem            `json:"items,omitempty"`
-	NextPage   *string                  `json:"next_page,omitempty"`
-	ScopeId    string                   `json:"scope_id"`
-	Segment    string                   `json:"segment"`
-	TaskId     string                   `json:"task_id"`
-	TopFields  *[]WorkbenchTaskTopField `json:"top_fields,omitempty"`
-	Version    string                   `json:"version"`
+	Schema     *string                      `json:"$schema,omitempty"`
+	Cached     bool                         `json:"cached"`
+	CapturedAt time.Time                    `json:"captured_at"`
+	Fields     *map[string]FieldValue       `json:"fields,omitempty"`
+	Inventory  *WorkbenchTaskFieldInventory `json:"inventory,omitempty"`
+	Items      *[]DetailItem                `json:"items,omitempty"`
+	NextPage   *string                      `json:"next_page,omitempty"`
+	ScopeId    string                       `json:"scope_id"`
+	Segment    string                       `json:"segment"`
+	TaskId     string                       `json:"task_id"`
+	TopFields  *[]WorkbenchTaskTopField     `json:"top_fields,omitempty"`
+	Version    string                       `json:"version"`
 }
 
 // WorkbenchTaskEvent defines model for WorkbenchTaskEvent.
@@ -1332,6 +1357,31 @@ type WorkbenchTaskEvent struct {
 	At   string    `json:"at"`
 	Text string    `json:"text"`
 	Time time.Time `json:"time"`
+}
+
+// WorkbenchTaskFieldInventory defines model for WorkbenchTaskFieldInventory.
+type WorkbenchTaskFieldInventory struct {
+	AuthorizationGeneration int64                               `json:"authorization_generation"`
+	Common                  map[string]FieldValue               `json:"common"`
+	ConnectorId             string                              `json:"connector_id"`
+	Evidence                WorkbenchTaskFieldInventoryEvidence `json:"evidence"`
+	Fields                  *[]WorkbenchTaskInventoryField      `json:"fields"`
+	LocalLabels             *[]WorkbenchLabel                   `json:"local_labels,omitempty"`
+	Namespace               string                              `json:"namespace"`
+	SchemaVersion           int64                               `json:"schema_version"`
+	SnapshotVersion         string                              `json:"snapshot_version"`
+}
+
+// WorkbenchTaskFieldInventoryEvidence defines model for WorkbenchTaskFieldInventory.Evidence.
+type WorkbenchTaskFieldInventoryEvidence string
+
+// WorkbenchTaskInventoryField defines model for WorkbenchTaskInventoryField.
+type WorkbenchTaskInventoryField struct {
+	CommonFields *[]string  `json:"common_fields,omitempty"`
+	Id           string     `json:"id"`
+	Label        string     `json:"label"`
+	Synchronized bool       `json:"synchronized"`
+	Value        FieldValue `json:"value"`
 }
 
 // WorkbenchTaskQuery defines model for WorkbenchTaskQuery.
@@ -1570,7 +1620,7 @@ type ListWorkbenchTasksParamsState string
 
 // GetWorkbenchTaskDetailParams defines parameters for GetWorkbenchTaskDetail.
 type GetWorkbenchTaskDetailParams struct {
-	// Segment Use top_fields for the initial task header. Ordinary fields and items remain paginated.
+	// Segment Use top_fields for the initial task header. Use field_inventory with scope_id for a complete live authorized inventory. Ordinary fields and items remain paginated.
 	Segment *GetWorkbenchTaskDetailParamsSegment `form:"segment,omitempty" json:"segment,omitempty"`
 	Page    *string                              `form:"page,omitempty" json:"page,omitempty"`
 	ScopeId *string                              `form:"scope_id,omitempty" json:"scope_id,omitempty"`

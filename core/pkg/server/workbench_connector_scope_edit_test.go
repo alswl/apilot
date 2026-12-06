@@ -423,11 +423,11 @@ func TestConnectorTopFieldsPagination(t *testing.T) {
 	header := path + "&segment=top_fields"
 	var first, second, third common.WorkbenchTaskDetail
 	api.call(http.MethodGet, path+"&segment=fields", nil, &first)
-	if first.NextPage != "tier" || first.Fields["reporting_project"].Type != "" || len(first.TopFields) != 2 {
+	if first.NextPage == "" || first.NextPage == "tier" || first.Fields["reporting_project"].Type != "" || len(first.TopFields) != 2 {
 		t.Fatalf("ordinary initial page: %+v", first)
 	}
 	api.call(http.MethodGet, path+"&segment=fields&page="+first.NextPage, nil, &second)
-	if second.NextPage != "reporting" || second.Fields["external_tier"].Type != protocol.FieldOption || len(second.TopFields) != 1 {
+	if second.NextPage == "" || second.NextPage == "reporting" || second.Fields["external_tier"].Type != protocol.FieldOption || len(second.TopFields) != 1 {
 		t.Fatalf("ordinary second page: %+v", second)
 	}
 	api.call(http.MethodGet, path+"&segment=fields&page="+second.NextPage, nil, &third)
@@ -467,11 +467,7 @@ func TestConnectorTopFieldsPagination(t *testing.T) {
 	}
 	expectError(header+"&page=tier", http.StatusBadRequest, "do not accept a page cursor")
 	setMode("temporary")
-	var cached common.WorkbenchTaskDetail
-	api.call(http.MethodGet, header, nil, &cached)
-	if !cached.Cached || !reflect.DeepEqual(cached.TopFields, want) {
-		t.Fatalf("transient later page must fall back to complete aggregate: %+v", cached)
-	}
+	expectError(header, http.StatusServiceUnavailable, "Connector request could not finish")
 	setMode("mixed")
 	expectError(header, http.StatusConflict, "inconsistent versions")
 	setMode("cycle")

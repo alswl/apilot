@@ -2,10 +2,20 @@ package services
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/alswl/apilot/connectors/protocol"
@@ -15,8 +25,6 @@ import (
 
 type workbenchDetailStore interface {
 	RevokeWorkbenchTaskDetail(common.WorkbenchConnectorStoredScope, string, string, string) error
-	ReadWorkbenchTaskDetail(common.WorkbenchConnectorStoredScope, string, string, string, string, string) (common.WorkbenchTaskDetail, error)
-	SaveWorkbenchTaskDetail(common.WorkbenchConnectorStoredScope, string, string, string, common.WorkbenchTaskDetail) error
 }
 
 func (s *Service) readableConnectorScope(id string) (common.WorkbenchConnectorStoredScope, *integrations.WorkbenchConnectorProcess, error) {
@@ -43,6 +51,10 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 		if page != "" {
 			return result, common.Err("INVALID_ARGUMENT", "Task top fields do not accept a page cursor")
 		}
+	case "field_inventory":
+		if page != "" || len(expectedScope) == 0 || expectedScope[0] == "" {
+			return result, common.Err("INVALID_ARGUMENT", "Field inventory requires a scope and does not accept a page cursor")
+		}
 	default:
 		return result, common.Err("INVALID_ARGUMENT", "Unknown detail segment")
 	}
@@ -55,9 +67,14 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	}
 	result.ScopeID = task.ConnectionID
 	if task.Kind == common.WorkbenchLocal || task.Kind == common.WorkbenchObsidianTasks || task.Kind == common.WorkbenchGitHubRepository || task.Kind == common.WorkbenchGitHubIssues {
+		if page != "" {
+			return result, common.Err("INVALID_ARGUMENT", "Task detail segment is not paginated")
+		}
 		result.CapturedAt = time.Now().UTC()
 		result.Version = task.TargetVersion
 		switch segment {
+		case "field_inventory":
+			result.Inventory = builtinTaskFieldInventory(task)
 		case "fields":
 			result.Fields = map[string]protocol.FieldValue{}
 			for k, v := range task.NativeFields {
@@ -68,6 +85,15 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 		}
 		return result, nil
 	}
+	// Keep live observations for one task in publication order, including
+	// field omissions that do not change the account authorization generation.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	release, err := s.connectorDetailReads.lock(ctx, id)
+	if err != nil {
+		return result, publicConnectorError(err)
+	}
+	defer release()
 	scope, process, err := s.readableConnectorScope(task.ConnectionID)
 	if err != nil {
 		return result, err
@@ -88,24 +114,44 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 		sourceSegment = "fields"
 		digest += ":mapping:" + strconv.FormatInt(scope.MappingRevision, 10)
 	}
-	params := protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID, Segment: sourceSegment, Page: page}
+	params := protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID, Segment: sourceSegment}
+	read := func(params protocol.DetailParams) (protocol.DetailPage, error) {
+		return callWorkbenchConnector[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail, params, nil)
+	}
+	// Connector responses are the live evidence. Snapshot revisions bind that
+	// evidence to this task and scope but cannot authorize any field.
+	binding := detailCursorBinding{
+		Profile: s.dir, Task: id, Source: task.SourceKey, Scope: task.ConnectionID,
+		Connection: scope.ConnectionID, Connector: scope.ConnectorID, Segment: segment,
+		Snapshot: task.TargetVersion, Release: digest, Authorization: scope.AuthGeneration,
+		Config: scope.ConfigRevision, Mapping: scope.MappingRevision, ScopeSnapshot: scope.SnapshotVersion,
+	}
 	var body protocol.DetailPage
-	if segment == "top_fields" {
+	var inventory *common.WorkbenchTaskFieldInventory
+	switch segment {
+	case "field_inventory":
+		params.Segment = "fields"
+		body, inventory, err = readConnectorFieldInventory(ctx, read, params, process, scope, task)
+	case "top_fields":
 		if len(connector.description.TaskTopFields) == 0 {
 			result.Version, result.CapturedAt = version, time.Now().UTC()
 			return result, nil
 		}
 		params.Segment = "fields"
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
 		body.Version, result.TopFields, err = readConnectorTaskTopFields(ctx, process, params, connector.description.TaskTopFields)
-	} else {
-		body, err = callWorkbenchConnector[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail, params, nil)
+	default:
+		body, err = readConnectorDetailPage(read, params, binding, page)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if current, currentProcess, currentErr := s.readableConnectorScope(task.ConnectionID); currentErr != nil ||
+		currentProcess != process || current.ConnectionID != scope.ConnectionID ||
+		current.AuthGeneration != scope.AuthGeneration || current.ConfigRevision != scope.ConfigRevision ||
+		current.MappingRevision != scope.MappingRevision || current.SnapshotVersion != scope.SnapshotVersion {
+		return common.WorkbenchTaskDetail{}, common.Err("CONFLICT", "Connector availability changed")
 	}
 	if err != nil {
-		if current, currentErr := s.managedConnector(scope.ConnectorID); currentErr != nil || current != process {
-			return result, common.Err("CONFLICT", "Connector availability changed")
-		}
+		result.TopFields = nil
 		if _, ok := errors.AsType[*common.Error](err); ok {
 			return result, err
 		}
@@ -115,26 +161,20 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 			if problem.Data.Kind == protocol.AuthRequired {
 				level = "account"
 			}
-			s.mu.Lock()
 			revokeErr := store.RevokeWorkbenchTaskDetail(scope, id, version, level)
 			if revokeErr == nil {
 				s.volatileRevision.Add(1)
 			}
-			s.mu.Unlock()
 			if revokeErr != nil {
 				return result, revokeErr
 			}
 		}
-		switch connectorErrorKind(err) {
-		case string(protocol.Temporary), common.WorkbenchConnectorTimeout, common.WorkbenchConnectorProcessFailure:
-			if cached, cacheErr := store.ReadWorkbenchTaskDetail(scope, id, version, digest, segment, page); cacheErr == nil {
-				return cached, nil
-			}
-		}
 		return result, publicConnectorError(err)
 	}
-	if body.Version == "" || (body.NextPage != "" && body.NextPage == page) {
-		return result, publicConnectorError(integrations.ErrWorkbenchConnectorProtocol)
+	currentTask, err := s.WorkbenchTask(id)
+	if err != nil || currentTask.ConnectionID != task.ConnectionID || currentTask.SourceKey != task.SourceKey ||
+		currentTask.TargetVersion != task.TargetVersion {
+		return common.WorkbenchTaskDetail{}, common.Err("CONFLICT", "Task changed during detail read")
 	}
 	if sourceSegment != segment {
 		field, ok := body.Fields[mappedDescription]
@@ -152,20 +192,207 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 			}
 		}
 	}
+	if inventory != nil {
+		inventory.LocalLabels = currentTask.WorkbenchLabels
+	}
+	result.Inventory = inventory
 	result.Version, result.Fields, result.Items, result.NextPage = body.Version, body.Fields, body.Items, body.NextPage
 	if segment == "fields" {
 		result.TopFields = connectorTaskTopFields(connector.description.TaskTopFields, body.Fields)
 	}
 	result.CapturedAt = time.Now().UTC()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if current, currentErr := s.managedConnector(scope.ConnectorID); currentErr != nil || current != process {
-		return result, common.Err("CONFLICT", "Connector availability changed")
-	}
-	if err := store.SaveWorkbenchTaskDetail(scope, version, digest, page, result); err != nil {
-		return common.WorkbenchTaskDetail{}, err
+	if err := ctx.Err(); err != nil {
+		return common.WorkbenchTaskDetail{}, publicConnectorError(err)
 	}
 	return result, nil
+}
+
+const connectorDetailPageLimit = 16
+
+var detailCursorCipher = sync.OnceValue(func() cipher.AEAD {
+	key := make([]byte, 32)
+	rand.Read(key)
+	block, _ := aes.NewCipher(key)
+	sealer, _ := cipher.NewGCMWithRandomNonce(block)
+	return sealer
+})
+
+type detailCursorBinding struct {
+	Profile, Task, Source, Scope, Connection, Connector, Segment string
+	Snapshot, Release                                            string
+	Authorization, Config, Mapping, ScopeSnapshot                int64
+}
+
+type detailCursor struct {
+	Upstream string
+	Version  string
+	Index    int
+}
+
+func readConnectorDetailPage(read func(protocol.DetailParams) (protocol.DetailPage, error),
+	params protocol.DetailParams, binding detailCursorBinding, token string) (protocol.DetailPage, error) {
+	var cursor detailCursor
+	aad, _ := json.Marshal(binding)
+	sealer := detailCursorCipher()
+	if token != "" {
+		if len(token) > 2048 {
+			return protocol.DetailPage{}, common.Err("INVALID_ARGUMENT", "Invalid task detail cursor")
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(token)
+		if err != nil || len(raw) <= sealer.Overhead() {
+			return protocol.DetailPage{}, common.Err("INVALID_ARGUMENT", "Invalid task detail cursor")
+		}
+		payload, err := sealer.Open(nil, nil, raw, aad)
+		if err != nil || json.Unmarshal(payload, &cursor) != nil {
+			return protocol.DetailPage{}, common.Err("CONFLICT", "Task detail cursor is no longer valid")
+		}
+		params.Page = cursor.Upstream
+	}
+	body, err := read(params)
+	if err != nil {
+		return protocol.DetailPage{}, err
+	}
+	if body.Version == "" || cursor.Version != "" && body.Version != cursor.Version {
+		return protocol.DetailPage{}, common.Err("CONFLICT", "Connector task detail pages have inconsistent versions")
+	}
+	if body.NextPage != "" {
+		if body.NextPage == params.Page || cursor.Index+1 >= connectorDetailPageLimit {
+			return protocol.DetailPage{}, common.Err("SOURCE_UNAVAILABLE", "Connector task detail pagination did not finish")
+		}
+		payload, _ := json.Marshal(detailCursor{Upstream: body.NextPage, Version: body.Version, Index: cursor.Index + 1})
+		body.NextPage = base64.RawURLEncoding.EncodeToString(sealer.Seal(nil, nil, payload, aad))
+		if len(body.NextPage) > 2048 {
+			return protocol.DetailPage{}, common.Err("SOURCE_UNAVAILABLE", "Connector task detail cursor is too large")
+		}
+	}
+	return body, nil
+}
+
+func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailParams) (protocol.DetailPage, error),
+	params protocol.DetailParams, process *integrations.WorkbenchConnectorProcess, scope common.WorkbenchConnectorStoredScope,
+	task common.WorkbenchTask) (protocol.DetailPage, *common.WorkbenchTaskFieldInventory, error) {
+	if scope.Context.EndpointRef == "" || scope.Context.ScopeSchemaVersion <= 0 {
+		return protocol.DetailPage{}, nil, common.Err("SOURCE_UNAVAILABLE", "Connector field namespace is unavailable")
+	}
+	catalog, err := callWorkbenchConnector[protocol.FieldCatalog](ctx, process, common.ID(), protocol.FieldsDescribe, scope.Context, nil)
+	if err != nil {
+		return protocol.DetailPage{}, nil, err
+	}
+	version, fields, err := collectConnectorInventory(read, params)
+	if err != nil {
+		return protocol.DetailPage{}, nil, err
+	}
+
+	// Endpoint identity namespaces provider IDs without making credentials or
+	// connection IDs part of a saved layout key.
+	namespace := sha256.Sum256([]byte(scope.ConnectorID + "\x00" + scope.Context.EndpointRef))
+	inventory := &common.WorkbenchTaskFieldInventory{
+		Evidence: "live_connector", ConnectorID: scope.ConnectorID, Namespace: hex.EncodeToString(namespace[:]),
+		SchemaVersion: scope.Context.ScopeSchemaVersion, SnapshotVersion: task.NativeFields["source_version"],
+		AuthorizationGeneration: scope.AuthGeneration, Fields: []common.WorkbenchTaskInventoryField{},
+		Common: map[string]protocol.FieldValue{},
+	}
+	rules := make(map[string]protocol.MappingRule, len(catalog.Defaults)+len(scope.Mapping))
+	maps.Copy(rules, catalog.Defaults)
+	maps.Copy(rules, scope.Mapping)
+	seen := make(map[string]bool, len(catalog.Fields))
+	for _, definition := range catalog.Fields {
+		if definition.ID == "" || seen[definition.ID] {
+			return protocol.DetailPage{}, nil, integrations.ErrWorkbenchConnectorProtocol
+		}
+		seen[definition.ID] = true
+		live, confirmed := fields[definition.ID]
+		if !confirmed || live.Type != definition.Type || strings.TrimSpace(definition.Label) == "" || !validInventoryValue(live) {
+			continue
+		}
+		row := common.WorkbenchTaskInventoryField{ID: definition.ID, Label: definition.Label, Value: live}
+		var synchronized protocol.FieldValue
+		row.Synchronized = json.Unmarshal([]byte(task.NativeFields["native."+definition.ID]), &synchronized) == nil &&
+			synchronized.Type == live.Type && validInventoryValue(synchronized)
+		for target, rule := range rules {
+			if rule.Field != row.ID || workbenchMappingTypes[target] != live.Type {
+				continue
+			}
+			value := live
+			if target == "state" {
+				var native string
+				if json.Unmarshal(live.Value, &native) != nil || !validWorkbenchState(rule.Values[native]) {
+					continue
+				}
+				value = protocol.Value(protocol.FieldText, rule.Values[native])
+			}
+			row.CommonFields = append(row.CommonFields, target)
+			inventory.Common[target] = value
+		}
+		slices.Sort(row.CommonFields)
+		inventory.Fields = append(inventory.Fields, row)
+	}
+	slices.SortFunc(inventory.Fields, func(a, b common.WorkbenchTaskInventoryField) int { return strings.Compare(a.ID, b.ID) })
+	return protocol.DetailPage{Version: version}, inventory, nil
+}
+
+func collectConnectorInventory(read func(protocol.DetailParams) (protocol.DetailPage, error),
+	params protocol.DetailParams) (string, map[string]protocol.FieldValue, error) {
+	fields := make(map[string]protocol.FieldValue)
+	seen := make(map[string]bool)
+	var version string
+	for range connectorDetailPageLimit {
+		body, err := read(params)
+		if err != nil {
+			return "", nil, err
+		}
+		if body.Version == "" || version != "" && body.Version != version {
+			return "", nil, common.Err("CONFLICT", "Connector task detail pages have inconsistent versions")
+		}
+		version = body.Version
+		for id, field := range body.Fields {
+			if previous, exists := fields[id]; exists && !protocol.FieldEqual(previous, field) {
+				return "", nil, common.Err("CONFLICT", "Connector task detail contains conflicting fields")
+			}
+			fields[id] = field
+		}
+		if body.NextPage == "" {
+			return version, fields, nil
+		}
+		if seen[body.NextPage] {
+			return "", nil, common.Err("SOURCE_UNAVAILABLE", "Connector task detail repeated a page cursor")
+		}
+		seen[body.NextPage] = true
+		params.Page = body.NextPage
+	}
+	return "", nil, common.Err("SOURCE_UNAVAILABLE", "Connector task detail exceeded the page limit")
+}
+
+func validInventoryValue(field protocol.FieldValue) bool {
+	if !json.Valid(field.Value) {
+		return false
+	}
+	switch field.Type {
+	case protocol.FieldBoolean:
+		var value bool
+		return json.Unmarshal(field.Value, &value) == nil
+	case protocol.FieldDateTime:
+		var value time.Time
+		return json.Unmarshal(field.Value, &value) == nil
+	case protocol.FieldOption, protocol.FieldAccount:
+		var value protocol.Option
+		return string(field.Value) == "null" || json.Unmarshal(field.Value, &value) == nil && value.ID != ""
+	case protocol.FieldOptions:
+		var values []protocol.Option
+		if json.Unmarshal(field.Value, &values) != nil {
+			return false
+		}
+		for _, value := range values {
+			if value.ID == "" {
+				return false
+			}
+		}
+		return true
+	case protocol.FieldText, protocol.FieldRichText, protocol.FieldDate, protocol.FieldNumber, protocol.FieldAccounts, protocol.FieldLabels:
+		return protocol.ValidFieldValue(field)
+	default:
+		return false
+	}
 }
 
 const connectorTaskTopFieldsPageLimit = 16
