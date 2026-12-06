@@ -1,0 +1,228 @@
+package workbench
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/alswl/apilot/core/pkg/common"
+	"github.com/alswl/apilot/core/pkg/services"
+	"github.com/egoist/mygo/ui"
+)
+
+func hostedTaskListFixture(t *testing.T) *mockup {
+	t.Helper()
+	m := openLocationTestWorkspace(t.TempDir()).model
+	m.live = services.NewRemote(filepath.Join(t.TempDir(), "unopened.sock"))
+	delete(m.taskColumnsHidden, "assignee")
+	delete(m.taskColumnsHidden, "labels")
+	m.liveLoaded = true
+	m.customQuery.liveRevision = 9
+	m.connectionsData = []connection{
+		{ID: "repo-a", Name: "fixture/a", SourceKind: common.WorkbenchGitHubIssues},
+		{ID: "repo-b", Name: "fixture/b", SourceKind: common.WorkbenchGitHubIssues},
+		{ID: "local", Name: "Local", SourceKind: common.WorkbenchLocal},
+	}
+	m.replaceLiveTasks([]sourceObject{
+		{ID: "canonical-b", ConnectionID: "repo-b", Kind: common.WorkbenchGitHubIssues, NativeID: "7", Title: "Beta rollout", State: "open", NativeFields: map[string]string{"repository": "fixture/b", "updated_at": "2026-12-02T10:00:00Z"}, Labels: []string{"release"}},
+		{ID: "canonical-a", ConnectionID: "repo-a", Kind: common.WorkbenchGitHubIssues, NativeID: "7", Title: "Alpha rollout", State: "open", NativeFields: map[string]string{"repository": "fixture/a", "updated_at": "2026-12-01T10:00:00Z"}, Labels: []string{"release", "status:In review"}, Assignees: []string{"qa212-fixture"}},
+		{ID: "canonical-local", ConnectionID: "local", Kind: common.WorkbenchLocal, Title: "Local rollout", State: "open", WorkbenchLabels: []common.WorkbenchLabel{{Name: "workspace"}}},
+	})
+	return m
+}
+
+func TestTaskListDiscoveryComposesIndependentConditions(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	q := &m.taskList
+	q.text, q.state, q.label, q.sourceID = `rollout AND (repo:fixture/a OR repo:fixture/b)`, "open", `status:In review`, "repo-a"
+	input := m.taskListInput()
+	if input.ListQuery != q.text || input.Keyword != "" || input.QuerySyntax != "" ||
+		input.Expression != `"status:In review" in task.labels` || !slices.Equal(input.States, []string{"open"}) || !slices.Equal(input.SourceIDs, []string{"repo-a"}) {
+		t.Fatalf("unexpected task-list request: %+v", input)
+	}
+	if labels := m.taskListLabelOptions(); !slices.Equal(labels, []string{"release", "status:In review", "workspace"}) {
+		t.Fatalf("label picker missing source or workspace labels: %v", labels)
+	}
+	m.connectionsData[0].Name, m.connectionsData[1].Name = "Identical name", "Identical name"
+	if m.taskListScopeLabel(m.connectionsData[0]) == m.taskListScopeLabel(m.connectionsData[1]) || !slices.Equal(m.taskListInput().SourceIDs, input.SourceIDs) {
+		t.Fatal("same-name connections must remain distinguishable and scoped by ID")
+	}
+	m.updateTaskListInput(input)
+	q.page = 2
+	q.label = ""
+	m.updateTaskListInput(m.taskListInput())
+	if q.page != 0 || q.input.Expression != "" || q.input.ListQuery != input.ListQuery || !slices.Equal(q.input.SourceIDs, input.SourceIDs) || !slices.Equal(q.input.States, input.States) {
+		t.Fatalf("clearing one condition reset other inputs: %+v", q.input)
+	}
+	q.clearFilters()
+	if cleared := m.taskListInput(); cleared.ListQuery != "" || cleared.Expression != "" || len(cleared.States) != 0 || !slices.Equal(cleared.SourceIDs, []string{"local", "repo-a", "repo-b"}) {
+		t.Fatalf("clear-all lost the visible inventory scope: %+v", cleared)
+	}
+}
+
+func TestTaskListDiscoveryStaleContinuationRestartsAtFirstPage(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 1
+	m.taskList.text = "rollout sort:updated-desc"
+	input := m.taskListInput()
+	m.updateTaskListInput(input)
+	q := &m.taskList
+	q.result = &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: "2026-12-01", PageToken: "old", QueryTotal: 2,
+		Items: []common.WorkbenchQueryItem{{Task: m.objects[0]}}}
+	m.taskSelection = "canonical-b"
+	if !m.browseTaskListPage(1, 1) || len(m.taskListRows()) != 0 || m.taskSelection != "" {
+		t.Fatal("expired/previous rows must be withheld while fetching the next page")
+	}
+	calls := 0
+	runner := taskQueryRunnerFunc(func(_ context.Context, got common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+		calls++
+		if calls == 1 {
+			want := input
+			want.Offset, want.RequiredRevision, want.AsOfDate, want.PageToken = 1, 9, "2026-12-01", "old"
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("wrong continuation: %+v", got)
+			}
+			return common.WorkbenchTaskQueryResult{}, common.Err("STALE_REVISION", "expired")
+		}
+		if !reflect.DeepEqual(got, input) {
+			t.Fatalf("stale recovery did not restart the current query: %+v", got)
+		}
+		return common.WorkbenchTaskQueryResult{Revision: 10, QueryTotal: 1, SortOverride: "updated-desc", Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}, nil
+	})
+	result, page, restarted, err := readTaskListPage(t.Context(), runner, input, q.page, q.result)
+	if err != nil || page != 0 || !restarted || calls != 2 || len(result.Items) != 1 || result.Items[0].Task.ID != "canonical-a" {
+		t.Fatalf("bad stale recovery: page=%d restarted=%t result=%+v err=%v", page, restarted, result, err)
+	}
+	q.result, q.page, q.resultPage = &result, page, page
+	m.finishTaskListSelection(restarted)
+	if m.taskSelection != "" || !slices.Equal(m.taskListRows(), []int{1}) {
+		t.Fatal("expired page identity leaked into the recovered first page")
+	}
+}
+
+func TestTaskListDiscoveryLeavesStoredViewAndLocationIntact(t *testing.T) {
+	dir := t.TempDir()
+	m := openLocationTestWorkspace(dir).model
+	m.live = services.NewRemote(filepath.Join(dir, "unopened.sock"))
+	view := m.newTaskQueryView("Saved query")
+	view.Query.Expression = `task.status == "done"`
+	view.Query.List.Fields = []string{"task.due", "task.title"}
+	view.Query.List.SortBy = "task.due"
+	view.State.Board = true
+	if err := m.saveNamedTaskView(view); err != nil {
+		t.Fatal(err)
+	}
+	m.selectTaskView(view.ID)
+	read := func(name string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	saved := read("task-views.v2.json")
+	location := read("workbench-location.json")
+	m.selectTaskView("")
+	m.taskList.text, m.taskList.state, m.taskList.label, m.taskList.sourceID = "rollout", "open", "release", "repo-a"
+	m.taskPageSizeOverride = 1
+	m.taskSort = ui.SortOrder{Column: "updated", Descending: true}
+	want := m.taskListInput()
+	if slices.ContainsFunc(m.activeCommands(), func(command command) bool { return command.id == "view.save" }) {
+		t.Fatal("List should not register Alt+V's save command")
+	}
+	m.saveCurrentTaskView()
+	m.selectTaskView(view.ID)
+	if got := m.activeTaskQuery(); !reflect.DeepEqual(got, view.Query) || !m.taskBoard {
+		t.Fatalf("return to View changed its query or layout: %+v", got)
+	}
+	m.selectTaskView("")
+	if !reflect.DeepEqual(m.taskListInput(), want) || m.taskBoard {
+		t.Fatal("return to List did not restore its own criteria and layout")
+	}
+	if !bytes.Equal(read("task-views.v2.json"), saved) || !bytes.Equal(read("workbench-location.json"), location) {
+		t.Fatal("List changed persisted View state")
+	}
+	reopened := openLocationTestWorkspace(dir).model
+	if reopened.taskView != view.ID || !reflect.DeepEqual(reopened.activeTaskQuery(), view.Query) || !reopened.taskBoard || reopened.taskList.filtered() {
+		t.Fatal("restart did not recover the original View independently of List")
+	}
+}
+
+func TestTaskListDiscoveryConnectorRouteKeepsListText(t *testing.T) {
+	m := connectorUIFixture()
+	m.loadHostedNavigation(t.TempDir())
+	m.taskList.text = "rollout"
+	m.selectTaskView("pending")
+	m.navigate(connectionsPage)
+	p := ui.NewTester(m.view, 1190, 730)
+	click(t, p, "查看任务 · example/pay")
+	input := m.taskListInput()
+	if m.page != tasksPage || !m.usesTaskListDiscovery() || input.ListQuery != "rollout" ||
+		!slices.Equal(input.SourceIDs, []string{"pay"}) || m.taskList.lastView != "pending" {
+		t.Fatalf("connector route did not apply its stable scope to List: %+v", input)
+	}
+}
+
+func TestTaskListDiscoveryNativeRowsAndFeedback(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.layout.detailHidden = true
+	m.taskPageSizeOverride = 10
+	q := &m.taskList
+	q.text = `rollout AND (repo:fixture/a OR repo:fixture/b)`
+	q.state, q.label = "open", "release"
+	m.updateTaskListInput(m.taskListInput())
+	q.result = &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: time.Now().UTC().Format(time.DateOnly), QueryTotal: 2,
+		Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}, {Task: m.objects[0]}}}
+	p := ui.NewTester(m.view, 1190, 730)
+	for _, label := range []string{"搜索任务", "状态：待处理", "标签：release", "全部来源", "fixture/a · #7", "fixture/b · #7", "qa212-fixture", "第 1–2 项 · 共 2 项", "排序：任务 · 升序"} {
+		if _, ok := p.Find(label); !ok && !p.HasText(label) {
+			t.Fatalf("missing List content %q: %v", label, p.Texts())
+		}
+	}
+	m.moveSelection(1)
+	m.openCurrentTask()
+	if m.objects[m.selected].ID != "canonical-a" {
+		t.Fatal("first #7 opened the wrong task")
+	}
+	m.escapeTaskDetail()
+	m.moveSelection(1)
+	m.openCurrentTask()
+	if m.objects[m.selected].ID != "canonical-b" {
+		t.Fatal("second #7 opened the wrong task")
+	}
+	m.escapeTaskDetail()
+	q.text += " sort:updated-desc"
+	m.updateTaskListInput(m.taskListInput())
+	q.result = &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: time.Now().UTC().Format(time.DateOnly), QueryTotal: 2, SortOverride: "updated-desc",
+		Items: []common.WorkbenchQueryItem{{Task: m.objects[0]}, {Task: m.objects[1]}}}
+	p.Frame()
+	if !p.HasText("按来源更新时间降序（查询）") || !slices.Equal(m.taskListRows(), []int{0, 1}) || m.taskSort.Column != "title" {
+		t.Fatal("query ordering must override the native sort without replacing it")
+	}
+	click(t, p, "每页数量", "1")
+	if m.taskPageSizeOverride != 1 || q.page != 0 || q.result != nil {
+		t.Fatal("an explicit size change should restart from the first page")
+	}
+	q.sourceID = "repo-a"
+	m.updateTaskListInput(m.taskListInput())
+	q.err = common.Err("INVALID_ARGUMENT", "Expected closing parenthesis at line 1, column 12")
+	p.SetSize(680, 580)
+	if !p.HasText(q.err.Error()) || !p.HasText("来源：fixture/a") || p.HasText("Alpha rollout") || p.HasText("没有符合条件的任务") || q.text == "" || q.label != "release" {
+		t.Fatal("validation must retain the editable inputs and withhold previous rows")
+	}
+	q.err, q.result = nil, &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: time.Now().UTC().Format(time.DateOnly)}
+	p.Frame()
+	if !p.HasText("没有符合条件的任务") || !p.HasText("共 0 项") {
+		t.Fatal("valid empty result must be distinct from validation failure")
+	}
+	click(t, p, "清除筛选")
+	if q.filtered() || !p.HasText("正在读取任务…") {
+		t.Fatal("clearing a valid empty result should reload the entire List")
+	}
+}

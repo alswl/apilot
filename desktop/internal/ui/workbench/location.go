@@ -75,6 +75,9 @@ func (m *mockup) rememberLocation() {
 		return
 	}
 	location := workbenchLocation{Page: pageLocationIDs[m.page], TaskView: m.taskView}
+	if m.usesTaskListDiscovery() && m.hasTaskView(m.taskList.lastView) {
+		location.TaskView = m.taskList.lastView
+	}
 	if err := writeWorkbenchLocation(m.locationPath, location); err != nil {
 		log.Printf("Could not save Workbench location: %v", err)
 	}

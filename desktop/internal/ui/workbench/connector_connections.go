@@ -938,8 +938,13 @@ func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorCon
 				}
 				if tasks.Clicked() {
 					m.navigate(tasksPage)
-					m.sourceFilter, m.sourceFilterID = scope.Label, scope.ScopeID
-					m.taskPageIndex = 0
+					if m.hasTaskListDiscovery() {
+						m.selectTaskView("")
+						m.taskList.sourceID = scope.ScopeID
+					} else {
+						m.sourceFilter, m.sourceFilterID = scope.Label, scope.ScopeID
+						m.taskPageIndex = 0
+					}
 				}
 				if conn := m.connectionByID(scope.ScopeID); conn != nil && m.connectorCanWrite(conn.SourceKind) {
 					write := conn.WriteEnabled

@@ -121,7 +121,7 @@ func (m *mockup) layoutWorkspace(c *ui.Context, width float32) {
 		if stacked {
 			share, size = &m.layout.stackShare, availableHeight
 			firstMin, secondMin, reset = 220, 160, 52
-			if m.activeTaskQuery() != nil {
+			if m.usesTaskListDiscovery() || m.activeTaskQuery() != nil {
 				// Keep room for the query toolbar, summary, result rows and pager.
 				firstMin = queryListStackMin
 			}
@@ -156,6 +156,10 @@ func (m *mockup) detailToggle(c *ui.Context) {
 func (m *mockup) layoutTaskList(c *ui.Context) {
 	ui.Column(c).Fill().MinWidth(0).MinHeight(0).Padding(12).Gap(8).Children(func() {
 		m.taskListControls(c.Key("controls"))
+		if m.usesTaskListDiscovery() {
+			m.layoutTaskListDiscovery(c.Key("list-discovery"))
+			return
+		}
 		if view := m.activeTaskQuery(); view != nil {
 			m.customQueryResults(c.Key("custom-query"), *view)
 			return

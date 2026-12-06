@@ -155,13 +155,22 @@ func (m *mockup) taskViewChanged() bool {
 
 func (m *mockup) selectTaskView(id string) {
 	if m.taskView == id {
+		if m.hasTaskListDiscovery() && id == "" && m.taskBoard {
+			m.taskBoard = false
+			m.closeInspector()
+		}
 		return
 	}
+	m.taskList.stop()
 	m.rememberQueryBrowsing()
 	m.taskViewDrafts[m.taskView] = m.viewState()
 	m.taskView = id
 	m.customQuery.revealTab = true
 	state := defaultTaskViewState(id)
+	if m.hasTaskListDiscovery() && id == "" {
+		delete(state.Columns, "assignee")
+		delete(state.Columns, "labels")
+	}
 	if draft, ok := m.taskViewDrafts[id]; ok {
 		state = draft
 	} else {
@@ -172,10 +181,18 @@ func (m *mockup) selectTaskView(id string) {
 			}
 		}
 	}
+	if m.hasTaskListDiscovery() && id == "" {
+		state.Board = false
+	}
 	m.restoreView(state)
 	m.closeInspector()
 	m.restoreQueryBrowsing()
-	m.rememberLocation()
+	if id != "" {
+		m.taskList.lastView = id
+	}
+	if !m.usesTaskListDiscovery() || !m.hasTaskView(m.taskList.lastView) {
+		m.rememberLocation()
+	}
 }
 
 func (m *mockup) taskViewBar(c *ui.Context) {
@@ -204,13 +221,16 @@ func (m *mockup) taskViewBar(c *ui.Context) {
 		components.Muted(c.Key("save-error"), tr("无法保存视图"))
 	}
 	ui.Divider(c)
-	if m.activeTaskQuery() == nil && !m.taskBoard && m.taskDisplayOpen && !compact {
+	if !m.usesTaskListDiscovery() && m.activeTaskQuery() == nil && !m.taskBoard && m.taskDisplayOpen && !compact {
 		m.taskDisplayOptions(c.Key("display-options"))
 	}
 }
 
 func (m *mockup) taskViewStrip(c *ui.Context) {
 	items := []components.ViewItem{{ID: "all", Title: tr("全部任务")}, {ID: "in-progress", Title: tr("处理中")}, {ID: "pending", Title: tr("待处理")}, {ID: "watching", Title: tr("关注中")}}
+	if m.hasTaskListDiscovery() {
+		items[0].Title = tr("列表")
+	}
 	for _, saved := range m.savedTaskViews {
 		title := saved.Name
 		if saved.ID == m.taskView && m.customQueryChanged() {
@@ -243,6 +263,9 @@ func (m *mockup) taskViewStrip(c *ui.Context) {
 func (m *mockup) taskViewActions(c *ui.Context, compact bool) {
 	if m.unifiedTasks() {
 		m.taskLayoutControl(c.Key("layout"))
+	}
+	if m.usesTaskListDiscovery() {
+		return
 	}
 	m.queryTabButtons(c.Key("query-actions"))
 	if m.activeTaskQuery() != nil {
@@ -328,6 +351,9 @@ func (m *mockup) currentSavedView() *savedTaskView {
 }
 
 func (m *mockup) saveCurrentTaskView() {
+	if m.usesTaskListDiscovery() {
+		return
+	}
 	if m.activeTaskQuery() != nil {
 		m.saveCustomQuery()
 		return
@@ -405,6 +431,9 @@ func (m *mockup) taskColumnAvailable(id string) bool {
 	switch id {
 	case "file", "path", "section":
 		_, sourceID := m.taskViewSource()
+		if m.usesTaskListDiscovery() {
+			sourceID = m.taskList.sourceID
+		}
 		source := m.connectionByID(sourceID)
 		return source != nil && source.SourceKind == obsidianTasks
 	default:
@@ -430,6 +459,9 @@ func (m *mockup) taskColumnVisible(id string) bool {
 }
 
 func (m *mockup) defaultTaskColumnVisible(id string) bool {
+	if m.usesTaskListDiscovery() && id == "assignee" {
+		return m.layout.listWidth >= 520 || m.taskSort.Column == id
+	}
 	if id == "path" || id == "section" || (id == "file" && m.connectorDesktop()) {
 		return false
 	}
@@ -449,6 +481,9 @@ func (m *mockup) visibleColumns() ([]ui.TableColumn, []int) {
 				column.Width = width
 			}
 		}
+		if m.usesTaskListDiscovery() && column.ID == "source" {
+			column.Width = 136
+		}
 		columns, indexes = append(columns, column), append(indexes, i)
 	}
 	return columns, indexes
@@ -464,10 +499,14 @@ func cellsAt(values []string, indexes []int) []string {
 
 func (m *mockup) taskTables(c *ui.Context, rows []int) {
 	columns, indexes := m.visibleColumns()
+	discovery := m.usesTaskListDiscovery()
 	var groups []components.TableGroup
 	for _, index := range rows {
 		o := m.objects[index]
 		name := m.taskGroup(o)
+		if discovery {
+			name = ""
+		}
 		if len(groups) == 0 || groups[len(groups)-1].ID != name {
 			groups = append(groups, components.TableGroup{ID: name, Title: tr(name)})
 		}
@@ -480,7 +519,7 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 			ID: o.ID, Title: m.sourceText(o.Title), Cells: cellsAt(m.taskValues(o), indexes), Icons: cellsAt(icons, indexes),
 			Leading: func(c *ui.Context) { m.taskStatusCheckbox(c, o) },
 			RenderCell: func(c *ui.Context, column string) bool {
-				if column != "source" {
+				if column != "source" || discovery {
 					return false
 				}
 				kind := o.Kind
@@ -506,10 +545,17 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 		groups = []components.TableGroup{{}}
 	}
 	sortOrder := m.effectiveLegacyTaskSort()
+	if discovery {
+		sortOrder = m.nativeTaskListSort()
+		if result := m.taskListResult(); result != nil && result.SortOverride == "updated-desc" {
+			sortOrder = ui.SortOrder{Column: "updated", Descending: true}
+		}
+	}
+	shownSort := sortOrder
 	m.taskTable.Sort = &sortOrder
 	m.taskTable.HeaderMenu = m.taskColumnMenu
 	result := components.GroupedTables(c, &m.taskTable, m.taskGroupTables, columns, groups, m.taskSelection, len(rows) > 0 && m.restoreTaskFocus, m.layout.revealSelection)
-	if sortOrder != m.effectiveLegacyTaskSort() {
+	if sortOrder != shownSort {
 		m.taskSort = sortOrder
 	}
 	m.layout.revealSelection = false
@@ -525,5 +571,9 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 		if index >= 0 {
 			m.openFullTask(index)
 		}
+	}
+	if discovery && sortOrder != shownSort {
+		m.updateTaskListInput(m.taskListInput())
+		c.Invalidate()
 	}
 }
