@@ -2,7 +2,9 @@ package workbench
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,6 +44,10 @@ func (m *mockup) authorizedQueryProperties(c *ui.Context, task *sourceObject, in
 // Project query properties from this visit's inputs. The list projection may
 // still describe values captured before authorization or source data changed.
 func detailQueryInput(task *sourceObject, inventory *common.WorkbenchTaskFieldInventory, rule common.WorkbenchQueryMapping) ([]string, bool) {
+	// Built-in details certify the same task snapshot under its source access
+	// rules. Managed inventory does not authorize legacy snapshot inputs.
+	sameSnapshot := (inventory.Evidence == "source_snapshot" || inventory.Evidence == "local") &&
+		task.TargetVersion != "" && inventory.SnapshotVersion == task.TargetVersion
 	switch rule.Kind {
 	case "native":
 		for _, original := range inventory.Originals {
@@ -61,6 +67,12 @@ func detailQueryInput(task *sourceObject, inventory *common.WorkbenchTaskFieldIn
 			}
 			return []string{task.Title}, true
 		case "updated":
+			if sameSnapshot && len(task.Activity) > 0 {
+				instant := task.Activity[len(task.Activity)-1].Time
+				if !instant.IsZero() {
+					return []string{instant.UTC().Format("2006-01-02T15:04:05.000000000Z")}, true
+				}
+			}
 			for _, original := range inventory.Originals {
 				if original.ID != "updated_at" {
 					continue
@@ -91,10 +103,18 @@ func detailQueryInput(task *sourceObject, inventory *common.WorkbenchTaskFieldIn
 			for _, label := range inventory.LocalLabels {
 				raw = append(raw, label.Name)
 			}
-			allowed = allowed || len(inventory.LocalLabels) != 0
+			if sameSnapshot {
+				for _, key := range slices.Sorted(maps.Keys(task.LabelValues)) {
+					raw = append(raw, key+":"+task.LabelValues[key])
+				}
+			}
+			allowed = allowed || len(raw) != 0
 		}
 		return raw, allowed
 	case "key_value_label", "label_prefix":
+		if rule.Kind == "key_value_label" && sameSnapshot {
+			return []string{task.LabelValues[rule.Key]}, true
+		}
 		value, allowed := inventory.Common["labels"]
 		var matches []string
 		prefix := rule.Key

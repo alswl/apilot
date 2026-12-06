@@ -26,6 +26,29 @@ type detailFieldDraft struct {
 	authorization int64
 }
 
+// Keep the latest dormant slots at their saved positions. A retry can only
+// replace the visible sequence the user was able to inspect in this editor.
+func (draft *detailFieldDraft) rebase(latest detailFieldLayout) {
+	available := make(map[string]bool, len(draft.available))
+	for _, key := range draft.available {
+		available[key] = true
+	}
+	var edited []detailFieldSlot
+	for _, slot := range draft.slots {
+		if available[slot.Key] {
+			edited = append(edited, slot)
+		}
+	}
+	draft.slots = slices.Clone(latest.Slots)
+	for i, slot := range draft.slots {
+		if available[slot.Key] && len(edited) != 0 {
+			draft.slots[i], edited = edited[0], edited[1:]
+		}
+	}
+	draft.slots = append(draft.slots, edited...)
+	draft.revision = latest.Revision
+}
+
 var detailCommonDefaults = []string{"state", "assignees", "priority", "due_date", "labels"}
 
 func detailFieldSlots(layout detailFieldLayout, rows []detailFieldRow) []detailFieldSlot {
@@ -123,10 +146,16 @@ func (detail *taskDetailUI) closeFieldEditor() {
 }
 
 func (m *mockup) taskFieldInventoryState(task *sourceObject, detail *taskDetailUI) *connectorTaskDetailState {
-	if detail.fieldInventory == nil {
-		detail.fieldInventory = m.newSourceSegment(task, "field_inventory")
-	}
 	state := detail.fieldInventory
+	if state != nil && (state.version != task.TargetVersion || state.scopeID != task.ConnectionID ||
+		state.connectionVersion != task.ConnectionVersion || state.mappingRevision != m.connectorMappingRevision(task.ConnectionID)) {
+		detail.invalidateFieldEvidence()
+		state = nil
+	}
+	if state == nil {
+		state = m.newSourceSegment(task, "field_inventory")
+		detail.fieldInventory = state
+	}
 	if !state.loaded && !state.loading {
 		m.loadConnectorTaskSegment(task.ID, state, "")
 	}
@@ -151,7 +180,7 @@ func (detail *taskDetailUI) invalidateFieldEvidence() {
 }
 
 func (m *mockup) scheduleFieldRefresh(taskID string, detail *taskDetailUI, state *connectorTaskDetailState) {
-	if m.win == nil || m.taskSourceDetailID != taskID {
+	if m.win == nil || !m.fieldInventoryInUse(taskID, state) {
 		return
 	}
 	if detail.fieldTimer != nil {
@@ -160,13 +189,17 @@ func (m *mockup) scheduleFieldRefresh(taskID string, detail *taskDetailUI, state
 	window := m.win
 	detail.fieldTimer = time.AfterFunc(15*time.Second, func() {
 		mygo.RunOnMain(func() {
-			if m.win == window && !window.IsDestroyed() && m.taskSourceDetailID == taskID && detail.fieldInventory == state {
+			if m.win == window && !window.IsDestroyed() && m.fieldInventoryInUse(taskID, state) && detail.fieldInventory == state {
 				detail.fieldTimer = nil
 				m.loadConnectorTaskSegment(taskID, state, "")
 				window.Invalidate()
 			}
 		})
 	})
+}
+
+func (m *mockup) fieldInventoryInUse(taskID string, state *connectorTaskDetailState) bool {
+	return m.taskSourceDetailID == taskID || m.connectorTaskEditor != nil && m.connectorTaskEditor.inventory == state
 }
 
 func (m *mockup) taskFields(c *ui.Context, task *sourceObject) {
@@ -178,6 +211,9 @@ func (m *mockup) taskFields(c *ui.Context, task *sourceObject) {
 	var rows []detailFieldRow
 	if inventory != nil {
 		rows = detailFields(inventory)
+	} else if detail.fieldDraft != nil && state.loading && !state.page.Cached && state.problem == "" && state.page.Inventory != nil {
+		// Keep editor controls keyed to their last confirmed rows during renewal.
+		rows = detailFields(state.page.Inventory)
 	}
 	index, keys := indexDetailFieldRows(rows)
 	if draft := detail.fieldDraft; draft != nil && inventory != nil &&
@@ -246,7 +282,7 @@ func (m *mockup) taskFields(c *ui.Context, task *sourceObject) {
 func (m *mockup) taskFieldEditor(c *ui.Context, detail *taskDetailUI, draft *detailFieldDraft, key string, rows map[string]detailFieldRow, confirmed bool) {
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		positions := detailVisiblePositions(draft.slots, rows)
-		if confirmed {
+		if len(positions) != 0 {
 			moveFrom, moveTo := -1, -1
 			for i, position := range positions {
 				slot := &draft.slots[position]
@@ -282,7 +318,7 @@ func (m *mockup) taskFieldEditor(c *ui.Context, detail *taskDetailUI, draft *det
 				err := m.detailFieldLayouts.save(key, draft.revision, draft.slots)
 				switch {
 				case errors.Is(err, errDetailFieldLayoutChanged):
-					draft.revision = m.detailFieldLayouts.value.Layouts[key].Revision
+					draft.rebase(m.detailFieldLayouts.value.Layouts[key])
 					detail.fieldProblem = tr("字段布局已变化，请检查草稿后再次保存")
 				case errors.Is(err, errDetailFieldLayoutSync):
 					draft.revision = m.detailFieldLayouts.value.Layouts[key].Revision

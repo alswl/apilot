@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/alswl/apilot/connectors/protocol"
 	"github.com/alswl/apilot/core/pkg/common"
@@ -197,8 +198,9 @@ func TestTaskDetailFieldSaveKeepsDraftOnConflictAndWriteFailure(t *testing.T) {
 	click(t, view, "Edit Fields…")
 	draft := detail.fieldDraft
 	click(t, view, "Priority")
-	edited := slices.Clone(draft.slots)
-	if err := other.save(key, 0, []detailFieldSlot{{Key: "common:priority", Visible: true}}); err != nil {
+	dormant := detailFieldSlot{Key: "source:other-task", Visible: true}
+	edited := []detailFieldSlot{dormant, {Key: "common:priority"}}
+	if err := other.save(key, 0, []detailFieldSlot{dormant, {Key: "common:priority", Visible: true}}); err != nil {
 		t.Fatal(err)
 	}
 	click(t, view, "Save")
@@ -264,5 +266,76 @@ func TestTaskDetailFieldsQueryPropertiesUseCurrentAuthorizedValues(t *testing.T)
 	properties.Frame()
 	if properties.HasText("Query Effort") || properties.HasText("Current query input") || properties.HasText(old) {
 		t.Fatalf("withdrawn query input remained visible: %v", properties.Texts())
+	}
+}
+
+func TestTaskDetailFieldsRenewalKeepsFocusAndBlocksSave(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	state := setTestTaskInventory(m, task, nil)
+	view := ui.NewTester(func(c *ui.Context) { m.taskFields(c, task) }, 700, 620)
+	click(t, view, "Edit Fields…")
+	click(t, view, "Priority")
+	view.Key(ui.Shift, ui.KeyTab)
+	focused := view.Focused("Priority")
+	if !focused {
+		// From the stable Cancel entry, one backward tab reaches the only
+		// editable row. Click also works in testers that focus checkboxes.
+		click(t, view, "Priority")
+		focused = view.Focused("Priority")
+	}
+	if !focused {
+		t.Fatalf("fixture did not focus the field control: %v", view.Texts())
+	}
+	draft := detail.fieldDraft
+	state.loading = true
+	view.Frame()
+	if !view.Focused("Priority") || detail.fieldDraft != draft || currentFieldInventory(detail) != nil {
+		t.Fatalf("renewal lost focus, draft, or unconfirmed state: %v", view.Texts())
+	}
+	view.Click("Save")
+	view.Frame()
+	if detail.fieldDraft != draft || m.detailFieldLayouts.value.Layouts[detailFieldLayoutKey(task.Kind)].Revision != 0 {
+		t.Fatal("save used pending inventory")
+	}
+	m.finishConnectorTaskSegment(task.ID, state, "", state.page, nil)
+	view.Frame()
+	if detail.fieldDraft != draft {
+		t.Fatal("successful renewal discarded unchanged draft")
+	}
+	state.loading = true
+	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Outage"))
+	view.Frame()
+	if detail.fieldDraft != nil || view.HasText("Priority") {
+		t.Fatalf("actual failure retained protected controls: %v", view.Texts())
+	}
+}
+
+func TestTaskDetailFieldsQueryBuiltInSnapshotSemantics(t *testing.T) {
+	at := time.Date(2026, 12, 6, 20, 0, 0, 0, time.UTC)
+	task := sourceObject{Kind: common.WorkbenchObsidianTasks, TargetVersion: "v1",
+		LabelValues: map[string]string{"area": "Desktop"}, Activity: []common.WorkbenchTaskEvent{{Time: at}}}
+	inventory := &common.WorkbenchTaskFieldInventory{Evidence: "source_snapshot", SnapshotVersion: "v1"}
+	for _, tc := range []struct {
+		rule common.WorkbenchQueryMapping
+		want string
+	}{
+		{common.WorkbenchQueryMapping{Kind: "standard", Key: "updated"}, "2026-12-06T20:00:00.000000000Z"},
+		{common.WorkbenchQueryMapping{Kind: "key_value_label", Key: "area"}, "Desktop"},
+		{common.WorkbenchQueryMapping{Kind: "standard", Key: "labels"}, "area:Desktop"},
+	} {
+		if raw, ok := detailQueryInput(&task, inventory, tc.rule); !ok || !slices.Equal(raw, []string{tc.want}) {
+			t.Fatalf("%+v did not preserve query-property semantics: %v", tc.rule, raw)
+		}
+		task.TargetVersion = "stale"
+		if raw, ok := detailQueryInput(&task, inventory, tc.rule); ok || len(raw) != 0 {
+			t.Fatalf("%+v accepted unbound task data: %v", tc.rule, raw)
+		}
+		task.TargetVersion = "v1"
 	}
 }

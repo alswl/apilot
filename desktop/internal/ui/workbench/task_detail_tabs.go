@@ -65,6 +65,9 @@ func (m *mockup) collapseTaskSourceInformation(id string) {
 }
 
 func (m *mockup) endTaskSourceVisit() {
+	if editor := m.connectorTaskEditor; editor != nil && editor.detail != nil && editor.task.ID == m.taskSourceDetailID {
+		m.connectorTaskEditor = nil
+	}
 	if detail := m.taskDetails[m.taskSourceDetailID]; detail != nil {
 		detail.invalidateFieldEvidence()
 		detail.fieldDraft, detail.fieldFocus, detail.fieldProblem = nil, "", ""
@@ -79,6 +82,9 @@ func (m *mockup) endTaskSourceVisit() {
 
 func (m *mockup) setLiveStale(stale bool) {
 	if stale && !m.liveStale {
+		if editor := m.connectorTaskEditor; editor != nil && editor.detail != nil {
+			m.connectorTaskEditor = nil
+		}
 		for _, detail := range m.taskDetails {
 			detail.invalidateFieldEvidence()
 			detail.connectorDetail, detail.connectorHeader, detail.sourceSegments = nil, nil, nil

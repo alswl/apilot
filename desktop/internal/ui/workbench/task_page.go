@@ -75,8 +75,16 @@ func (m *mockup) taskPreview(c *ui.Context) {
 	}, func() { m.taskSelection = ""; m.restoreTaskFocus = true }, func() {
 		components.Title(c, m.sourceText(o.Title))
 		components.Muted(c, displayTaskID(o)+" · "+tr(m.connectionName(o.ConnectionID)))
-		components.PropertyRow(c.Key("state"), tr("状态"), m.taskStateLabel(o))
-		if due := o.NativeFields["due"]; due != "" {
+		if m.live == nil {
+			components.PropertyRow(c.Key("state"), tr("状态"), m.taskStateLabel(o))
+		} else if m.prepareTaskSource(&o) {
+			if evidence := currentFieldInventory(m.taskDetailUI(o.ID)); evidence != nil {
+				if state, ok := evidence.Common["state"]; ok && string(state.Value) != "null" {
+					components.PropertyRow(c.Key("state"), tr("状态"), tr(workbenchStateLabel(detailValue(state))))
+				}
+			}
+		}
+		if due := o.NativeFields["due"]; m.live == nil && due != "" {
 			components.PropertyRow(c.Key("due"), tr("截止日"), tr(due))
 		}
 		if len(o.Activity) > 0 {

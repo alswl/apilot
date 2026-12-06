@@ -96,6 +96,10 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 				detail.sourceSegments = map[string]*connectorTaskDetailState{state.segment: state}
 			}
 		}
+		if editor := m.connectorTaskEditor; editor != nil && editor.task.ID == taskID &&
+			(editor.inventory == state || state == detail.fieldInventory || !m.connectorEditorCurrent(editor)) {
+			m.connectorTaskEditor = nil
+		}
 		state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
 		return
 	}
@@ -117,8 +121,15 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		previous := state.page.Inventory
 		if previous != nil && !sameTaskFieldAuthorization(previous, value.Inventory) {
 			detail.closeFieldEditor()
+			if editor := m.connectorTaskEditor; editor != nil && editor.task.ID == taskID && (editor.baseline != nil || editor.actionMode) {
+				m.connectorTaskEditor = nil
+			}
 			detail.connectorHeader, detail.connectorDetail, detail.sourceSegments = nil, nil, nil
 			detail.sourceVisitNeedsConfirmation = true
+		}
+		if editor := m.connectorTaskEditor; editor != nil && editor.inventory == state &&
+			(!m.connectorEditorCurrent(editor) || !editor.confirmInventory(value.Inventory)) {
+			m.connectorTaskEditor = nil
 		}
 		m.scheduleFieldRefresh(taskID, detail, state)
 	}
