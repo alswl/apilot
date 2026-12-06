@@ -18,7 +18,6 @@ import (
 
 type fixtureConfig struct {
 	InventoryBarrier  bool   `json:"inventory_barrier"`
-	InventoryLabel    string `json:"inventory_label"`
 	InventoryFixture  bool   `json:"inventory_fixture"`
 	CloseBeforeSubmit string `json:"close_before_submit"`
 	FullOnlyScope     string `json:"full_only_scope"`
@@ -37,6 +36,9 @@ type fixtureConfig struct {
 	FailSecondPage    string `json:"fail_second_page"`
 	UnverifiedScope   string `json:"unverified_scope"`
 	EmptyScope        string `json:"empty_scope"`
+
+	InventoryLabel       *string `json:"inventory_label"`
+	InventoryHideCatalog bool    `json:"inventory_hide_catalog"`
 }
 
 const fixtureEndpoint = "fixture.local"
@@ -213,6 +215,9 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		catalog := fixtureCatalog()
 		if config.InventoryFixture {
 			catalog.Fields = append(catalog.Fields, fixtureInventoryDefinitions(config.InventoryLabel)...)
+			if config.InventoryHideCatalog {
+				catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == "inventory_note" })
+			}
 		}
 		if config.RemovedField != "" {
 			catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == config.RemovedField })

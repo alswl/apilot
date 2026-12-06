@@ -302,13 +302,19 @@ func readConnectorFieldInventory(ctx context.Context, read func(protocol.DetailP
 		}
 		seen[definition.ID] = true
 		live, confirmed := fields[definition.ID]
-		if !confirmed || live.Type != definition.Type || strings.TrimSpace(definition.Label) == "" || !validInventoryValue(live) {
+		if !confirmed || live.Type != definition.Type || !validInventoryValue(live) {
 			continue
 		}
 		row := common.WorkbenchTaskInventoryField{ID: definition.ID, Label: definition.Label, Value: live}
 		var synchronized protocol.FieldValue
 		row.Synchronized = json.Unmarshal([]byte(task.NativeFields["native."+definition.ID]), &synchronized) == nil &&
 			synchronized.Type == live.Type && validInventoryValue(synchronized)
+		if strings.TrimSpace(row.Label) == "" {
+			if !row.Synchronized {
+				continue
+			}
+			row.Label = row.ID
+		}
 		for target, rule := range rules {
 			if rule.Field != row.ID || workbenchMappingTypes[target] != live.Type {
 				continue

@@ -80,9 +80,10 @@ func fixtureDetailPage(p protocol.DetailParams, record protocol.SourceRecord) (a
 
 // These unmapped synthetic fields exercise inventory disclosure independently
 // of the Connector's synchronized common projections.
-func fixtureInventoryDefinitions(label string) []protocol.FieldDefinition {
-	if label == "" {
-		label = "Inventory note"
+func fixtureInventoryDefinitions(labelOverride *string) []protocol.FieldDefinition {
+	label := "Inventory note"
+	if labelOverride != nil {
+		label = *labelOverride
 	}
 	return []protocol.FieldDefinition{
 		{ID: "inventory_note", Label: label, Type: protocol.FieldText},

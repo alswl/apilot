@@ -198,7 +198,23 @@ func TestTaskDetail164InventoryDisclosure(t *testing.T) {
 		t.Fatal("catalog-only field was disclosed")
 	}
 
-	writeUC01JSON(t, fixture, map[string]any{"inventory_fixture": true, "account": "inventory-b", "removed_field": "inventory_note"})
+	for _, blank := range []string{"", " 	 "} {
+		writeUC01JSON(t, fixture, map[string]any{"inventory_fixture": true, "account": "inventory-b", "inventory_label": blank})
+		_, fields := inventory(taskA, scopeA)
+		got := fields[noteA.ID]
+		if got.ID != noteA.ID || got.Label != noteA.ID || !got.Synchronized || !protocol.FieldEqual(got.Value, noteA.Value) {
+			t.Fatalf("authorized fallback for label %q: %+v", blank, got)
+		}
+	}
+	writeUC01JSON(t, fixture, map[string]any{
+		"inventory_fixture": true, "account": "inventory-b", "inventory_label": "", "inventory_hide_catalog": true,
+	})
+	_, hidden := inventory(taskA, scopeA)
+	if _, exists := hidden[noteA.ID]; exists {
+		t.Fatal("field missing from the live catalog was disclosed")
+	}
+
+	writeUC01JSON(t, fixture, map[string]any{"inventory_fixture": true, "account": "inventory-b", "inventory_label": "", "removed_field": "inventory_note"})
 	after, changed := inventory(taskA, scopeA)
 	if _, exists := changed["inventory_note"]; exists || after.Version != a.Version ||
 		after.Inventory.SnapshotVersion != a.Inventory.SnapshotVersion {
