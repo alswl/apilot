@@ -44,7 +44,7 @@ type taskQueryWorkspace struct {
 	config                                                              taskQueryConfig
 	drafts                                                              map[string]taskQueryView
 	browsing                                                            map[string]taskQueryBrowsing
-	effective                                                           map[string]common.WorkbenchTaskQuery
+	effective                                                           map[taskQueryOwner]common.WorkbenchTaskQuery
 	slice                                                               *string
 	page                                                                int
 	objectIndex                                                         map[string]int
@@ -71,6 +71,13 @@ func (view taskQueryView) usesCore() bool {
 }
 
 func (m *mockup) taskQueryDraft() *taskQueryView {
+	if m.tasksPanel == tasksListPanel {
+		if m.taskListSession.query == nil {
+			return nil
+		}
+		value := *m.taskListSession.query
+		return &value
+	}
 	if draft, exists := m.customQuery.drafts[m.taskView]; exists {
 		return &draft
 	}
@@ -90,44 +97,42 @@ func (m *mockup) activeTaskQuery() *taskQueryView {
 
 func (m *mockup) changeTaskQuery(value taskQueryView) {
 	q := &m.customQuery
-	if q.drafts == nil {
-		q.drafts = make(map[string]taskQueryView)
+	if m.tasksPanel == tasksListPanel {
+		m.taskListSession.query = &value
+	} else {
+		if q.drafts == nil {
+			q.drafts = make(map[string]taskQueryView)
+		}
+		q.drafts[m.taskView] = value
 	}
-	q.drafts[m.taskView] = value
+	m.cancelTaskQuery()
 	q.page = 0
-	q.valid = false
+	q.valid, q.loading, q.loaded = false, false, ""
 }
 
-func (m *mockup) rememberQueryBrowsing() {
+func (m *mockup) taskBrowsing() taskQueryBrowsing {
 	q := &m.customQuery
-	if q.browsing == nil {
-		q.browsing = make(map[string]taskQueryBrowsing)
-	}
-	q.browsing[m.taskView] = taskQueryBrowsing{q.slice, q.page, m.taskSelection, m.pageScroll[tasksPage], m.taskBoardScroll}
+	return taskQueryBrowsing{q.slice, q.page, m.taskSelection, m.pageScroll[tasksPage], m.taskBoardScroll}
 }
 
-func (m *mockup) restoreQueryBrowsing() {
-	q := &m.customQuery
-	state := q.browsing[m.taskView]
-	q.slice, q.page = state.slice, state.page
-	m.taskSelection, m.pageScroll[tasksPage], m.taskBoardScroll = state.selected, state.scroll, state.board
-	q.viewOpen, q.expressionOpen, q.conditionOpen, q.fieldsOpen, q.lookupOpen = false, false, false, false, false
-	m.invalidateTaskQuery()
-}
-
-func (m *mockup) invalidateTaskQuery() {
+func (m *mockup) cancelTaskQuery() {
 	q := &m.customQuery
 	q.sequence++
-	q.immediate = true
 	if q.cancel != nil {
 		q.cancel()
 		q.cancel = nil
 	}
-	if q.previewCancel != nil {
-		q.previewCancel()
-		q.previewCancel = nil
-	}
-	q.previewSequence++
+}
+
+func (m *mockup) acceptsTaskQuery(ctx context.Context, owner taskQueryOwner, sequence uint64) bool {
+	return ctx.Err() == nil && m.taskQueryOwner() == owner && m.customQuery.sequence == sequence
+}
+
+func (m *mockup) invalidateTaskQuery() {
+	q := &m.customQuery
+	m.cancelTaskQuery()
+	q.immediate = true
+	m.cancelFieldPreview()
 	q.fieldPreview = nil
 	q.result, q.resultInput, q.loaded, q.loading, q.valid = nil, nil, "", false, false
 	q.diagnostic, q.comparison = "", ""
@@ -254,7 +259,8 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 		q.page, q.slice = 0, nil
 	}
 	input.RequiredRevision = q.liveRevision
-	signature, _ := json.Marshal([]any{m.taskView, q.page, input, view})
+	owner := m.taskQueryOwner()
+	signature, _ := json.Marshal([]any{owner.panel, owner.view, q.page, input, view})
 	key := string(signature)
 	if q.loaded == key {
 		return
@@ -265,13 +271,13 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 	q.loaded, q.loading, q.valid = key, true, false
 	q.immediate = false
 	q.sequence++
-	seq, id, page, window, remote := q.sequence, m.taskView, q.page, m.win, m.live
+	seq, page, window, remote := q.sequence, q.page, m.win, m.live
 	ctx, cancel := context.WithCancel(context.Background())
 	q.cancel = cancel
-	fallback, hadFallback := q.effective[id]
+	fallback, hadFallback := q.effective[owner]
 	saved := m.currentSavedView()
 	editingExpression := saved == nil || saved.Query == nil || saved.Query.Expression != view.Expression
-	conversion, converting := q.conversion[id]
+	conversion, converting := q.conversion[owner.view]
 	go func() {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
@@ -282,7 +288,7 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 		}
 		result, actual, err := loadCustomQuery(ctx, remote, input, page)
 		diagnostic, comparison := "", ""
-		if err == nil && converting && conversion.revision == result.Revision {
+		if err == nil && owner.panel == tasksViewPanel && converting && conversion.revision == result.Revision {
 			compare := input
 			compare.Display = common.WorkbenchQueryDisplay{Layout: "board"}
 			compare.SliceValue, compare.Limit = nil, 100
@@ -303,7 +309,7 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 			}
 		}
 		mygo.RunOnMain(func() {
-			if ctx.Err() != nil || window.IsDestroyed() || m.taskView != id || seq != q.sequence {
+			if window.IsDestroyed() || !m.acceptsTaskQuery(ctx, owner, seq) {
 				return
 			}
 			q.loading, q.valid = false, err == nil && diagnostic == ""
@@ -318,13 +324,13 @@ func (m *mockup) scheduleCustomQuery(view taskQueryView, delay time.Duration) {
 				}
 			} else {
 				q.result, q.resultInput, q.page = &result, &input, actual
-				accepted, _ := json.Marshal([]any{id, actual, input, view})
+				accepted, _ := json.Marshal([]any{owner.panel, owner.view, actual, input, view})
 				q.loaded = string(accepted)
 				if q.valid {
 					if q.effective == nil {
-						q.effective = make(map[string]common.WorkbenchTaskQuery)
+						q.effective = make(map[taskQueryOwner]common.WorkbenchTaskQuery)
 					}
-					q.effective[id] = input
+					q.effective[owner] = input
 				}
 				if m.taskSelection != "" && !m.inspector && !slices.ContainsFunc(result.Items, func(item common.WorkbenchQueryItem) bool {
 					return item.Task.ID == m.taskSelection
@@ -360,9 +366,10 @@ func (m *mockup) armQueryCalendar(window *mygo.Window, tz string) {
 	if q.dayTimer != nil {
 		q.dayTimer.Stop()
 	}
+	owner, sequence := m.taskQueryOwner(), q.sequence
 	q.dayTimer = time.AfterFunc(time.Until(next), func() {
 		mygo.RunOnMain(func() {
-			if m.win == window && !window.IsDestroyed() {
+			if m.win == window && !window.IsDestroyed() && m.taskQueryOwner() == owner && q.sequence == sequence {
 				m.invalidateTaskQuery()
 				window.Invalidate()
 			}
@@ -371,13 +378,22 @@ func (m *mockup) armQueryCalendar(window *mygo.Window, tz string) {
 }
 
 func (m *mockup) customQueryChanged() bool {
-	view := m.activeTaskQuery()
-	saved := m.currentSavedView()
-	if view != nil {
-		return saved == nil || !reflect.DeepEqual(view, saved.Query) || m.taskViewChanged()
+	if m.tasksPanel != tasksViewPanel {
+		return false
 	}
-	draft := m.taskQueryDraft()
-	return saved != nil && saved.Query != nil && saved.Query.SyntaxMode && draft != nil && !draft.SyntaxMode
+	return taskQueryChanged(m.taskQueryDraft(), m.currentSavedView()) ||
+		m.activeTaskQuery() != nil && m.taskViewChanged()
+}
+
+func taskQueryChanged(draft *taskQueryView, saved *savedTaskView) bool {
+	var baseline *taskQueryView
+	if saved != nil {
+		baseline = saved.Query
+	}
+	if draft != nil && draft.usesCore() {
+		return !reflect.DeepEqual(draft, baseline)
+	}
+	return baseline != nil && baseline.usesCore()
 }
 
 func (m *mockup) setTaskQueryProblem(err error) {
@@ -414,8 +430,9 @@ func (m *mockup) saveCustomQuery() {
 	update.State.Page = 0
 	err := m.updateTaskQueryConfig(func(cfg *taskQueryConfig) error { return putTaskQueryView(cfg, update) })
 	if err == nil {
-		delete(q.drafts, m.taskView)
+		m.clearTaskViewDraft(m.taskView)
 		delete(q.conversion, m.taskView)
+		m.rememberLocation()
 	}
 	m.setTaskQueryProblem(err)
 }

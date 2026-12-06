@@ -155,8 +155,8 @@ func TestTaskListDiscoveryKeyboardEdgeDetailFollowsFocus(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
 				defer cancel()
 				q.cancel = cancel
-				m.selectTaskView("pending")
-				m.selectTaskView("")
+				preview := ui.NewTester(m.view, 1190, 730)
+				click(t, preview, "视图", "列表")
 				if ctx.Err() == nil || q.openEdgeDetail || q.returnHidden || q.page != 1 || q.selectEdge != 1 || q.text != "rollout" || q.state != "open" {
 					t.Fatal("leaving List should release detail intent while retaining page, edge selection and conditions")
 				}
@@ -266,7 +266,7 @@ func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
 	if _, ok := p.Find("任务布局"); ok {
 		t.Fatal("layout switching belongs to View")
 	}
-	click(t, p, "新视图")
+	click(t, p, "视图", "新视图")
 	m.customQuery.name = "Separate View"
 	if !m.applyQueryTabAction() {
 		t.Fatal("explicit new View action failed")
@@ -279,7 +279,7 @@ func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
 	if _, ok := p.Find("任务布局"); !ok {
 		t.Fatal("View lost its List/Board control")
 	}
-	m.selectTaskView("")
+	m.selectTasksPanel(tasksListPanel)
 	if m.taskList.text != "rollout" || m.taskList.label != "release" {
 		t.Fatal("creating a View changed the temporary List")
 	}
@@ -298,18 +298,17 @@ func TestTaskListDiscoveryKeepsSearchFocusOnInvalidation(t *testing.T) {
 }
 
 func TestTaskListDiscoveryLeavesStoredViewAndLocationIntact(t *testing.T) {
-	dir := t.TempDir()
-	m := openLocationTestWorkspace(dir).model
-	m.live = services.NewRemote(filepath.Join(dir, "unopened.sock"))
+	m := hostedTaskListFixture(t)
+	dir := filepath.Dir(m.locationPath)
 	view := m.newTaskQueryView("Saved query")
 	view.Query.Expression = `task.status == "done"`
 	view.Query.List.Fields = []string{"task.due", "task.title"}
 	view.Query.List.SortBy = "task.due"
+	view.Query.Board.Fields = []string{"task.labels"}
 	view.State.Board = true
 	if err := m.saveNamedTaskView(view); err != nil {
 		t.Fatal(err)
 	}
-	m.selectTaskView(view.ID)
 	read := func(name string) []byte {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join(dir, name))
@@ -319,30 +318,51 @@ func TestTaskListDiscoveryLeavesStoredViewAndLocationIntact(t *testing.T) {
 		return data
 	}
 	saved := read("task-views.v2.json")
+	p := ui.NewTester(m.view, 1190, 730)
+	click(t, p, "视图", view.Name)
 	location := read("workbench-location.json")
-	m.selectTaskView("")
-	m.taskList.text, m.taskList.state, m.taskList.label, m.taskList.sourceID = "rollout", "open", "release", "repo-a"
+	if !m.taskBoard || !reflect.DeepEqual(m.activeTaskQuery(), view.Query) {
+		t.Fatal("saved View did not apply its own query, Fields and board")
+	}
+	click(t, p, "列表")
+	q := &m.taskList
+	q.text, q.state, q.label, q.sourceID = "rollout", "open", "release", "repo-a"
 	m.taskPageSizeOverride = 1
 	m.taskSort = ui.SortOrder{Column: "updated", Descending: true}
 	want := m.taskListInput()
+	m.updateTaskListInput(want)
+	q.page, q.resultPage = 1, 1
+	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+	p.Frame()
+	p.Key(ui.Alt, ui.KeyV)
 	if slices.ContainsFunc(m.activeCommands(), func(command command) bool { return command.id == "view.save" }) {
 		t.Fatal("List should not register Alt+V's save command")
 	}
-	m.saveCurrentTaskView()
-	m.selectTaskView(view.ID)
-	if got := m.activeTaskQuery(); !reflect.DeepEqual(got, view.Query) || !m.taskBoard {
-		t.Fatalf("return to View changed its query or layout: %+v", got)
-	}
-	m.selectTaskView("")
-	if !reflect.DeepEqual(m.taskListInput(), want) || m.taskBoard {
-		t.Fatal("return to List did not restore its own criteria and layout")
+	click(t, p, "视图")
+	if got := m.activeTaskQuery(); !reflect.DeepEqual(got, view.Query) || !m.taskBoard || m.taskView != view.ID {
+		t.Fatalf("return to View changed its active ID, query, Fields or layout: %+v", got)
 	}
 	if !bytes.Equal(read("task-views.v2.json"), saved) || !bytes.Equal(read("workbench-location.json"), location) {
-		t.Fatal("List changed persisted View state")
+		t.Fatal("List operations changed the saved View or the location on returning to View")
+	}
+	click(t, p, "列表")
+	if !reflect.DeepEqual(m.taskListInput(), want) || m.taskBoard || m.activeTaskQuery() != nil ||
+		!slices.Equal(m.taskListRows(), []int{1}) || q.page != 1 || !p.HasText("第 2 / 2 页") {
+		t.Fatal("return to List did not restore its own criteria, layout, results and page")
 	}
 	reopened := openLocationTestWorkspace(dir).model
-	if reopened.taskView != view.ID || !reflect.DeepEqual(reopened.activeTaskQuery(), view.Query) || !reopened.taskBoard || reopened.taskList.filtered() {
-		t.Fatal("restart did not recover the original View independently of List")
+	if reopened.tasksPanel != tasksListPanel || reopened.taskView != view.ID || reopened.taskList.filtered() {
+		t.Fatal("restart did not remember the active View independently of the temporary List")
+	}
+	reopened.selectTasksPanel(tasksViewPanel)
+	if !reflect.DeepEqual(reopened.activeTaskQuery(), view.Query) || !reopened.taskBoard {
+		t.Fatal("opening View after restart did not restore the original query, Fields and layout")
+	}
+	click(t, p, "视图")
+	reopened = openLocationTestWorkspace(dir).model
+	if reopened.tasksPanel != tasksViewPanel || reopened.taskView != view.ID ||
+		!reflect.DeepEqual(reopened.activeTaskQuery(), view.Query) || !reopened.taskBoard {
+		t.Fatal("restart from View did not restore its active ID, query, Fields and layout")
 	}
 }
 
@@ -356,7 +376,7 @@ func TestTaskListDiscoveryConnectorRouteKeepsListText(t *testing.T) {
 	click(t, p, "查看任务 · example/pay")
 	input := m.taskListInput()
 	if m.page != tasksPage || !m.usesTaskListDiscovery() || input.ListQuery != "rollout" ||
-		!slices.Equal(input.SourceIDs, []string{"pay"}) || m.taskList.lastView != "pending" {
+		!slices.Equal(input.SourceIDs, []string{"pay"}) || m.taskView != "pending" {
 		t.Fatalf("connector route did not apply its stable scope to List: %+v", input)
 	}
 }

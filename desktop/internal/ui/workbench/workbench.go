@@ -31,8 +31,10 @@ const (
 var pages = [...]string{"Now", "任务", "连接", "定时任务", "用量"}
 
 type mockup struct {
-	customQuery taskQueryWorkspace
-	taskList    taskListDiscovery
+	customQuery     taskQueryWorkspace
+	tasksPanel      tasksPanel
+	taskListSession taskListSession
+	taskList        taskListDiscovery
 
 	fixtureConnector                                          bool
 	connectorConflicts                                        map[string]common.WorkbenchTaskReceipt
@@ -88,7 +90,7 @@ type mockup struct {
 	taskWatchOnly                                             bool
 	fullTask, taskResourceOpen                                bool
 	taskResource                                              taskResource
-	taskView, taskGrouping, taskViewName                      string
+	taskView, lastTaskView, taskGrouping, taskViewName        string
 	taskViewDrafts                                            map[string]taskViewState
 	savedTaskViews                                            []savedTaskView
 	taskViewStorePath                                         string
@@ -175,6 +177,7 @@ func newFramework() *mockup {
 
 func newWorkspace(data scenarioFixture) *mockup {
 	return &mockup{
+		tasksPanel:   tasksListPanel,
 		statusFilter: "全部状态", sourceFilter: "全部来源", provider: "工作模型", refundConfirmedAt: "今天 09:42",
 		taskSort:          ui.SortOrder{Column: "title"},
 		taskGrouping:      "不分组",
@@ -434,7 +437,7 @@ func (m *mockup) capture(dir string) error {
 				m.navigate(tasksPage)
 				m.closeInspector()
 				m.keyboard.palette = false
-				m.selectTaskView("")
+				m.selectTasksPanel(tasksListPanel)
 				m.search, m.statusFilter, m.sourceFilter = "", "全部状态", "全部来源"
 				m.sourceFilterID = ""
 				m.taskGrouping = "不分组"
@@ -866,13 +869,17 @@ func (m *mockup) taskRows() []int {
 
 func (m *mockup) tasks(c *ui.Context) {
 	m.taskListControls(c.Key("controls"))
+	if view := m.activeTaskQuery(); view != nil {
+		m.customQueryResults(c.Key("custom-query"), *view)
+		return
+	}
 	m.taskListResults(c.Key("results"), 0)
 }
 
 func (m *mockup) taskListControls(c *ui.Context) {
 	compact := m.compactTaskList()
 	m.taskViewBar(c.Key("task-views"))
-	if warning := m.customQuery.syncWarning; warning != "" {
+	if warning := m.customQuery.syncWarning; m.tasksPanel == tasksViewPanel && warning != "" {
 		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 	}
 	if m.usesTaskListDiscovery() {

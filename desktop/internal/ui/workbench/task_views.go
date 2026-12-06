@@ -137,15 +137,24 @@ func defaultTaskViewState(id string) taskViewState {
 }
 
 func (m *mockup) taskViewBaseline() taskViewState {
-	if saved := m.currentSavedView(); saved != nil {
+	if m.tasksPanel == tasksListPanel {
+		return defaultTaskViewState("")
+	}
+	return m.savedTaskViewState(m.taskView)
+}
+
+func (m *mockup) savedTaskViewState(id string) taskViewState {
+	if saved := m.savedTaskView(id); saved != nil {
 		return saved.State
 	}
-	return defaultTaskViewState(m.taskView)
+	return defaultTaskViewState(id)
 }
 
 func (m *mockup) taskViewChanged() bool {
-	baseline := m.taskViewBaseline()
-	current := m.viewState()
+	return taskViewStateChanged(m.viewState(), m.taskViewBaseline())
+}
+
+func taskViewStateChanged(current, baseline taskViewState) bool {
 	sourceChanged := current.SourceID != baseline.SourceID || (current.SourceID == "" && current.Source != baseline.Source)
 	return current.Query != baseline.Query || current.Status != baseline.Status || sourceChanged ||
 		current.Grouping != baseline.Grouping || current.Sort != baseline.Sort || current.WatchOnly != baseline.WatchOnly ||
@@ -153,64 +162,100 @@ func (m *mockup) taskViewChanged() bool {
 		!slices.Equal(current.TableLayout.Order, baseline.TableLayout.Order) || !maps.Equal(current.TableLayout.Widths, baseline.TableLayout.Widths)
 }
 
+func (m *mockup) taskViewDirty(id string) bool {
+	if id == m.taskView && m.tasksPanel == tasksViewPanel {
+		return m.taskViewChanged() || m.customQueryChanged()
+	}
+	state, hasState := m.taskViewDrafts[id]
+	query, hasQuery := m.customQuery.drafts[id]
+	return hasState && taskViewStateChanged(state, m.savedTaskViewState(id)) ||
+		hasQuery && taskQueryChanged(&query, m.savedTaskView(id))
+}
+
+func (m *mockup) rememberTaskView() {
+	m.taskViewDrafts[m.taskView] = m.viewState()
+	if m.customQuery.browsing == nil {
+		m.customQuery.browsing = make(map[string]taskQueryBrowsing)
+	}
+	m.customQuery.browsing[m.taskView] = m.taskBrowsing()
+}
+
+func (m *mockup) restoreSelectedTaskView() {
+	state, ok := m.taskViewDrafts[m.taskView]
+	if !ok {
+		state = m.savedTaskViewState(m.taskView)
+	}
+	m.restoreTaskPanel(state, m.customQuery.browsing[m.taskView])
+	m.customQuery.revealTab = true
+}
+
 func (m *mockup) selectTaskView(id string) {
-	if m.taskView == id {
-		if m.hasTaskListDiscovery() && id == "" && m.taskBoard {
-			m.taskBoard = false
-			m.closeInspector()
-		}
+	if m.tasksPanel == tasksListPanel {
+		m.lastTaskView = m.persistedTaskView()
+		m.taskView = id
+		m.selectTasksPanel(tasksViewPanel)
 		return
 	}
-	m.taskList.leave()
-	m.rememberQueryBrowsing()
-	m.taskViewDrafts[m.taskView] = m.viewState()
+	if m.taskView != id {
+		m.rememberTaskView()
+		m.switchTaskView(id)
+	}
+}
+
+// switchTaskView is also used after deletion, when the outgoing view must not be remembered.
+func (m *mockup) switchTaskView(id string) {
+	m.lastTaskView = m.persistedTaskView()
 	m.taskView = id
-	m.customQuery.revealTab = true
-	state := defaultTaskViewState(id)
-	if m.hasTaskListDiscovery() && id == "" {
-		delete(state.Columns, "assignee")
-		delete(state.Columns, "labels")
+	m.restoreSelectedTaskView()
+	m.rememberLocation()
+}
+
+func (m *mockup) clearTaskViewDraft(id string) {
+	delete(m.taskViewDrafts, id)
+	delete(m.customQuery.drafts, id)
+}
+
+func (m *mockup) clearTaskViewSession(id string) {
+	m.clearTaskViewDraft(id)
+	delete(m.customQuery.browsing, id)
+	delete(m.customQuery.effective, taskQueryOwner{panel: tasksViewPanel, view: id})
+}
+
+func (m *mockup) discardTaskView() {
+	m.clearTaskViewSession(m.taskView)
+	m.restoreSelectedTaskView()
+	m.taskViewSaveError = false
+	if !m.customQuery.configConflict {
+		m.customQuery.problem = ""
 	}
-	if draft, ok := m.taskViewDrafts[id]; ok {
-		state = draft
-	} else {
-		for _, saved := range m.savedTaskViews {
-			if saved.ID == id {
-				state = saved.State
-				break
-			}
-		}
-	}
-	if m.hasTaskListDiscovery() && id == "" {
-		state.Board = false
-	}
-	m.restoreView(state)
-	m.closeInspector()
-	m.restoreQueryBrowsing()
-	if id != "" {
-		m.taskList.lastView = id
-	}
-	if !m.usesTaskListDiscovery() || !m.hasTaskView(m.taskList.lastView) {
-		m.rememberLocation()
-	}
+}
+
+func (m *mockup) removeTaskViewSession(id string) {
+	m.clearTaskViewSession(id)
+	delete(m.customQuery.conversion, id)
+	m.switchTaskView("")
 }
 
 func (m *mockup) taskViewBar(c *ui.Context) {
 	compact := m.compactTaskList()
 	narrow := m.customQuery.path != "" && m.layout.listWidth > 0 && m.layout.listWidth < 620
-	if narrow {
-		ui.Column(c.Key("stack")).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			m.taskViewStrip(c.Key("views"))
-			ui.Row(c.Key("actions")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-				ui.Spacer(c).Grow(1)
-				m.taskViewActions(c, compact)
-			})
-		})
-	} else {
-		ui.Row(c.Key("bar")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+	ui.Row(c.Key("navigation")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
+		m.taskPanelSelector(c.Key("task-panel"))
+		if m.tasksPanel == tasksViewPanel {
 			ui.Column(c.Key("view-list")).Grow(1).MinWidth(0).Children(func() {
 				m.taskViewStrip(c.Key("views"))
 			})
+			if !narrow {
+				m.taskViewActions(c.Key("actions"), compact)
+			}
+		}
+	})
+	if m.tasksPanel != tasksViewPanel {
+		return
+	}
+	if narrow {
+		ui.Row(c.Key("actions")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Spacer(c).Grow(1)
 			m.taskViewActions(c, compact)
 		})
 	}
@@ -221,37 +266,35 @@ func (m *mockup) taskViewBar(c *ui.Context) {
 		components.Muted(c.Key("save-error"), tr("无法保存视图"))
 	}
 	ui.Divider(c)
-	if !m.usesTaskListDiscovery() && m.activeTaskQuery() == nil && !m.taskBoard && m.taskDisplayOpen && !compact {
+	if m.activeTaskQuery() == nil && !m.taskBoard && m.taskDisplayOpen && !compact {
 		m.taskDisplayOptions(c.Key("display-options"))
 	}
 }
 
 func (m *mockup) taskViewStrip(c *ui.Context) {
 	items := []components.ViewItem{{ID: "all", Title: tr("全部任务")}, {ID: "in-progress", Title: tr("处理中")}, {ID: "pending", Title: tr("待处理")}, {ID: "watching", Title: tr("关注中")}}
-	if m.hasTaskListDiscovery() {
-		items[0].Title = tr("列表")
-	}
 	for _, saved := range m.savedTaskViews {
-		title := saved.Name
-		if saved.ID == m.taskView && m.customQueryChanged() {
-			title += " •"
+		items = append(items, components.ViewItem{ID: saved.ID, Title: saved.Name})
+	}
+	for i := range items {
+		id := items[i].ID
+		if id == "all" {
+			id = ""
 		}
-		items = append(items, components.ViewItem{ID: saved.ID, Title: title})
+		if m.taskViewDirty(id) {
+			items[i].Title += " •"
+			items[i].Label = items[i].Title + " " + tr("未保存")
+		}
 	}
 	for _, id := range slices.Sorted(maps.Keys(m.customQuery.conversion)) {
-		items = append(items, components.ViewItem{ID: id, Title: m.customQuery.conversion[id].view.Name + " •"})
+		items = append(items, components.ViewItem{ID: id, Title: m.customQuery.conversion[id].view.Name + " •", Label: m.customQuery.conversion[id].view.Name + " " + tr("未保存")})
 	}
 	current := m.taskView
 	if current == "" {
 		current = "all"
 	}
-	var chosen string
-	if m.customQuery.path != "" {
-		chosen = components.ScrollableViewStrip(c.Key("views"), items, current, m.customQuery.revealTab)
-		m.customQuery.revealTab = false
-	} else {
-		chosen = components.ViewStrip(c.Key("views"), items, current)
-	}
+	chosen := components.ScrollableViewStrip(c.Key("views"), items, current, m.customQuery.revealTab)
+	m.customQuery.revealTab = false
 	if chosen != "" {
 		if chosen == "all" {
 			chosen = ""
@@ -261,13 +304,10 @@ func (m *mockup) taskViewStrip(c *ui.Context) {
 }
 
 func (m *mockup) taskViewActions(c *ui.Context, compact bool) {
-	if m.unifiedTasks() && !m.usesTaskListDiscovery() {
+	if m.unifiedTasks() {
 		m.taskLayoutControl(c.Key("layout"))
 	}
 	m.queryTabButtons(c.Key("query-actions"))
-	if m.usesTaskListDiscovery() {
-		return
-	}
 	if m.activeTaskQuery() != nil {
 		return
 	}
@@ -307,6 +347,9 @@ func (m *mockup) taskViewActions(c *ui.Context, compact bool) {
 		if menu.Item(tr("另存为新视图…")).Disabled(!changed).Chosen() {
 			m.openSaveTaskView()
 		}
+		if menu.Item(tr("还原草稿")).Disabled(!changed).Chosen() {
+			m.discardTaskView()
+		}
 	})
 	if shortcut := m.keyboard.display("view.save"); shortcut != "" {
 		save.Button.Tooltip(tr(label) + " · " + shortcut)
@@ -342,8 +385,15 @@ func (m *mockup) taskColumnMenu(menu *ui.Menu, _ int) {
 }
 
 func (m *mockup) currentSavedView() *savedTaskView {
+	if m.tasksPanel == tasksListPanel {
+		return nil
+	}
+	return m.savedTaskView(m.taskView)
+}
+
+func (m *mockup) savedTaskView(id string) *savedTaskView {
 	for i := range m.savedTaskViews {
-		if m.savedTaskViews[i].ID == m.taskView {
+		if m.savedTaskViews[i].ID == id {
 			return &m.savedTaskViews[i]
 		}
 	}
@@ -351,7 +401,7 @@ func (m *mockup) currentSavedView() *savedTaskView {
 }
 
 func (m *mockup) saveCurrentTaskView() {
-	if m.usesTaskListDiscovery() {
+	if m.tasksPanel != tasksViewPanel || m.customQuery.configConflict {
 		return
 	}
 	if m.activeTaskQuery() != nil {
@@ -370,10 +420,24 @@ func (m *mockup) saveCurrentTaskView() {
 	view.Query = m.taskQueryDraft()
 	view.State = m.viewState()
 	view.State.Page = 0
-	m.taskViewSaveError = m.saveNamedTaskView(view) != nil
+	err := m.saveNamedTaskView(view)
+	m.finishTaskViewSave(err)
+	if err == nil {
+		m.clearTaskViewDraft(view.ID)
+	}
+}
+
+func (m *mockup) finishTaskViewSave(err error) {
+	m.taskViewSaveError = err != nil
+	if m.customQuery.path != "" {
+		m.setTaskQueryProblem(err)
+	}
 }
 
 func (m *mockup) openSaveTaskView() {
+	if m.tasksPanel != tasksViewPanel {
+		return
+	}
 	if view := m.activeTaskQuery(); view != nil {
 		if !m.customQuery.valid || m.customQuery.configConflict {
 			return
@@ -402,8 +466,9 @@ func (m *mockup) savedTaskViewDialog(c *ui.Context) {
 				state := m.viewState()
 				state.Page = 0
 				saved := savedTaskView{ID: common.ID(), Name: name, State: state, Query: query}
-				if err := m.saveNamedTaskView(saved); err != nil {
-					m.taskViewSaveError = true
+				err := m.saveNamedTaskView(saved)
+				m.finishTaskViewSave(err)
+				if err != nil {
 					return
 				}
 				m.selectTaskView(saved.ID)

@@ -18,21 +18,7 @@ func (m *mockup) taskLayoutControl(c *ui.Context) {
 	if m.taskBoard {
 		selected = 1
 	}
-	segments := ui.SegmentedBase(c, &selected, 2)
-	theme := c.Theme()
-	segments.Track.Label(tr("任务布局")).Padding(2).Gap(2).Radius(6).Border(1, theme.Border).Children(func() {
-		for i, label := range []string{tr("列表"), tr("看板")} {
-			segment := segments.Segment(i).Label(label).Padding(3, 8).MinHeight(24).Radius(4)
-			if i == selected {
-				segment.Background(theme.Selection)
-			} else if segment.Hovered() {
-				segment.Background(theme.SurfaceHover)
-			}
-			segment.Children(func() { components.DataText(c, label).TextColor(theme.Text).SingleLine() })
-		}
-	})
-	if segments.Track.Changed() {
-		m.taskList.leave()
+	if components.SegmentedChoice(c, tr("任务布局"), []string{tr("表格"), tr("看板")}, &selected) {
 		m.taskBoard = selected == 1
 		m.customQuery.page = 0
 		m.customQuery.immediate = true

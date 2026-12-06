@@ -214,7 +214,7 @@ func (m *mockup) createTask(title string) {
 		m.objects = append(m.objects, task)
 		m.newTaskOpen = false
 		m.navigate(tasksPage)
-		m.selectTaskView("")
+		m.selectTasksPanel(tasksListPanel)
 		m.search, m.statusFilter, m.sourceFilter = "", "全部状态", "全部来源"
 		m.sourceFilterID = ""
 		m.restoreTaskFocus = false

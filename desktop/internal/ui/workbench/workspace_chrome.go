@@ -121,7 +121,6 @@ func (m *mockup) statusBar(c *ui.Context) {
 		}
 		if statusCount(c.Key("tasks"), "list.bullet", fmt.Sprintf(tr("%d 项任务"), len(m.objects)), fmt.Sprintf(tr("%d 项任务"), len(m.objects)), c.Theme().TextMuted) {
 			m.navigate(tasksPage)
-			m.selectTaskView("")
 		}
 		for _, taskStatus := range []struct {
 			id, icon, label string

@@ -939,7 +939,7 @@ func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorCon
 				if tasks.Clicked() {
 					m.navigate(tasksPage)
 					if m.hasTaskListDiscovery() {
-						m.selectTaskView("")
+						m.selectTasksPanel(tasksListPanel)
 						m.taskList.sourceID = scope.ScopeID
 					} else {
 						m.sourceFilter, m.sourceFilterID = scope.Label, scope.ScopeID

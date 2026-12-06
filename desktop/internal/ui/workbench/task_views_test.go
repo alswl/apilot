@@ -66,6 +66,7 @@ func TestRelatedTaskBackLinkRestoresSourcePage(t *testing.T) {
 func TestSaveTaskViewKeepsQueryGroupingAndColumns(t *testing.T) {
 	m := newMockup()
 	m.navigate(tasksPage)
+	m.selectTasksPanel(tasksViewPanel)
 	m.search, m.taskGrouping = "#refund -#customer", "按来源分组"
 	m.taskColumnsHidden["labels"] = false
 	p := ui.NewTester(m.view, 1190, 730)
@@ -304,6 +305,7 @@ func TestBuiltInStatusViewsFilterTasks(t *testing.T) {
 func TestTaskViewSaveTracksColumnChanges(t *testing.T) {
 	m := newMockup()
 	m.navigate(tasksPage)
+	m.selectTasksPanel(tasksViewPanel)
 	m.saveCurrentTaskView()
 	if m.saveTaskViewOpen || m.taskViewChanged() {
 		t.Fatal("an unchanged view should not be saveable")

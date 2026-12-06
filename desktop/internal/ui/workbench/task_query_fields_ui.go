@@ -18,6 +18,7 @@ func foldQueryOption(raw string) string { return cases.Fold().String(strings.Tri
 
 func (m *mockup) queryFieldsDialog(c *ui.Context) {
 	q := &m.customQuery
+	wasOpen := q.fieldsOpen
 	ui.Modal(c, &q.fieldsOpen, func() {
 		ui.Column(c).Width(460).Gap(10).Children(func() {
 			components.Title(c, tr("管理字段"))
@@ -49,6 +50,9 @@ func (m *mockup) queryFieldsDialog(c *ui.Context) {
 			}
 		})
 	})
+	if wasOpen && !q.fieldsOpen {
+		m.cancelFieldPreview()
+	}
 	if !q.fieldsOpen {
 		q.fieldDelete = false
 	}
@@ -84,6 +88,7 @@ func (m *mockup) queryFieldEditor(c *ui.Context, draft *common.WorkbenchQueryFie
 	}
 	ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
 		if ui.Button(c.Key("back"), tr("返回")).Clicked() {
+			m.cancelFieldPreview()
 			q.field, q.fieldPreview, q.fieldProblem = nil, nil, ""
 		}
 		if ui.Button(c.Key("preview"), tr("预览")).Clicked() {
@@ -202,9 +207,7 @@ func (m *mockup) previewQueryField(draft common.WorkbenchQueryField, commit bool
 	if m.live == nil || m.win == nil || m.liveStale || m.liveDisconnected {
 		return
 	}
-	if q.previewCancel != nil {
-		q.previewCancel()
-	}
+	m.cancelFieldPreview()
 	draft.Mappings = maps.Clone(draft.Mappings)
 	draft.Name, draft.Key = strings.TrimSpace(draft.Name), strings.TrimSpace(draft.Key)
 	fields := slices.Clone(q.config.Fields)
@@ -214,8 +217,7 @@ func (m *mockup) previewQueryField(draft common.WorkbenchQueryField, commit bool
 	} else {
 		fields[index] = draft
 	}
-	q.previewSequence++
-	seq, win, remote := q.previewSequence, m.win, m.live
+	seq, owner, win, remote := q.previewSequence, m.taskQueryOwner(), m.win, m.live
 	ctx, cancel := context.WithCancel(context.Background())
 	q.previewCancel = cancel
 	q.fieldProblem = ""
@@ -240,7 +242,7 @@ func (m *mockup) previewQueryField(draft common.WorkbenchQueryField, commit bool
 			}
 		}
 		mygo.RunOnMain(func() {
-			if ctx.Err() != nil || win.IsDestroyed() || q.previewSequence != seq || q.field == nil || q.field.ID != draft.ID || !q.fieldsOpen {
+			if win.IsDestroyed() || !m.acceptsFieldPreview(ctx, owner, seq, draft.ID) {
 				return
 			}
 			if err != nil {
@@ -261,6 +263,21 @@ func (m *mockup) previewQueryField(draft common.WorkbenchQueryField, commit bool
 			win.Invalidate()
 		})
 	}()
+}
+
+func (m *mockup) cancelFieldPreview() {
+	q := &m.customQuery
+	q.previewSequence++
+	if q.previewCancel != nil {
+		q.previewCancel()
+		q.previewCancel = nil
+	}
+}
+
+func (m *mockup) acceptsFieldPreview(ctx context.Context, owner taskQueryOwner, sequence uint64, id string) bool {
+	q := &m.customQuery
+	return ctx.Err() == nil && m.taskQueryOwner() == owner && q.previewSequence == sequence &&
+		q.fieldsOpen && q.field != nil && q.field.ID == id
 }
 
 func queryValueText(value common.WorkbenchQueryValue) string {

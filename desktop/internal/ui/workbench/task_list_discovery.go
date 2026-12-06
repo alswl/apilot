@@ -15,7 +15,6 @@ import (
 
 type taskListDiscovery struct {
 	text, state, label, sourceID string
-	lastView                     string
 	input                        common.WorkbenchTaskQuery
 	page, resultPage, autoLimit  int
 	selectEdge                   int
@@ -31,7 +30,7 @@ func (m *mockup) hasTaskListDiscovery() bool {
 }
 
 func (m *mockup) usesTaskListDiscovery() bool {
-	return m.hasTaskListDiscovery() && m.taskView == "" && !m.taskBoard
+	return m.hasTaskListDiscovery() && m.tasksPanel == tasksListPanel
 }
 
 func (q *taskListDiscovery) filtered() bool {
