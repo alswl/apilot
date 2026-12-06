@@ -316,7 +316,7 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 		return result, nil
 	case protocol.FieldsDescribe:
 		catalog := fixtureCatalog()
-		if fixtureScopeMode == "scope-edit-paged" {
+		if scopedEditFixture() {
 			mode, _ := os.ReadFile(filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "top-fields-page-mode"))
 			switch string(mode) {
 			case "empty-catalog":
@@ -443,6 +443,9 @@ func scopedTopFieldsFixturePage(p protocol.DetailParams, record protocol.SourceR
 	case "tier":
 		if string(mode) == "temporary" {
 			return nil, protocol.Problem(protocol.Temporary, "object", "Synthetic detail unavailable")
+		}
+		if string(mode) == "duplicate" {
+			page.Fields["estimate"] = protocol.Value(protocol.FieldNumber, 99)
 		}
 		if string(mode) == "mixed" {
 			page.Version += "-changed"

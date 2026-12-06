@@ -473,11 +473,7 @@ func TestConnectorTopFieldsPagination(t *testing.T) {
 	setMode("cycle")
 	expectError(header, http.StatusServiceUnavailable, "repeated a page cursor")
 	setMode("limit")
-	expectError(header, http.StatusServiceUnavailable, "exceeded the top fields page limit")
+	expectError(header, http.StatusServiceUnavailable, "exceeded the page limit")
 	setMode("all-first")
-	var early common.WorkbenchTaskDetail
-	api.call(http.MethodGet, header, nil, &early)
-	if len(early.TopFields) != 5 || early.Cached || early.NextPage != "" {
-		t.Fatalf("all declarations on the first page should skip the unused cursor: %+v", early)
-	}
+	expectError(header, http.StatusBadRequest, "Connector configuration is invalid")
 }

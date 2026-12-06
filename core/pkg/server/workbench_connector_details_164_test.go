@@ -101,6 +101,16 @@ func TestTaskDetail164LiveFieldChain(t *testing.T) {
 			t.Fatal("a live declared header field bypassed a nonempty catalog")
 		}
 	}
+	firstCurrently := mustRead("fields", "")
+	secondCurrently := mustRead("fields", firstCurrently.NextPage)
+	if secondCurrently.Fields["external_tier"].Type != "" ||
+		slices.ContainsFunc(mustRead("top_fields", "").TopFields, func(row common.WorkbenchTaskTopField) bool { return row.ID == "external_tier" }) {
+		t.Fatal("catalog-hidden field escaped through the ordinary or header route")
+	}
+	assertUnavailable("fields", first.NextPage, "CONFLICT", scope)
+	setMode("duplicate")
+	assertUnavailable("fields", "", "CONFLICT", scope)
+	assertUnavailable("top_fields", "", "CONFLICT", scope)
 	setMode("catalog-null")
 	if received := mustRead("field_inventory", "").Inventory; len(received.Fields) != 0 {
 		t.Fatalf("null catalog supplied an eligibility grant: %+v", received)
@@ -109,9 +119,7 @@ func TestTaskDetail164LiveFieldChain(t *testing.T) {
 	assertUnavailable("field_inventory", "", "SOURCE_UNAVAILABLE", scope)
 
 	setMode("temporary")
-	if stillFirst := mustRead("fields", ""); stillFirst.NextPage == "" {
-		t.Fatal("ordinary detail should read only its requested page")
-	}
+	assertUnavailable("fields", "", "SOURCE_UNAVAILABLE", scope)
 	assertUnavailable("field_inventory", "", "SOURCE_UNAVAILABLE", scope)
 	assertUnavailable("fields", first.NextPage, "SOURCE_UNAVAILABLE", scope)
 	assertUnavailable("top_fields", "", "SOURCE_UNAVAILABLE", scope)
@@ -123,9 +131,7 @@ func TestTaskDetail164LiveFieldChain(t *testing.T) {
 	assertUnavailable("field_inventory", "", "SOURCE_UNAVAILABLE", scope)
 	setMode("all-first")
 	assertUnavailable("field_inventory", first.NextPage, "INVALID_ARGUMENT", scope)
-	if early := mustRead("top_fields", ""); len(early.TopFields) != 5 {
-		t.Fatalf("complete first-page header: %+v", early)
-	}
+	assertUnavailable("top_fields", "", "INVALID_ARGUMENT", scope)
 	setMode("")
 	recovered := mustRead("fields", "")
 	if again := mustRead("fields", recovered.NextPage); again.Fields["external_tier"].Type != protocol.FieldOption {

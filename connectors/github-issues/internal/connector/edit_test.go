@@ -219,3 +219,30 @@ func TestGitHubEditMetadataPreservesActionsWhenLabelsUnavailable(t *testing.T) {
 		t.Fatal("unrelated edit fields disappeared")
 	}
 }
+
+func TestGitHubScopedDetailPublishesNormalizedStatus(t *testing.T) {
+	c := New(t.TempDir())
+	c.loadCredential = func(string, string) ([]byte, error) { return json.Marshal(storedCredential{Access: "test"}) }
+	c.transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/repositories/7/issues/3" {
+			t.Fatalf("detail did not use the authorized repository: %s", req.URL)
+		}
+		return testAPIResponse(req, 200, `{"id":42,"number":3,"title":"Example","state":"closed","state_reason":"not_planned","updated_at":"2026-11-23T12:00:00Z"}`, nil), nil
+	})
+	params := protocol.DetailParams{ScopeContext: protocol.ScopeContext{ScopeRef: "7", AccountRef: "42", EndpointRef: endpoint},
+		SourceID: "42", Number: "3", Segment: "fields"}
+	result, problem := c.detail(context.Background(), params)
+	if problem != nil {
+		t.Fatal(problem)
+	}
+	values := result.(protocol.DetailPage).Fields
+	mapping := githubCatalog().Defaults["state"]
+	if mapping.Write || mapping.Values["cancelled"] != "cancelled" ||
+		string(values[mapping.Field].Value) != `"cancelled"` || string(values["state"].Value) != `"closed"` {
+		t.Fatalf("status projection lost normalized or source state: %+v / %+v", mapping, values)
+	}
+	params.SourceID = "43"
+	if _, problem := c.detail(context.Background(), params); problem == nil || problem.Data.Kind != protocol.AccessDenied {
+		t.Fatalf("wrong task identity was not denied: %+v", problem)
+	}
+}

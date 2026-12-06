@@ -171,7 +171,7 @@ func TestWorkbenchRemainingMVPProjectionDetailsMapping(t *testing.T) {
 }
 
 func TestWorkbenchMappedDescriptionUsesSameSourceFieldForReadAndWrite(t *testing.T) {
-	api, _, _, scopes := prepareRemainingMVP(t)
+	api, config, _, scopes := prepareRemainingMVP(t)
 	scope := scopes["PAY"].ScopeID
 	task := api.scopeTasks(scope).Items[0]
 	mapping := common.WorkbenchMappingInput{TaskID: task.ID, Rules: map[string]protocol.MappingRule{
@@ -198,6 +198,27 @@ func TestWorkbenchMappedDescriptionUsesSameSourceFieldForReadAndWrite(t *testing
 		Fields: map[string]protocol.FieldValue{"description": protocol.Value(protocol.FieldRichText, "Changed notes")},
 	}, "confirmed")
 	checkDetail(`"Changed notes"`)
+	writeUC01JSON(t, config, map[string]any{"catalog_hidden_field": "notes"})
+	path := workbenchPath + "/tasks/" + task.ID + "/detail?segment=description&scope_id=" + scope
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set(common.WorkbenchAPIVersionHeader, common.WorkbenchAPIVersion)
+	recorder := httptest.NewRecorder()
+	api.handler.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusConflict || strings.Contains(recorder.Body.String(), "Changed notes") {
+		t.Fatalf("catalog-hidden mapped description: %d %s", recorder.Code, recorder.Body.String())
+	}
+	var metadata protocol.EditMetadataResult
+	api.call(http.MethodGet, "/tasks/"+task.ID+"/edit-metadata", nil, &metadata)
+	for _, field := range metadata.Fields {
+		if field.ID == "description" {
+			t.Fatal("catalog-hidden body remained editable")
+		}
+	}
+	mapping.Revision = 1
+	api.call(http.MethodPost, "/connections/"+scope+"/mapping/preview", mapping, &preview)
+	if preview.Sample == nil || preview.Sample.Summary != "" || len(preview.Sample.NativeFields) != 0 {
+		t.Fatalf("mapping preview disclosed a hidden source value: %+v", preview.Sample)
+	}
 }
 
 func TestWorkbenchStaleFieldPatchReturnsDurableConflict(t *testing.T) {

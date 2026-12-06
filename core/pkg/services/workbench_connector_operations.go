@@ -20,11 +20,11 @@ type managedOperationStore interface {
 }
 
 func (s *Service) WorkbenchEditMetadata(ctx context.Context, taskID, scopeID string) (protocol.EditMetadataResult, error) {
-	result, err := s.workbenchEditMetadata(ctx, taskID, scopeID)
+	result, err := s.workbenchEditMetadata(ctx, taskID, scopeID, true)
 	return result.EditMetadataResult, err
 }
 
-func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID string) (protocol.ConnectorEditMetadataResult, error) {
+func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID string, disclose bool) (protocol.ConnectorEditMetadataResult, error) {
 	result := protocol.ConnectorEditMetadataResult{EditMetadataResult: protocol.EditMetadataResult{Fields: []protocol.FieldDefinition{}, Actions: []protocol.StateAction{}}}
 	var task common.WorkbenchTask
 	var err error
@@ -77,7 +77,27 @@ func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID str
 	}
 	rules := effectiveConnectorRules(catalog, scope)
 	issues := connectorMappingIssues(catalog, rules)
+	var authorized map[string]bool
+	if disclose && taskID != "" && len(meta.Fields) != 0 {
+		evidence, err := s.WorkbenchConnectorTaskDetail(ctx, taskID, "field_inventory", "", scopeID)
+		if err != nil {
+			return result, err
+		}
+		current, currentProcess, err := s.readableConnectorScope(scopeID)
+		if err != nil || currentProcess != process || current.AuthGeneration != scope.AuthGeneration ||
+			current.ConfigRevision != scope.ConfigRevision || current.MappingRevision != scope.MappingRevision ||
+			current.SnapshotVersion != scope.SnapshotVersion {
+			return result, common.Err("CONFLICT", "Connector availability changed")
+		}
+		authorized = make(map[string]bool, len(evidence.Inventory.Originals))
+		for _, field := range evidence.Inventory.Originals {
+			authorized[field.ID] = true
+		}
+	}
 	for _, field := range meta.Fields {
+		if authorized != nil && !authorized[field.ID] {
+			continue
+		}
 		for target, rule := range rules {
 			if rule.Write && rule.Field == field.ID && field.Writable && issues[target] == "" {
 				field.ID = target
@@ -184,7 +204,7 @@ func (s *Service) submitConnectorOperation(input common.WorkbenchTaskWrite, conn
 		if mutation.Action == "" && len(input.Fields) == 0 && input.SourceObjectID != "" {
 			return empty, common.Err("INVALID_ARGUMENT", "Provide fields or a supported action")
 		}
-		meta, metaErr := s.workbenchEditMetadata(ctx, input.SourceObjectID, connection.ID)
+		meta, metaErr := s.workbenchEditMetadata(ctx, input.SourceObjectID, connection.ID, false)
 		if metaErr != nil {
 			return empty, metaErr
 		}

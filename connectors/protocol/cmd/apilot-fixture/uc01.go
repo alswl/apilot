@@ -38,7 +38,9 @@ type fixtureConfig struct {
 	EmptyScope        string `json:"empty_scope"`
 
 	InventoryCatalogStatus protocol.FieldCatalogStatus `json:"inventory_catalog_status"`
-	InventoryCatalogEmpty  bool                        `json:"inventory_catalog_empty"`
+	CatalogHiddenField     string                      `json:"catalog_hidden_field"`
+
+	InventoryCatalogEmpty bool `json:"inventory_catalog_empty"`
 
 	InventoryLabel       *string `json:"inventory_label"`
 	InventoryHideCatalog bool    `json:"inventory_hide_catalog"`
@@ -225,6 +227,9 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 			if config.InventoryHideCatalog {
 				catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == "inventory_note" })
 			}
+		}
+		if config.CatalogHiddenField != "" {
+			catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == config.CatalogHiddenField })
 		}
 		if config.RemovedField != "" {
 			catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == config.RemovedField })
