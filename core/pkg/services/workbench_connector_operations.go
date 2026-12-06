@@ -83,12 +83,6 @@ func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID str
 		if err != nil {
 			return result, err
 		}
-		current, currentProcess, err := s.readableConnectorScope(scopeID)
-		if err != nil || currentProcess != process || current.AuthGeneration != scope.AuthGeneration ||
-			current.ConfigRevision != scope.ConfigRevision || current.MappingRevision != scope.MappingRevision ||
-			current.SnapshotVersion != scope.SnapshotVersion {
-			return result, common.Err("CONFLICT", "Connector availability changed")
-		}
 		authorized = make(map[string]bool, len(evidence.Inventory.Originals))
 		for _, field := range evidence.Inventory.Originals {
 			authorized[field.ID] = true
@@ -104,6 +98,14 @@ func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID str
 				result.Fields = append(result.Fields, field)
 				break
 			}
+		}
+	}
+	if disclose && taskID != "" {
+		current, currentProcess, err := s.readableConnectorScope(scopeID)
+		if err != nil || currentProcess != process || current.AuthGeneration != scope.AuthGeneration ||
+			current.ConfigRevision != scope.ConfigRevision || current.MappingRevision != scope.MappingRevision ||
+			current.SnapshotVersion != scope.SnapshotVersion {
+			return protocol.ConnectorEditMetadataResult{}, common.Err("CONFLICT", "Connector availability changed")
 		}
 	}
 	result.Actions, result.Create, result.Observation = meta.Actions, meta.Create, meta.Observation

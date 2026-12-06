@@ -517,3 +517,45 @@ func TestWorkbenchStaleActionAfterSyncReturnsDurableConflict(t *testing.T) {
 		t.Fatalf("terminal conflict was not preserved: %+v", stored)
 	}
 }
+
+func TestTaskDetail164ScopedEditInputsAndListState(t *testing.T) {
+	api, config, _, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"].ScopeID
+	page := api.scopeTasks(scope)
+	task := page.Items[1]
+	if task.State != "open" || len(task.Labels) != 0 {
+		t.Fatalf("list state or snapshot disclosure changed: %+v", task)
+	}
+	path := "/tasks/" + task.ID
+	if snapshot := api.task(task.ID); snapshot.State != "open" || len(snapshot.Labels) != 0 {
+		t.Fatalf("indexed single-task state or snapshot disclosure changed: %+v", snapshot)
+	}
+	read := func() (common.WorkbenchTaskDetail, protocol.EditMetadataResult) {
+		t.Helper()
+		var detail common.WorkbenchTaskDetail
+		var meta protocol.EditMetadataResult
+		api.call(http.MethodGet, path+"/detail?segment=field_inventory&scope_id="+scope, nil, &detail)
+		api.call(http.MethodGet, path+"/edit-metadata", nil, &meta)
+		return detail, meta
+	}
+	writable := func(meta protocol.EditMetadataResult, id string) bool {
+		for _, field := range meta.Fields {
+			if field.ID == id {
+				return field.Writable
+			}
+		}
+		return false
+	}
+	detail, meta := read()
+	current := detail.Inventory.Common
+	if string(current["labels"].Value) != `["fixture"]` || !writable(meta, "labels") ||
+		string(current["due_date"].Value) != "null" || !writable(meta, "due_date") ||
+		string(current["state"].Value) != `"open"` {
+		t.Fatalf("current editable inputs or confirmed unset date lost: %+v / %+v", current, meta)
+	}
+	writeUC01JSON(t, config, map[string]any{"catalog_hidden_field": "labels"})
+	detail, meta = read()
+	if _, ok := detail.Inventory.Common["labels"]; ok || writable(meta, "labels") {
+		t.Fatalf("removed labels still disclosed or editable: %+v / %+v", detail.Inventory, meta)
+	}
+}

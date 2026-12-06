@@ -246,3 +246,85 @@ func TestGitHubScopedDetailPublishesNormalizedStatus(t *testing.T) {
 		t.Fatalf("wrong task identity was not denied: %+v", problem)
 	}
 }
+
+func TestGitHubLabelEditRequiresKnownCurrentCollection(t *testing.T) {
+	c := New(t.TempDir())
+	c.loadCredential = func(string, string) ([]byte, error) { return json.Marshal(storedCredential{Access: "test"}) }
+	const version = "2026-11-23T12:00:00Z"
+	labels := `,"labels":[{"name":"existing"}]`
+	readStatus, patches := http.StatusOK, 0
+	c.transport = transportFunc(func(req *http.Request) (*http.Response, error) {
+		issue := func() string {
+			return fmt.Sprintf(`{"id":42,"number":3,"title":"Example","state":"open","updated_at":%q%s}`, version, labels)
+		}
+		switch req.URL.Path {
+		case "/repositories/7":
+			return testAPIResponse(req, 200, `{"id":7,"full_name":"owner/repo","has_issues":true,"permissions":{"push":true}}`, nil), nil
+		case "/repos/owner/repo/labels":
+			return testAPIResponse(req, 200, `[{"name":"existing"},{"name":"second"}]`, nil), nil
+		case "/repositories/7/issues/3":
+			if req.Method == http.MethodPatch {
+				patches++
+				var patch struct{ Labels []string }
+				if err := json.NewDecoder(req.Body).Decode(&patch); err != nil || strings.Join(patch.Labels, ",") != "existing,second" {
+					t.Fatalf("replacement lost existing label: %+v / %v", patch, err)
+				}
+				labels = `,"labels":[{"name":"existing"},{"name":"second"}]`
+			}
+			return testAPIResponse(req, readStatus, issue(), nil), nil
+		}
+		t.Fatalf("unexpected request: %s", req.URL)
+		return nil, errors.New("unexpected request")
+	})
+	ctx := context.Background()
+	params := protocol.DetailParams{ScopeContext: protocol.ScopeContext{ScopeRef: "7", AccountRef: "1", EndpointRef: endpoint},
+		SourceID: "42", Number: "3", Segment: "fields"}
+	check := func(want string) protocol.FieldValue {
+		t.Helper()
+		got, problem := c.detail(ctx, params)
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		value := got.(protocol.DetailPage).Fields["labels"]
+		meta, problem := c.editMetadata(ctx, params)
+		if problem != nil {
+			t.Fatal(problem)
+		}
+		var writable bool
+		for _, field := range meta.(protocol.ConnectorEditMetadataResult).Fields {
+			writable = writable || field.ID == "labels" && field.Writable && len(field.Options) == 2
+		}
+		if string(value.Value) != want || writable != (want != "") {
+			t.Fatalf("value %s, writable %v, wanted %q", value.Value, writable, want)
+		}
+		return value
+	}
+	current := check(`["existing"]`)
+	patch := protocol.MutationParams{ScopeContext: params.ScopeContext, SourceID: params.SourceID, Number: params.Number,
+		OperationID: "add-label", ExpectedVersion: version,
+		Baseline: map[string]protocol.FieldValue{"labels": current},
+		Patch:    map[string]protocol.FieldValue{"labels": protocol.Value(protocol.FieldLabels, []string{"existing", "second"})}}
+	got, problem := c.mutate(ctx, patch, false, nil)
+	if problem != nil || got.(protocol.MutationResult).Status != "confirmed" || patches != 1 {
+		t.Fatalf("authorized add: %+v / %+v, patches %d", got, problem, patches)
+	}
+	check(`["existing","second"]`)
+	labels = `,"labels":[]`
+	empty := check(`[]`)
+	for _, unavailable := range []string{"", `,"labels":null`} {
+		labels = unavailable
+		check("")
+		patch.Baseline["labels"], patch.Patch["labels"] = empty, empty
+		got, problem = c.mutate(ctx, patch, false, nil)
+		if problem != nil || got.(protocol.MutationResult).Status != "not_executed" || patches != 1 {
+			t.Fatalf("unknown collection allowed a patch: %+v / %+v", got, problem)
+		}
+	}
+	readStatus = http.StatusForbidden
+	if value, problem := c.detail(ctx, params); value != nil || problem == nil {
+		t.Fatalf("denied issue returned evidence: %+v / %+v", value, problem)
+	}
+	if value, problem := c.editMetadata(ctx, params); value != nil || problem == nil {
+		t.Fatalf("denied issue returned capability: %+v / %+v", value, problem)
+	}
+}
