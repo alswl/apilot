@@ -151,7 +151,6 @@ func (m *mockup) applyQueryTabAction() bool {
 	action, selected := q.dialog, m.taskView
 	saved := m.currentSavedView()
 	candidate := m.newTaskQueryView(q.name)
-	var next string
 	switch action {
 	case "convert":
 		candidate.State = m.viewState()
@@ -199,9 +198,6 @@ func (m *mockup) applyQueryTabAction() bool {
 		index := slices.IndexFunc(cfg.Views, func(view savedTaskView) bool { return view.ID == selected })
 		if index >= 0 {
 			cfg.Views = slices.Delete(cfg.Views, index, index+1)
-			if len(cfg.Views) > 0 {
-				next = cfg.Views[min(index, len(cfg.Views)-1)].ID
-			}
 		}
 		return nil
 	})
@@ -210,7 +206,7 @@ func (m *mockup) applyQueryTabAction() bool {
 		return false
 	}
 	if action == "delete" {
-		m.selectTaskView(next)
+		m.selectTaskView("")
 		delete(q.browsing, selected)
 		delete(q.drafts, selected)
 		delete(q.effective, selected)
