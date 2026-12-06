@@ -62,6 +62,44 @@ func TestTasksPanelsRestoreListQuerySortAndPage(t *testing.T) {
 	}
 }
 
+func TestTasksListAutoPageSurvivesViewViewport(t *testing.T) {
+	previousLanguage := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(previousLanguage) })
+	m := openLocationTestWorkspace(t.TempDir()).model
+	for i := range 30 {
+		m.objects = append(m.objects, sourceObject{
+			ID: fmt.Sprintf("list-%02d", i), Title: fmt.Sprintf("QA217 Page %02d", i+1),
+			NativeFields: map[string]string{"status": "待处理"},
+		})
+	}
+	p := ui.NewTester(m.view, 1100, 760)
+	click(t, p, "Search tasks")
+	p.Type("QA217 Page")
+	due, found := p.Find("Due date")
+	row, visible := p.Find("QA217 Page 01")
+	if !found || !visible {
+		t.Fatal("task table is not visible")
+	}
+	p.ClickAt(row.X+10, due.Y+due.H/2)
+	click(t, p, "Next page")
+	listSize := m.taskPageSize
+	if m.taskPageIndex != 1 || !m.taskSort.Descending || m.taskPageSizeOverride != 0 {
+		t.Fatalf("fixture requires descending title sort and automatic page two, got %+v", m.viewState())
+	}
+	click(t, p, "View")
+	viewSize := m.taskPageSize
+	click(t, p, "List")
+	if m.taskPageIndex != 1 || m.taskPageSize != listSize || !m.taskSort.Descending || m.search != "QA217 Page" {
+		t.Fatalf("List returned to page %d, expected page 2 (List size %d, View size %d, returned size %d)", m.taskPageIndex+1, listSize, viewSize, m.taskPageSize)
+	}
+	click(t, p, "Search tasks")
+	p.Key(ui.Cmd, ui.KeyA)
+	p.Type("QA217 Page -title:30")
+	if total := len(m.taskRows()); total != 29 || m.taskPages(total) < 2 || m.taskPageIndex != 0 {
+		t.Fatalf("a changed query must return to the first page of its multi-page result, got %d rows on page %d for %q", total, m.taskPageIndex+1, m.search)
+	}
+}
+
 func TestTasksPanelsRejectLateQueryLookupAndFieldPreview(t *testing.T) {
 	m := newFramework()
 	m.selectTaskView("a")

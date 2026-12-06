@@ -165,7 +165,8 @@ func (m *mockup) layoutTaskList(c *ui.Context) {
 			m.taskListResults(c.Key("board-results"), 0)
 			return
 		}
-		scroll := ui.Scroll(c.Key("tasks")).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.pageScroll[tasksPage])
+		// LayoutBounds comes from the previous frame, so each panel needs its own viewport key.
+		scroll := ui.Scroll(c.Key("tasks-" + string(m.tasksPanel))).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.pageScroll[tasksPage])
 		scroll.Children(func() {
 			ui.Column(c).FillWidth().Gap(taskResultsGap).Children(func() {
 				m.taskListResults(c.Key("results"), scroll.LayoutBounds().H)
