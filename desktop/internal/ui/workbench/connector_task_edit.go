@@ -23,6 +23,10 @@ type connectorTaskEditor struct {
 	values, original, actionValues             map[string]string
 	action, problem                            string
 	repositoryLabels, originalRepositoryLabels []string
+	detail                                     *taskDetailUI
+	inventory                                  *connectorTaskDetailState
+	baseline                                   *common.WorkbenchTaskFieldInventory
+	scopeAccess                                taskSourceAccess
 }
 
 func (m *mockup) supportsConnectorEditor(task sourceObject) bool {
@@ -37,71 +41,130 @@ func (m *mockup) supportsConnectorEditor(task sourceObject) bool {
 }
 
 func (m *mockup) openConnectorTaskEditor(task sourceObject, action bool) {
-	if !m.supportsConnectorEditor(task) || m.sourceWritePending(task.ID) || m.serverTaskOperations[task.ID].SyncState == common.WorkbenchOperationNeedsReview {
+	if m.taskSourceUnconfirmed() || !m.supportsConnectorEditor(task) || m.sourceWritePending(task.ID) || m.serverTaskOperations[task.ID].SyncState == common.WorkbenchOperationNeedsReview {
 		return
 	}
 	p := &connectorTaskEditor{task: task, actionMode: action, loading: true, values: map[string]string{}, original: map[string]string{}, actionValues: map[string]string{}}
+	if m.isManagedConnector(task.Kind) {
+		p.detail = m.taskDetailUI(task.ID)
+		p.scopeAccess = taskScopeAccess(m.connectorParents, task.ConnectionID)
+	}
 	m.connectorTaskEditor = p
 	connectorUIRequest(m, "workbench.task.edit-metadata", map[string]string{"id": task.ID}, func(meta protocol.EditMetadataResult, err error) {
-		if m.connectorTaskEditor != p {
+		if m.connectorTaskEditor != p || !m.connectorEditorCurrent(p) {
 			return
 		}
 		p.loading = false
 		if err != nil {
-			p.problem = common.ProtocolError(err).Message
+			problem := common.ProtocolError(err)
+			p.problem = problem.Message
+			if p.detail != nil && (problem.Code == "FORBIDDEN" || problem.Code == "UNAUTHORIZED" || problem.Code == "NOT_FOUND") {
+				p.detail.sourceDenied = true
+				p.detail.invalidateFieldEvidence()
+				p.detail.connectorDetail = nil
+				m.connectorTaskEditor = nil
+			}
 			return
 		}
 		p.fields, p.actions = meta.Fields, meta.Actions
-		if task.Kind == managedGitHub {
-			p.repositoryLabels = slices.Clone(task.Labels)
-			var native protocol.FieldValue
-			var names []string
-			if json.Unmarshal([]byte(task.NativeFields["native.labels"]), &native) == nil && json.Unmarshal(native.Value, &names) == nil {
-				p.repositoryLabels = names
-			}
-			p.originalRepositoryLabels = slices.Clone(p.repositoryLabels)
-		}
 		if len(p.actions) > 0 {
 			p.action = p.actions[0].ID
+		}
+		if action {
+			return
+		}
+		if p.detail != nil && len(p.fields) != 0 {
+			p.loading = true
+			p.inventory = m.taskFieldInventoryState(&task, p.detail)
+			m.loadConnectorTaskSegment(task.ID, p.inventory, "")
+			return
 		}
 		for _, field := range p.fields {
 			value := taskEditorValue(task, field.ID)
 			p.values[field.ID], p.original[field.ID] = value, value
 		}
-		if !action && m.isManagedConnector(task.Kind) {
-			for _, field := range p.fields {
-				if field.ID == "description" {
-					p.loading = true
-					connectorUIRequest(m, "workbench.task.detail", map[string]string{"id": task.ID, "segment": "description"}, func(detail common.WorkbenchTaskDetail, err error) {
-						if m.connectorTaskEditor != p {
-							return
-						}
-						p.loading = false
-						if err != nil {
-							p.problem = common.ProtocolError(err).Message
-							p.fields = withoutDescription(p.fields)
-							return
-						}
-						if len(detail.Items) > 0 && detail.Items[0].Text != nil {
-							value := detailValue(protocol.FieldValue{Value: detail.Items[0].Text.Content})
-							p.values["description"], p.original["description"] = value, value
-						}
-					})
-					break
-				}
-			}
-		}
 	})
 }
 
-func withoutDescription(fields []protocol.FieldDefinition) []protocol.FieldDefinition {
-	out := make([]protocol.FieldDefinition, 0, len(fields))
-	for _, field := range fields {
-		if field.ID != "description" {
-			out = append(out, field)
-		}
+func (m *mockup) connectorEditorCurrent(p *connectorTaskEditor) bool {
+	if p.detail == nil {
+		return true
 	}
-	return out
+	if m.taskSourceUnconfirmed() || !m.supportsConnectorEditor(p.task) || p.detail.sourceDenied || p.detail.sourceTransportRetry != nil ||
+		m.taskDetails[p.task.ID] != p.detail ||
+		p.scopeAccess != taskScopeAccess(m.connectorParents, p.task.ConnectionID) ||
+		p.inventory != nil && p.detail.fieldInventory != p.inventory {
+		return false
+	}
+	return slices.ContainsFunc(m.objects, func(task sourceObject) bool {
+		return task.ID == p.task.ID && task.ConnectionID == p.task.ConnectionID &&
+			task.TargetVersion == p.task.TargetVersion && task.ConnectionVersion == p.task.ConnectionVersion
+	})
+}
+
+func readEditorLabels(value protocol.FieldValue) ([]string, bool) {
+	var labels []string
+	if value.Type != protocol.FieldLabels || json.Unmarshal(value.Value, &labels) != nil || labels == nil {
+		return nil, false
+	}
+	return labels, true
+}
+
+func (p *connectorTaskEditor) confirmInventory(inventory *common.WorkbenchTaskFieldInventory) bool {
+	if p.baseline != nil {
+		if !sameTaskFieldAuthorization(p.baseline, inventory) {
+			return false
+		}
+		for _, field := range p.fields {
+			if !protocol.FieldEqual(p.baseline.Common[field.ID], inventory.Common[field.ID]) {
+				return false
+			}
+		}
+		return true
+	}
+	p.baseline, p.loading = inventory, false
+	candidates := p.fields
+	p.fields = nil
+	for _, field := range candidates {
+		value, ok := inventory.Common[field.ID]
+		if !field.Writable || !ok || value.Type != field.Type {
+			continue
+		}
+		var text string
+		switch field.Type {
+		case protocol.FieldLabels:
+			labels, known := readEditorLabels(value)
+			if !known {
+				continue
+			}
+			if p.usesRepositoryLabels(field) {
+				p.repositoryLabels, p.originalRepositoryLabels = slices.Clone(labels), slices.Clone(labels)
+			} else {
+				text = strings.Join(labels, ", ")
+			}
+		case protocol.FieldAccounts:
+			var accounts []protocol.Option
+			if json.Unmarshal(value.Value, &accounts) != nil || accounts == nil {
+				continue
+			}
+			field.Options = append(slices.Clone(accounts), field.Options...)
+			for _, account := range accounts {
+				if text != "" {
+					text += ", "
+				}
+				text += optionCaption(account)
+			}
+		case protocol.FieldNumber, protocol.FieldDate, protocol.FieldText, protocol.FieldRichText:
+			if string(value.Value) != "null" {
+				text = detailValue(value)
+			}
+		default:
+			continue
+		}
+		p.fields = append(p.fields, field)
+		p.values[field.ID], p.original[field.ID] = text, text
+	}
+	return true
 }
 
 func taskEditorValue(task sourceObject, id string) string {
@@ -122,7 +185,7 @@ func taskEditorValue(task sourceObject, id string) string {
 	return ""
 }
 
-func connectorEditorValue(field protocol.FieldDefinition, value string, task sourceObject) (protocol.FieldValue, bool) {
+func connectorEditorValue(field protocol.FieldDefinition, value string) (protocol.FieldValue, bool) {
 	trimmed := strings.TrimSpace(value)
 	switch field.Type {
 	case protocol.FieldText:
@@ -149,16 +212,10 @@ func connectorEditorValue(field protocol.FieldDefinition, value string, task sou
 	case protocol.FieldLabels:
 		return protocol.Value(field.Type, splitValues(trimmed)), true
 	case protocol.FieldAccounts:
-		options := append([]protocol.Option{}, field.Options...)
-		var current protocol.FieldValue
-		var accounts []protocol.Option
-		if json.Unmarshal([]byte(task.NativeFields["native.assignees"]), &current) == nil && json.Unmarshal(current.Value, &accounts) == nil {
-			options = append(options, accounts...)
-		}
 		values := []protocol.Option{}
 		for _, name := range splitValues(trimmed) {
 			var chosen protocol.Option
-			for _, option := range options {
+			for _, option := range field.Options {
 				if strings.EqualFold(option.Label, name) || strings.EqualFold(option.ID, name) {
 					chosen = option
 					break
@@ -176,51 +233,17 @@ func connectorEditorValue(field protocol.FieldDefinition, value string, task sou
 }
 
 func (m *mockup) submitConnectorEditor(p *connectorTaskEditor) {
-	task := p.task
-	request := common.WorkbenchTaskWrite{RequestID: common.ID(), ConnectionID: task.ConnectionID, ConnectionVersion: task.ConnectionVersion, TargetVersion: task.TargetVersion, SourceObjectID: task.ID}
-	if p.actionMode {
-		request.Action = p.action
-		request.ActionFields = map[string]protocol.FieldValue{}
-		for _, action := range p.actions {
-			if action.ID != p.action {
-				continue
-			}
-			for _, field := range action.Required {
-				value, ok := connectorEditorValue(field, p.actionValues[field.ID], task)
-				if !ok || strings.TrimSpace(p.actionValues[field.ID]) == "" {
-					p.problem = tr("填写操作所需字段") + " · " + connectorRequiredFieldLabel(field)
-					return
-				}
-				request.ActionFields[field.ID] = value
-			}
-		}
-		if request.Action == "" {
-			return
-		}
-	} else {
-		request.Fields = map[string]protocol.FieldValue{}
-		for _, field := range p.fields {
-			if p.usesRepositoryLabels(field) {
-				if !slices.Equal(p.repositoryLabels, p.originalRepositoryLabels) {
-					request.Fields[field.ID] = protocol.Value(field.Type, append([]string{}, p.repositoryLabels...))
-				}
-				continue
-			}
-			if p.values[field.ID] == p.original[field.ID] {
-				continue
-			}
-			value, ok := connectorEditorValue(field, p.values[field.ID], task)
-			if !ok {
-				p.problem = tr("字段值无效") + " · " + fieldCaption(field.ID)
-				return
-			}
-			request.Fields[field.ID] = value
-		}
-		if len(request.Fields) == 0 {
-			m.connectorTaskEditor = nil
-			return
-		}
+	if !m.connectorEditorCurrent(p) || p.loading || p.saving || p.inventory != nil && currentFieldInventory(p.detail) == nil {
+		return
 	}
+	request, ok := p.editRequest()
+	if !ok {
+		if !p.actionMode && len(request.Fields) == 0 && p.problem == "" {
+			m.connectorTaskEditor = nil
+		}
+		return
+	}
+	task := p.task
 	if previous := m.liveTaskRequests[task.ID]; previous.RequestID != "" {
 		request.RequestID = previous.RequestID
 		if !reflect.DeepEqual(request, previous) {
@@ -252,11 +275,64 @@ func (m *mockup) submitConnectorEditor(p *connectorTaskEditor) {
 	})
 }
 
+func (p *connectorTaskEditor) editRequest() (common.WorkbenchTaskWrite, bool) {
+	task := p.task
+	request := common.WorkbenchTaskWrite{RequestID: common.ID(), ConnectionID: task.ConnectionID, ConnectionVersion: task.ConnectionVersion, TargetVersion: task.TargetVersion, SourceObjectID: task.ID}
+	if p.actionMode {
+		request.ActionFields = map[string]protocol.FieldValue{}
+		for _, action := range p.actions {
+			if action.ID != p.action {
+				continue
+			}
+			request.Action = action.ID
+			for _, field := range action.Required {
+				value, ok := connectorEditorValue(field, p.actionValues[field.ID])
+				if !ok || strings.TrimSpace(p.actionValues[field.ID]) == "" {
+					p.problem = tr("填写操作所需字段") + " · " + connectorRequiredFieldLabel(field)
+					return request, false
+				}
+				request.ActionFields[field.ID] = value
+			}
+		}
+		if request.Action == "" {
+			return request, false
+		}
+	} else {
+		request.Fields = map[string]protocol.FieldValue{}
+		for _, field := range p.fields {
+			if p.usesRepositoryLabels(field) {
+				if p.originalRepositoryLabels != nil && !slices.Equal(p.repositoryLabels, p.originalRepositoryLabels) {
+					request.Fields[field.ID] = protocol.Value(field.Type, append([]string{}, p.repositoryLabels...))
+				}
+				continue
+			}
+			if p.values[field.ID] == p.original[field.ID] {
+				continue
+			}
+			value, ok := connectorEditorValue(field, p.values[field.ID])
+			if !ok {
+				p.problem = tr("字段值无效") + " · " + fieldCaption(field.ID)
+				return request, false
+			}
+			request.Fields[field.ID] = value
+		}
+		if len(request.Fields) == 0 {
+			return request, false
+		}
+	}
+	return request, true
+}
+
 func (m *mockup) connectorTaskEditorDialog(c *ui.Context) {
 	p := m.connectorTaskEditor
 	if p == nil {
 		return
 	}
+	if !m.connectorEditorCurrent(p) {
+		m.connectorTaskEditor = nil
+		return
+	}
+	confirming := p.inventory != nil && p.inventory.loading
 	open := true
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
@@ -281,7 +357,10 @@ func (m *mockup) connectorTaskEditorDialog(c *ui.Context) {
 						}
 						return
 					}
-					if len(p.fields) == 0 && !p.loading {
+					if p.loading {
+						return
+					}
+					if len(p.fields) == 0 {
 						components.Muted(c.Key("empty"), tr("暂无可编辑字段"))
 					}
 					for _, field := range p.fields {
@@ -312,7 +391,7 @@ func (m *mockup) connectorTaskEditorDialog(c *ui.Context) {
 				if ui.Button(c.Key("cancel"), tr("取消")).Disabled(p.saving).Clicked() {
 					open = false
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("提交")).Disabled(p.loading || p.saving || p.actionMode && len(p.actions) == 0 || !p.actionMode && len(p.fields) == 0).Clicked() {
+				if ui.PrimaryButton(c.Key("save"), tr("提交")).Disabled(confirming || p.loading || p.saving || p.actionMode && len(p.actions) == 0 || !p.actionMode && len(p.fields) == 0).Clicked() {
 					m.submitConnectorEditor(p)
 				}
 			})

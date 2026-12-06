@@ -23,6 +23,7 @@ func (m *mockup) startLiveEvents() {
 	ctx, cancel := context.WithCancel(context.Background())
 	window.OnClosed(func() {
 		cancel()
+		m.endTaskSourceVisit()
 		m.invalidateTaskQuery()
 		m.stopPermissionRetry()
 		m.clearNowReviews()
@@ -68,6 +69,9 @@ func (m *mockup) receiveLiveDisconnect() {
 }
 
 func (m *mockup) receiveLiveEvent(event common.WorkbenchEvent) {
+	if event.Type == "snapshot" && m.liveLoaded {
+		m.setLiveStale(true)
+	}
 	m.invalidateTaskQuery()
 	if m.win != nil && !m.win.IsDestroyed() {
 		m.win.Invalidate()
@@ -333,6 +337,12 @@ func (m *mockup) refreshLiveWithDispatch(dispatch func(func())) {
 			}
 			if err == nil && (!m.liveLoaded || !reflect.DeepEqual(connections, m.liveConnections) || pluginsChanged || !reflect.DeepEqual(parents, m.connectorParents) || !reflect.DeepEqual(tasks, m.objects)) {
 				m.liveConnections = connections
+				if active := m.taskDetails[m.taskSourceDetailID]; active != nil &&
+					active.sourceAccess != taskScopeAccess(parents, active.sourceIdentity.scopeID) {
+					active.invalidateFieldEvidence()
+					active.connectorDetail = nil
+					active.sourceVisitNeedsConfirmation = true
+				}
 				m.connectorParents = parents
 				m.applyLive(connections, tasks)
 				m.win.Invalidate()

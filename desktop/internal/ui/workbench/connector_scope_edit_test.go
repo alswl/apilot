@@ -49,6 +49,11 @@ func TestConnectorTaskHeaderAboveDescription(t *testing.T) {
 			{TaskTopField: protocol.TaskTopField{ID: "flagged", Title: "Flagged"}, Value: protocol.Value(protocol.FieldBoolean, false)},
 			{TaskTopField: protocol.TaskTopField{ID: "estimate", Title: "Estimate"}, Value: protocol.Value(protocol.FieldNumber, 0)},
 		}}}
+	var rows []common.WorkbenchTaskInventoryField
+	for _, field := range detail.connectorHeader.page.TopFields {
+		rows = append(rows, testTaskInventoryField(field.ID, field.Title, field.Value))
+	}
+	setTestTaskInventory(m, &task, rows)
 	view := ui.NewTester(func(c *ui.Context) { m.connectorTaskHeader(c, &task, true) }, 680, 580)
 	for _, label := range []string{"Task Reporting", "tier-2", "false", "0", m.connectionName(task.ConnectionID)} {
 		if !view.HasText(label) {

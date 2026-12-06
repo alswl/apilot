@@ -42,6 +42,7 @@ type Service struct {
 	workbenchWatchWake    chan struct{}
 	readProgress          sync.Map // attempt ID to common.WorkbenchReadProgress
 	operationNotes        workbenchNoteGates
+	connectorDetailReads  workbenchNoteGates
 	operationRunning      map[string]bool
 	githubRate            *integrations.WorkbenchGitHubRate
 	githubCredentialMu    sync.Mutex

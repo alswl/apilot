@@ -229,7 +229,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 				title.Focus()
 				m.layout.focusDetail = false
 			}
-			if m.inspector && m.activeTaskQuery() != nil && title.Shortcut(0, ui.KeyEscape) {
+			if m.inspector && m.activeTaskQuery() != nil && m.activeDetailFieldEditor() == nil && title.Shortcut(0, ui.KeyEscape) {
 				m.escapeTaskDetail()
 				c.Invalidate()
 			}
@@ -238,7 +238,10 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 			}
 		})
 		ui.Row(c.Key("actions")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			caption := displayTaskID(*object) + " · " + m.taskStateLabel(*object)
+			caption := displayTaskID(*object)
+			if m.live == nil {
+				caption += " · " + m.taskStateLabel(*object)
+			}
 			if object.Mode == "mock" {
 				caption += " · " + tr("模拟数据")
 			}

@@ -41,6 +41,7 @@ func (c fixtureConfig) detail(p protocol.DetailParams) (any, *protocol.RPCError)
 		return nil, protocol.Problem(kind, "object", "Fixture detail unavailable")
 	}
 	record := fixtureCurrent(p.ScopeRef, p.SourceID)
+	c.addInventoryFields(&record, p.ScopeContext)
 	if c.RemovedField != "" {
 		delete(record.Fields, c.RemovedField)
 	}
@@ -75,4 +76,30 @@ func fixtureDetailPage(p protocol.DetailParams, record protocol.SourceRecord) (a
 		return nil, protocol.Problem(protocol.InvalidConfig, "object", "Unknown detail segment")
 	}
 	return page, nil
+}
+
+// These unmapped synthetic fields exercise inventory disclosure independently
+// of the Connector's synchronized common projections.
+func fixtureInventoryDefinitions(labelOverride *string) []protocol.FieldDefinition {
+	label := "Inventory note"
+	if labelOverride != nil {
+		label = *labelOverride
+	}
+	return []protocol.FieldDefinition{
+		{ID: "inventory_note", Label: label, Type: protocol.FieldText},
+		{ID: "inventory_zero", Label: "Inventory zero", Type: protocol.FieldNumber},
+		{ID: "inventory_false", Label: "Inventory false", Type: protocol.FieldBoolean},
+		{ID: "inventory_empty", Label: "Inventory empty", Type: protocol.FieldText},
+		{ID: "inventory_missing", Label: "Inventory missing", Type: protocol.FieldText},
+	}
+}
+
+func (c fixtureConfig) addInventoryFields(record *protocol.SourceRecord, scope protocol.ScopeContext) {
+	if !c.InventoryFixture {
+		return
+	}
+	record.Fields["inventory_note"] = protocol.Value(protocol.FieldText, scope.AccountRef+"/"+scope.ScopeRef+"/"+record.SourceID)
+	record.Fields["inventory_zero"] = protocol.Value(protocol.FieldNumber, 0)
+	record.Fields["inventory_false"] = protocol.Value(protocol.FieldBoolean, false)
+	record.Fields["inventory_empty"] = protocol.Value(protocol.FieldText, "")
 }

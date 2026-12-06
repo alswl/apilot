@@ -17,6 +17,8 @@ import (
 )
 
 type fixtureConfig struct {
+	InventoryBarrier  bool   `json:"inventory_barrier"`
+	InventoryFixture  bool   `json:"inventory_fixture"`
 	CloseBeforeSubmit string `json:"close_before_submit"`
 	FullOnlyScope     string `json:"full_only_scope"`
 	TemporaryScope    string `json:"temporary_scope"`
@@ -34,6 +36,14 @@ type fixtureConfig struct {
 	FailSecondPage    string `json:"fail_second_page"`
 	UnverifiedScope   string `json:"unverified_scope"`
 	EmptyScope        string `json:"empty_scope"`
+
+	InventoryCatalogStatus protocol.FieldCatalogStatus `json:"inventory_catalog_status"`
+	CatalogHiddenField     string                      `json:"catalog_hidden_field"`
+
+	InventoryCatalogEmpty bool `json:"inventory_catalog_empty"`
+
+	InventoryLabel       *string `json:"inventory_label"`
+	InventoryHideCatalog bool    `json:"inventory_hide_catalog"`
 }
 
 const fixtureEndpoint = "fixture.local"
@@ -207,7 +217,20 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		if problem := config.checkScope(p); problem != nil {
 			return nil, problem
 		}
+		if config.InventoryCatalogEmpty {
+			return protocol.FieldCatalog{CatalogStatus: config.InventoryCatalogStatus, Fields: []protocol.FieldDefinition{}}, nil
+		}
 		catalog := fixtureCatalog()
+		catalog.CatalogStatus = config.InventoryCatalogStatus
+		if config.InventoryFixture {
+			catalog.Fields = append(catalog.Fields, fixtureInventoryDefinitions(config.InventoryLabel)...)
+			if config.InventoryHideCatalog {
+				catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == "inventory_note" })
+			}
+		}
+		if config.CatalogHiddenField != "" {
+			catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == config.CatalogHiddenField })
+		}
 		if config.RemovedField != "" {
 			catalog.Fields = slices.DeleteFunc(catalog.Fields, func(f protocol.FieldDefinition) bool { return f.ID == config.RemovedField })
 			for id, rule := range catalog.Defaults {
@@ -221,6 +244,22 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		var p protocol.DetailParams
 		if problem := protocol.DecodeParams(req, &p); problem != nil {
 			return nil, problem
+		}
+		if config.InventoryBarrier && p.Segment == "fields" {
+			dir := os.Getenv("APILOT_CONNECTOR_DATA_DIR")
+			if err := os.WriteFile(filepath.Join(dir, "inventory-entered"), nil, 0600); err != nil {
+				return nil, protocol.Problem(protocol.Temporary, "", "Fixture barrier unavailable")
+			}
+			for {
+				if _, err := os.Stat(filepath.Join(dir, "inventory-release")); err == nil {
+					break
+				}
+				select {
+				case <-ctx.Done():
+					return nil, protocol.Problem(protocol.Temporary, "", "Fixture barrier cancelled")
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
 		}
 		return config.detail(p)
 	case protocol.Sync:
@@ -245,6 +284,7 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 			}
 			if p.ScopeRef != config.EmptyScope && (id == "1" || id == "2") {
 				record := fixtureSyncRecord(p.ScopeRef, id, p.Fields)
+				config.addInventoryFields(&record, p.ScopeContext)
 				resolved.Status, resolved.Record = "present", &record
 				result.Usage.Received++
 			}
@@ -257,7 +297,8 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 }
 
 func (c fixtureConfig) checkAccount(account, endpoint string) *protocol.RPCError {
-	if account != c.Account || endpoint != fixtureEndpoint {
+	allowedAccount := account == c.Account || c.InventoryFixture && (account == "inventory-a" || account == "inventory-b")
+	if !allowedAccount || endpoint != fixtureEndpoint {
 		return protocol.Problem(protocol.AuthRequired, "account", "Fixture authorization is unavailable")
 	}
 	return nil
@@ -332,13 +373,13 @@ func (c fixtureConfig) sync(p protocol.SyncParams) (any, *protocol.RPCError) {
 	switch {
 	case p.Mode == "delta":
 		for _, id := range []string{"1", "2"} {
-			record := fixtureSyncRecord(p.ScopeRef, id, p.Fields)
+			record := c.syncRecord(p, id)
 			if record.SourceVersion != "v1" && record.UpdatedAt.After(previous) && !record.UpdatedAt.After(watermark) {
 				result.Records = append(result.Records, record)
 			}
 		}
 	case p.Page == "":
-		result.Records = append(result.Records, fixtureSyncRecord(p.ScopeRef, "1", p.Fields))
+		result.Records = append(result.Records, c.syncRecord(p, "1"))
 		result.NextPage, result.Coverage, result.NextCheckpoint = "second@"+watermark.Format(time.RFC3339Nano), "", ""
 	case strings.HasPrefix(p.Page, "second@"):
 		from, err := time.Parse(time.RFC3339Nano, strings.TrimPrefix(p.Page, "second@"))
@@ -351,7 +392,7 @@ func (c fixtureConfig) sync(p protocol.SyncParams) (any, *protocol.RPCError) {
 			return nil, problem
 		}
 		result.NextCheckpoint = checkpoint + "@" + from.Format(time.RFC3339Nano)
-		result.Records = append(result.Records, fixtureSyncRecord(p.ScopeRef, "2", p.Fields))
+		result.Records = append(result.Records, c.syncRecord(p, "2"))
 	default:
 		return nil, protocol.Problem(protocol.InvalidConfig, "scope", "Unknown fixture sync page")
 	}
@@ -403,5 +444,11 @@ func fixtureSyncRecord(scope, id string, fields []string) protocol.SourceRecord 
 			}
 		}
 	}
+	return record
+}
+
+func (c fixtureConfig) syncRecord(p protocol.SyncParams, id string) protocol.SourceRecord {
+	record := fixtureSyncRecord(p.ScopeRef, id, p.Fields)
+	c.addInventoryFields(&record, p.ScopeContext)
 	return record
 }

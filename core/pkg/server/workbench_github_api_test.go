@@ -289,6 +289,9 @@ func TestWorkbenchHTTPGitHubRepositoryLifecycle(t *testing.T) {
 		_, err := remote.WorkbenchTask(created.ID)
 		return err != nil && common.ProtocolError(err).Code == "NOT_FOUND"
 	})
+	if hidden, err := s.WorkbenchConnectorTaskDetail(t.Context(), created.ID, "field_inventory", "", firstConn.ID); err == nil || hidden.Inventory != nil {
+		t.Fatalf("revoked built-in inventory: %+v %v", hidden, err)
+	}
 	if _, err := remote.WorkbenchTaskOperationReceipt("create"); err == nil || common.ProtocolError(err).Code != "NOT_FOUND" {
 		t.Fatalf("revoked receipt is still visible: %v", err)
 	}

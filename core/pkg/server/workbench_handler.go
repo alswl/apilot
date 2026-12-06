@@ -59,7 +59,7 @@ func dispatchWorkbench(s *services.Service, r Request) (any, error) {
 		if err := decode(r.Params, &q); err != nil {
 			return nil, err
 		}
-		return s.WorkbenchTasks(q)
+		return s.WorkbenchTasksForDisclosure(q)
 	case "workbench.task.show", "workbench.sync.show", "workbench.connection.show", "workbench.sync.run", "workbench.connection.remove":
 		var p struct {
 			ID string `json:"id"`
@@ -71,7 +71,7 @@ func dispatchWorkbench(s *services.Service, r Request) (any, error) {
 			return nil, common.Err("INVALID_ARGUMENT", "ID is required")
 		}
 		if r.Method == "workbench.task.show" {
-			return s.WorkbenchTask(p.ID)
+			return s.WorkbenchTaskForDisclosure(p.ID)
 		}
 		switch r.Method {
 		case "workbench.sync.run":

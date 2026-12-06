@@ -12,9 +12,11 @@ func githubCatalog() protocol.FieldCatalog {
 		{ID: "body", Label: "Body", Type: protocol.FieldRichText, Writable: true},
 		{ID: "assignees", Label: "Assignees", Type: protocol.FieldAccounts, Writable: true},
 		{ID: "labels", Label: "Source labels", Type: protocol.FieldLabels, Writable: true},
+		{ID: "status", Label: "Status", Type: protocol.FieldText},
 		{ID: "state_reason", Label: "State reason", Type: protocol.FieldText},
 	}
 	return protocol.FieldCatalog{Fields: fields, Defaults: map[string]protocol.MappingRule{
+		"state": {Field: "status", Values: map[string]string{"open": "open", "done": "done", "cancelled": "cancelled", "unknown": "unknown"}},
 		"title": {Field: "title", Write: true}, "description": {Field: "body", Write: true},
 		"assignees": {Field: "assignees", Write: true}, "labels": {Field: "labels", Write: true},
 	}}

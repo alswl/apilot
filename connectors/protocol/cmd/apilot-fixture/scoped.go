@@ -315,7 +315,30 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 		}
 		return result, nil
 	case protocol.FieldsDescribe:
-		return fixtureCatalog(), nil
+		catalog := fixtureCatalog()
+		if scopedEditFixture() {
+			mode, _ := os.ReadFile(filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "top-fields-page-mode"))
+			switch string(mode) {
+			case "empty-catalog":
+				return protocol.FieldCatalog{Fields: []protocol.FieldDefinition{}}, nil
+			case "catalog-null":
+				return protocol.FieldCatalog{}, nil
+			case "catalog-unsupported":
+				return nil, protocol.Problem(protocol.Unsupported, "scope", "Synthetic catalog unavailable")
+			}
+			catalog.Fields = append(catalog.Fields,
+				protocol.FieldDefinition{ID: "reporting_project", Label: "Reporting project", Type: protocol.FieldOption},
+				protocol.FieldDefinition{ID: "external_tier", Label: "Tier", Type: protocol.FieldOption},
+				protocol.FieldDefinition{ID: "flagged", Label: "Flagged", Type: protocol.FieldBoolean},
+				protocol.FieldDefinition{ID: "estimate", Label: "Estimate", Type: protocol.FieldNumber},
+			)
+			if string(mode) == "catalog-hide-tier" {
+				catalog.Fields = slices.DeleteFunc(catalog.Fields, func(field protocol.FieldDefinition) bool {
+					return field.ID == "external_tier"
+				})
+			}
+		}
+		return catalog, nil
 	case protocol.TaskDetail, protocol.EditMetadata:
 		var p protocol.DetailParams
 		if err := protocol.DecodeParams(req, &p); err != nil {
@@ -420,6 +443,9 @@ func scopedTopFieldsFixturePage(p protocol.DetailParams, record protocol.SourceR
 	case "tier":
 		if string(mode) == "temporary" {
 			return nil, protocol.Problem(protocol.Temporary, "object", "Synthetic detail unavailable")
+		}
+		if string(mode) == "duplicate" {
+			page.Fields["estimate"] = protocol.Value(protocol.FieldNumber, 99)
 		}
 		if string(mode) == "mixed" {
 			page.Version += "-changed"

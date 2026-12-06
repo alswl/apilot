@@ -196,6 +196,13 @@ func TestWorkbenchTaskQuerySyntaxConnectors(t *testing.T) {
 	check(input, 1, obsidian.ID)
 	input.SourceIDs = []string{obsidian.ConnectionID}
 	input.Display = common.WorkbenchQueryDisplay{Fields: []string{"native.file", "native.path", "native.section"}, SortBy: "native.path"}
+	for _, candidate := range []common.WorkbenchTask{obsidian, byTitle["Done"]} {
+		inventory, err := s.WorkbenchConnectorTaskDetail(t.Context(), candidate.ID, "field_inventory", "", candidate.ConnectionID)
+		if err != nil || inventory.Inventory == nil || inventory.Inventory.Evidence != "source_snapshot" ||
+			len(inventory.Inventory.Fields) == 0 || inventory.Inventory.Common["title"].Type == "" {
+			t.Fatalf("built-in inventory for %s: %+v %v", candidate.Kind, inventory, err)
+		}
+	}
 	layout := check(input, 1, obsidian.ID)
 	for _, key := range []string{"file", "path", "section"} {
 		if !slices.ContainsFunc(layout.Sources, func(source common.WorkbenchQuerySource) bool {

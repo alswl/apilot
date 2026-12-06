@@ -66,8 +66,8 @@ func TestWorkbenchRemainingMVPProjectionDetailsMapping(t *testing.T) {
 	api, config, id, scopes := prepareRemainingMVP(t)
 	pay, ops := scopes["PAY"].ScopeID, scopes["OPS"].ScopeID
 	page := api.scopeTasks(pay)
-	if page.Total != 2 || page.Items[0].NativeID != "PAY-1" || page.Items[0].DueDate != "2026-12-15" ||
-		page.Items[1].DueDate != "" || page.Items[1].Priority == nil || *page.Items[1].Priority != 2 {
+	if page.Total != 2 || page.Items[0].NativeID != "PAY-1" || page.Items[0].DueDate != "" ||
+		page.Items[1].DueDate != "" || page.Items[1].Priority != nil {
 		t.Fatalf("scope projection: %+v", page)
 	}
 	first, second := page.Items[0].ID, page.Items[1].ID
@@ -112,17 +112,25 @@ func TestWorkbenchRemainingMVPProjectionDetailsMapping(t *testing.T) {
 		}
 	}
 	writeUC01JSON(t, config, map[string]any{"detail_error": "temporary"})
-	detail = common.WorkbenchTaskDetail{}
-	api.call(http.MethodGet, "/tasks/"+first+"/detail?segment=history", nil, &detail)
-	if !detail.Cached || len(detail.Items) != 1 {
-		t.Fatalf("cache fallback: %+v", detail)
+	temporary := httptest.NewRequest(http.MethodGet, workbenchPath+"/tasks/"+first+"/detail?segment=history", nil)
+	temporary.Header.Set(common.WorkbenchAPIVersionHeader, common.WorkbenchAPIVersion)
+	unavailable := httptest.NewRecorder()
+	api.handler.ServeHTTP(unavailable, temporary)
+	if unavailable.Code != http.StatusServiceUnavailable || strings.Contains(unavailable.Body.String(), `"items":`) {
+		t.Fatalf("live detail unavailable: %d %s", unavailable.Code, unavailable.Body.String())
 	}
 	writeUC01JSON(t, config, map[string]any{})
 
 	rule := common.WorkbenchMappingInput{Revision: 0, TaskID: first, Rules: map[string]protocol.MappingRule{"due_date": {Field: "promised", Write: true}}}
+	dueDate := func(task, scope string) string {
+		t.Helper()
+		var live common.WorkbenchTaskDetail
+		api.call(http.MethodGet, "/tasks/"+task+"/detail?segment=field_inventory&scope_id="+scope, nil, &live)
+		return string(live.Inventory.Common["due_date"].Value)
+	}
 	var mapped common.WorkbenchMappingResult
 	api.call(http.MethodPost, "/connections/"+pay+"/mapping/preview", rule, &mapped)
-	if mapped.Sample == nil || mapped.Sample.DueDate != "2026-12-01" || len(mapped.Issues) > 0 || api.task(first).DueDate != "2026-12-15" {
+	if mapped.Sample == nil || mapped.Sample.DueDate != "2026-12-01" || len(mapped.Issues) > 0 || dueDate(first, pay) != `"2026-12-15"` {
 		t.Fatalf("mapping preview: %+v", mapped)
 	}
 	api.call(http.MethodPut, "/connections/"+pay+"/mapping", rule, &mapped)
@@ -132,7 +140,7 @@ func TestWorkbenchRemainingMVPProjectionDetailsMapping(t *testing.T) {
 	api.done(id, func(items map[string]common.WorkbenchConnectorScopeOverview) bool {
 		return items["PAY"].LastRun.Trigger == "mapping"
 	})
-	if api.task(first).DueDate != "2026-12-01" || api.task(second).DueDate != "2026-12-01" || api.scopeTasks(ops).Items[0].DueDate != "2026-12-15" {
+	if dueDate(first, pay) != `"2026-12-01"` || dueDate(second, pay) != `"2026-12-01"` || dueDate(api.scopeTasks(ops).Items[0].ID, ops) != `"2026-12-15"` {
 		t.Fatal("mapping crossed scope or lost task identity")
 	}
 	writeUC01JSON(t, config, map[string]any{"removed_field": "promised"})
@@ -163,7 +171,7 @@ func TestWorkbenchRemainingMVPProjectionDetailsMapping(t *testing.T) {
 }
 
 func TestWorkbenchMappedDescriptionUsesSameSourceFieldForReadAndWrite(t *testing.T) {
-	api, _, _, scopes := prepareRemainingMVP(t)
+	api, config, _, scopes := prepareRemainingMVP(t)
 	scope := scopes["PAY"].ScopeID
 	task := api.scopeTasks(scope).Items[0]
 	mapping := common.WorkbenchMappingInput{TaskID: task.ID, Rules: map[string]protocol.MappingRule{
@@ -190,6 +198,27 @@ func TestWorkbenchMappedDescriptionUsesSameSourceFieldForReadAndWrite(t *testing
 		Fields: map[string]protocol.FieldValue{"description": protocol.Value(protocol.FieldRichText, "Changed notes")},
 	}, "confirmed")
 	checkDetail(`"Changed notes"`)
+	writeUC01JSON(t, config, map[string]any{"catalog_hidden_field": "notes"})
+	path := workbenchPath + "/tasks/" + task.ID + "/detail?segment=description&scope_id=" + scope
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set(common.WorkbenchAPIVersionHeader, common.WorkbenchAPIVersion)
+	recorder := httptest.NewRecorder()
+	api.handler.ServeHTTP(recorder, req)
+	if recorder.Code != http.StatusConflict || strings.Contains(recorder.Body.String(), "Changed notes") {
+		t.Fatalf("catalog-hidden mapped description: %d %s", recorder.Code, recorder.Body.String())
+	}
+	var metadata protocol.EditMetadataResult
+	api.call(http.MethodGet, "/tasks/"+task.ID+"/edit-metadata", nil, &metadata)
+	for _, field := range metadata.Fields {
+		if field.ID == "description" {
+			t.Fatal("catalog-hidden body remained editable")
+		}
+	}
+	mapping.Revision = 1
+	api.call(http.MethodPost, "/connections/"+scope+"/mapping/preview", mapping, &preview)
+	if preview.Sample == nil || preview.Sample.Summary != "" || len(preview.Sample.NativeFields) != 0 {
+		t.Fatalf("mapping preview disclosed a hidden source value: %+v", preview.Sample)
+	}
 }
 
 func TestWorkbenchStaleFieldPatchReturnsDurableConflict(t *testing.T) {
@@ -230,9 +259,14 @@ func TestWorkbenchRemainingMVPWritesAndActions(t *testing.T) {
 	}
 	confirmed := api.submit(write, "confirmed")
 	got := api.task(task.ID)
-	if confirmed.SourceObjectID != task.ID || got.Title != "Edited title" || len(got.Assignees) != 1 || got.Assignees[0] != "Bob" ||
-		got.Priority == nil || *got.Priority != 1 || got.DueDate != "2026-12-20" || len(got.Labels) != 1 || got.Labels[0] != "new" {
-		t.Fatalf("confirmation: %+v %+v", confirmed, got)
+	var inventory common.WorkbenchTaskDetail
+	api.call(http.MethodGet, "/tasks/"+task.ID+"/detail?segment=field_inventory&scope_id="+task.ConnectionID, nil, &inventory)
+	live := inventory.Inventory.Common
+	if confirmed.SourceObjectID != task.ID || got.Title != "Edited title" ||
+		!protocol.FieldEqual(live["assignees"], protocol.Value(protocol.FieldAccounts, []protocol.Option{{ID: "bob", Label: "Bob"}})) ||
+		string(live["priority"].Value) != "1" || string(live["due_date"].Value) != `"2026-12-20"` ||
+		string(live["labels"].Value) != `["new"]` {
+		t.Fatalf("edited task: %+v / %+v", got, live)
 	}
 	var description common.WorkbenchTaskDetail
 	api.call(http.MethodGet, "/tasks/"+task.ID+"/detail?segment=description", nil, &description)
@@ -481,5 +515,47 @@ func TestWorkbenchStaleActionAfterSyncReturnsDurableConflict(t *testing.T) {
 	api.call(http.MethodGet, "/task-operations/"+stale.RequestID, nil, &stored)
 	if stored.SyncState != "conflict" || stored.Conflict == nil || api.task(old.ID).TargetVersion != synced.TargetVersion {
 		t.Fatalf("terminal conflict was not preserved: %+v", stored)
+	}
+}
+
+func TestTaskDetail164ScopedEditInputsAndListState(t *testing.T) {
+	api, config, _, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"].ScopeID
+	page := api.scopeTasks(scope)
+	task := page.Items[1]
+	if task.State != "open" || len(task.Labels) != 0 {
+		t.Fatalf("list state or snapshot disclosure changed: %+v", task)
+	}
+	path := "/tasks/" + task.ID
+	if snapshot := api.task(task.ID); snapshot.State != "open" || len(snapshot.Labels) != 0 {
+		t.Fatalf("indexed single-task state or snapshot disclosure changed: %+v", snapshot)
+	}
+	read := func() (common.WorkbenchTaskDetail, protocol.EditMetadataResult) {
+		t.Helper()
+		var detail common.WorkbenchTaskDetail
+		var meta protocol.EditMetadataResult
+		api.call(http.MethodGet, path+"/detail?segment=field_inventory&scope_id="+scope, nil, &detail)
+		api.call(http.MethodGet, path+"/edit-metadata", nil, &meta)
+		return detail, meta
+	}
+	writable := func(meta protocol.EditMetadataResult, id string) bool {
+		for _, field := range meta.Fields {
+			if field.ID == id {
+				return field.Writable
+			}
+		}
+		return false
+	}
+	detail, meta := read()
+	current := detail.Inventory.Common
+	if string(current["labels"].Value) != `["fixture"]` || !writable(meta, "labels") ||
+		string(current["due_date"].Value) != "null" || !writable(meta, "due_date") ||
+		string(current["state"].Value) != `"open"` {
+		t.Fatalf("current editable inputs or confirmed unset date lost: %+v / %+v", current, meta)
+	}
+	writeUC01JSON(t, config, map[string]any{"catalog_hidden_field": "labels"})
+	detail, meta = read()
+	if _, ok := detail.Inventory.Common["labels"]; ok || writable(meta, "labels") {
+		t.Fatalf("removed labels still disclosed or editable: %+v / %+v", detail.Inventory, meta)
 	}
 }
