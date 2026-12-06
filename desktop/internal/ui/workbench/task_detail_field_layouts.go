@@ -86,6 +86,7 @@ func (s *detailFieldLayoutStore) load(dir string) {
 }
 
 var errDetailFieldLayoutChanged = errors.New("task detail layout changed")
+var errDetailFieldLayoutSync = errors.New("task detail layout directory sync failed")
 
 func (s *detailFieldLayoutStore) save(key string, revision uint64, slots []detailFieldSlot) error {
 	if s.path == "" {
@@ -115,6 +116,17 @@ func (s *detailFieldLayoutStore) save(key string, revision uint64, slots []detai
 		s.value = saved
 		return errDetailFieldLayoutChanged
 	}
+	if current := saved.Layouts[key]; revision != 0 && slices.Equal(current.Slots, slots) {
+		parent, err := os.Open(dir)
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(parent.Sync(), parent.Close()); err != nil {
+			return errors.Join(errDetailFieldLayoutSync, err)
+		}
+		s.value, s.problem = saved, ""
+		return nil
+	}
 	saved.Layouts[key] = detailFieldLayout{Revision: revision + 1, Slots: slices.Clone(slots)}
 	tmp, err := os.CreateTemp(dir, ".task-detail-layouts-*.json")
 	if err != nil {
@@ -128,9 +140,18 @@ func (s *detailFieldLayoutStore) save(key string, revision uint64, slots []detai
 	if err := errors.Join(writeErr, tmp.Close()); err != nil {
 		return err
 	}
+	parent, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
 	if err := os.Rename(tmp.Name(), s.path); err != nil {
+		parent.Close()
 		return fmt.Errorf("save task detail layouts: %w", err)
 	}
 	s.value, s.problem = saved, ""
+	if err := errors.Join(parent.Sync(), parent.Close()); err != nil {
+		// Rename committed the new revision. Keep memory aligned with the file.
+		return errors.Join(errDetailFieldLayoutSync, err)
+	}
 	return nil
 }

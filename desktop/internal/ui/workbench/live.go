@@ -69,8 +69,8 @@ func (m *mockup) receiveLiveDisconnect() {
 }
 
 func (m *mockup) receiveLiveEvent(event common.WorkbenchEvent) {
-	if detail := m.taskDetails[m.taskSourceDetailID]; detail != nil {
-		detail.invalidateFieldEvidence()
+	if event.Type == "snapshot" && m.liveLoaded {
+		m.setLiveStale(true)
 	}
 	m.invalidateTaskQuery()
 	if m.win != nil && !m.win.IsDestroyed() {
@@ -337,6 +337,12 @@ func (m *mockup) refreshLiveWithDispatch(dispatch func(func())) {
 			}
 			if err == nil && (!m.liveLoaded || !reflect.DeepEqual(connections, m.liveConnections) || pluginsChanged || !reflect.DeepEqual(parents, m.connectorParents) || !reflect.DeepEqual(tasks, m.objects)) {
 				m.liveConnections = connections
+				if active := m.taskDetails[m.taskSourceDetailID]; active != nil &&
+					active.sourceAccess != taskScopeAccess(parents, active.sourceIdentity.scopeID) {
+					active.invalidateFieldEvidence()
+					active.connectorDetail = nil
+					active.sourceVisitNeedsConfirmation = true
+				}
 				m.connectorParents = parents
 				m.applyLive(connections, tasks)
 				m.win.Invalidate()

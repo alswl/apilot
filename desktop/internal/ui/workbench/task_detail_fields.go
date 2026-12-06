@@ -145,6 +145,7 @@ func (detail *taskDetailUI) invalidateFieldEvidence() {
 		detail.fieldTimer.Stop()
 		detail.fieldTimer = nil
 	}
+	detail.closeFieldEditor()
 	detail.fieldInventory, detail.connectorHeader, detail.sourceSegments = nil, nil, nil
 	detail.sourceTransportRetry = nil
 }
@@ -160,7 +161,8 @@ func (m *mockup) scheduleFieldRefresh(taskID string, detail *taskDetailUI, state
 	detail.fieldTimer = time.AfterFunc(15*time.Second, func() {
 		mygo.RunOnMain(func() {
 			if m.win == window && !window.IsDestroyed() && m.taskSourceDetailID == taskID && detail.fieldInventory == state {
-				detail.invalidateFieldEvidence()
+				detail.fieldTimer = nil
+				m.loadConnectorTaskSegment(taskID, state, "")
 				window.Invalidate()
 			}
 		})
@@ -280,8 +282,11 @@ func (m *mockup) taskFieldEditor(c *ui.Context, detail *taskDetailUI, draft *det
 				err := m.detailFieldLayouts.save(key, draft.revision, draft.slots)
 				switch {
 				case errors.Is(err, errDetailFieldLayoutChanged):
-					detail.closeFieldEditor()
-					detail.fieldProblem = tr("字段布局已变化，请重新编辑")
+					draft.revision = m.detailFieldLayouts.value.Layouts[key].Revision
+					detail.fieldProblem = tr("字段布局已变化，请检查草稿后再次保存")
+				case errors.Is(err, errDetailFieldLayoutSync):
+					draft.revision = m.detailFieldLayouts.value.Layouts[key].Revision
+					detail.fieldProblem = tr("字段布局已写入，但未能同步目录。请重试保存。")
 				case err != nil:
 					detail.fieldProblem = tr("无法保存字段布局")
 				default:

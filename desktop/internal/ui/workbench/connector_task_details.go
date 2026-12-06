@@ -63,30 +63,38 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 	if err != nil {
 		problem := common.ProtocolError(err)
 		state.problem = problem.Message
-		if m.live != nil {
-			if state != detail.fieldInventory {
-				header := state == detail.connectorHeader
-				section := detail.sourceSegments[state.segment] == state
-				detail.invalidateFieldEvidence()
-				if header {
-					detail.connectorHeader = state
-				}
-				if section {
-					detail.sourceSegments = map[string]*connectorTaskDetailState{state.segment: state}
-				}
-			} else {
-				detail.connectorHeader, detail.sourceSegments = nil, nil
-			}
-		}
 		switch problem.Code {
 		case "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND":
 			detail.sourceDenied = true
-			detail.sourceTransportRetry = nil
 			detail.invalidateFieldEvidence()
-			detail.closeFieldEditor()
 			detail.connectorDetail = nil
 		case "IPC_TIMEOUT", "IPC_UNAVAILABLE":
+			detail.invalidateFieldEvidence()
+			detail.connectorDetail = nil
+			detail.sourceVisitNeedsConfirmation = true
 			detail.sourceTransportRetry = state
+			switch state.segment {
+			case "field_inventory":
+				detail.fieldInventory = state
+			case "top_fields":
+				detail.connectorHeader = state
+			case "description":
+				detail.connectorDetail = state
+			default:
+				detail.sourceSegments = map[string]*connectorTaskDetailState{state.segment: state}
+			}
+		default:
+			if state == detail.fieldInventory {
+				detail.closeFieldEditor()
+				detail.connectorDetail, detail.sourceSegments = nil, nil
+				if header := detail.connectorHeader; header != nil && (header.loading || header.problem == "") {
+					detail.connectorHeader = nil
+				}
+			} else if cursor != "" && detail.sourceSegments[state.segment] == state {
+				detail.invalidateFieldEvidence()
+				detail.connectorDetail = nil
+				detail.sourceSegments = map[string]*connectorTaskDetailState{state.segment: state}
+			}
 		}
 		state.page, state.cursors = common.WorkbenchTaskDetail{}, nil
 		return
@@ -105,13 +113,40 @@ func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskD
 		}
 		value = mergeTaskDetailPages(state.page, value)
 	}
-	state.page = value
 	if state == detail.fieldInventory {
+		previous := state.page.Inventory
+		if previous != nil && !sameTaskFieldAuthorization(previous, value.Inventory) {
+			detail.closeFieldEditor()
+			detail.connectorHeader, detail.connectorDetail, detail.sourceSegments = nil, nil, nil
+			detail.sourceVisitNeedsConfirmation = true
+		}
 		m.scheduleFieldRefresh(taskID, detail, state)
 	}
+	state.page = value
 	if detail.sourceTransportRetry == state {
 		detail.sourceTransportRetry = nil
 	}
+}
+
+func sameTaskFieldAuthorization(previous, next *common.WorkbenchTaskFieldInventory) bool {
+	if previous.AuthorizationGeneration != next.AuthorizationGeneration ||
+		previous.Namespace != next.Namespace || previous.SchemaVersion != next.SchemaVersion ||
+		previous.OriginalsComplete != next.OriginalsComplete {
+		return false
+	}
+	for id, old := range previous.Common {
+		if current, ok := next.Common[id]; !ok || current.Type != old.Type {
+			return false
+		}
+	}
+	contains := func(before, after []common.WorkbenchTaskInventoryField) bool {
+		return !slices.ContainsFunc(before, func(field common.WorkbenchTaskInventoryField) bool {
+			return !slices.ContainsFunc(after, func(current common.WorkbenchTaskInventoryField) bool {
+				return current.ID == field.ID && current.Value.Type == field.Value.Type
+			})
+		})
+	}
+	return contains(previous.Originals, next.Originals) && contains(previous.Fields, next.Fields)
 }
 
 func validTaskFieldInventory(taskID string, state *connectorTaskDetailState, value common.WorkbenchTaskDetail) bool {
@@ -192,7 +227,8 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 		return
 	}
 	state := m.taskHeaderState(task)
-	if !state.loading && !state.loaded {
+	inventory := m.taskDetailUI(task.ID).fieldInventory
+	if !state.loading && !state.loaded && (inventory == nil || inventory.problem == "") {
 		m.loadConnectorTaskSegment(task.ID, state, "")
 	}
 	if state.loading {
@@ -212,7 +248,7 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 			fields = append(fields, components.Property{ID: "connection-scope", Title: tr("同步范围"), Value: label})
 		}
 		for _, field := range state.page.TopFields {
-			for _, live := range evidence.Fields {
+			for _, live := range evidence.Originals {
 				if live.ID == field.ID && live.Value.Type == field.Value.Type {
 					fields = append(fields, components.Property{ID: "top/" + field.ID, Title: field.Title, Value: sourceFieldText(live.Value)})
 					break
@@ -247,6 +283,26 @@ func (m *mockup) taskHeaderState(task *sourceObject) *connectorTaskDetailState {
 	return state
 }
 
+type taskSourceAccess struct {
+	parent, parentState, scopeRef, scopeState string
+	configRevision, authGeneration            int64
+}
+
+func taskScopeAccess(parents []common.WorkbenchConnectorOverview, scopeID string) taskSourceAccess {
+	for _, parent := range parents {
+		for _, scope := range parent.Scopes {
+			if scope.ScopeID == scopeID {
+				return taskSourceAccess{
+					parent: parent.Connection.ID, parentState: parent.Connection.AuthState,
+					scopeRef: scope.ScopeRef, scopeState: scope.AccessState,
+					configRevision: scope.ConfigRevision, authGeneration: parent.Connection.AuthGeneration,
+				}
+			}
+		}
+	}
+	return taskSourceAccess{}
+}
+
 func (m *mockup) connectorTaskScope(scopeID string) *common.WorkbenchConnectorScopeOverview {
 	for _, parent := range m.connectorParents {
 		for i := range parent.Scopes {
@@ -266,6 +322,9 @@ func (m *mockup) connectorMappingRevision(scopeID string) int64 {
 }
 
 func (m *mockup) managedTaskDetail(c *ui.Context, task *sourceObject, detail *taskDetailUI) {
+	if detail.fieldInventory != nil && detail.fieldInventory.problem != "" {
+		return
+	}
 	state := m.taskDescriptionState(task, detail)
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		m.sourceSegmentFeedback(c, task.ID, state)
@@ -424,11 +483,12 @@ func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, det
 		m.inventorySourceFields(c.Key("inventory"), task, detail)
 		return
 	}
-	if currentFieldInventory(detail) == nil {
-		m.sourceSegmentFeedback(c.Key("inventory"), task.ID, m.taskFieldInventoryState(task, detail))
+	inventory := m.taskFieldInventoryState(task, detail)
+	state := detail.sourceSegments[segment]
+	if currentFieldInventory(detail) == nil && (state == nil || inventory.page.Inventory == nil) {
+		m.sourceSegmentFeedback(c.Key("inventory"), task.ID, inventory)
 		return
 	}
-	state := detail.sourceSegments[segment]
 	if state == nil {
 		if detail.sourceSegments == nil {
 			detail.sourceSegments = make(map[string]*connectorTaskDetailState)

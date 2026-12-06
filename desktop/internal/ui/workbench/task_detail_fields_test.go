@@ -140,3 +140,129 @@ func TestTaskDetailFieldLayoutsPersistDormantSlotsAndConflict(t *testing.T) {
 		t.Fatal("layout crossed profile boundaries")
 	}
 }
+
+func TestTaskDetailFieldFailuresKeepManualRetryAndDiscardDraft(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	state := setTestTaskInventory(m, task, nil)
+	view := ui.NewTester(func(c *ui.Context) { m.taskFields(c, task) }, 700, 620)
+	click(t, view, "Edit Fields…")
+	header := m.taskHeaderState(task)
+	m.finishConnectorTaskSegment(task.ID, header, "", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Temporary header outage"))
+	if detail.fieldInventory != state || currentFieldInventory(detail) == nil {
+		t.Fatal("header failure cleared independent current inventory")
+	}
+	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{}, common.Err("SOURCE_UNAVAILABLE", "Temporary inventory outage"))
+	for range 3 {
+		view.Frame()
+		if detail.fieldDraft != nil || detail.fieldInventory != state || detail.connectorHeader != header ||
+			state.loading || header.loading || !view.HasText("Retry") {
+			t.Fatalf("inventory failure lost the stable retry or kept the draft: %v", view.Texts())
+		}
+	}
+	click(t, view, "Retry")
+	if !state.loading {
+		t.Fatal("manual retry did not start")
+	}
+	setTestTaskInventory(m, task, nil)
+	view.Frame()
+	click(t, view, "Edit Fields…")
+	m.setLiveStale(true)
+	m.finishConnectorTaskSegment(task.ID, state, "", common.WorkbenchTaskDetail{}, common.Err("FORBIDDEN", "Late response"))
+	if detail.fieldDraft != nil || detail.fieldInventory != nil || detail.sourceDenied {
+		t.Fatal("stale response changed a newer access state")
+	}
+}
+
+func TestTaskDetailFieldSaveKeepsDraftOnConflictAndWriteFailure(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	setTestTaskInventory(m, task, nil)
+	dir := t.TempDir()
+	m.detailFieldLayouts.load(dir)
+	var other detailFieldLayoutStore
+	other.load(dir)
+	key := detailFieldLayoutKey(task.Kind)
+	view := ui.NewTester(func(c *ui.Context) { m.taskFields(c, task) }, 700, 620)
+	click(t, view, "Edit Fields…")
+	draft := detail.fieldDraft
+	click(t, view, "Priority")
+	edited := slices.Clone(draft.slots)
+	if err := other.save(key, 0, []detailFieldSlot{{Key: "common:priority", Visible: true}}); err != nil {
+		t.Fatal(err)
+	}
+	click(t, view, "Save")
+	if detail.fieldDraft != draft || !slices.Equal(draft.slots, edited) || m.detailFieldLayouts.value.Layouts[key].Revision != 1 {
+		t.Fatal("conflict lost the draft or the other writer's revision")
+	}
+	path := m.detailFieldLayouts.path
+	m.detailFieldLayouts.path = filepath.Join(path, "bad-parent.json")
+	click(t, view, "Save")
+	if detail.fieldDraft != draft || !slices.Equal(draft.slots, edited) || m.detailFieldLayouts.value.Layouts[key].Revision != 1 {
+		t.Fatal("failed local write changed the draft or last saved data")
+	}
+	m.detailFieldLayouts.path = path
+	click(t, view, "Save")
+	var restarted detailFieldLayoutStore
+	restarted.load(dir)
+	if saved := restarted.value.Layouts[key]; detail.fieldDraft != nil || saved.Revision != 2 || !slices.Equal(saved.Slots, edited) {
+		t.Fatalf("retry did not persist the retained draft: %+v", saved)
+	}
+}
+
+func TestTaskDetailFieldsManagedGitHubStatusUsesCurrentCommon(t *testing.T) {
+	old := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(old) })
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	task.State = "open"
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	state := setTestTaskInventory(m, task, nil)
+	state.page.Inventory.Common["state"] = protocol.Value(protocol.FieldText, "cancelled")
+	view := ui.NewTester(func(c *ui.Context) { m.taskFields(c, task) }, 700, 620)
+	if !view.HasText(tr(workbenchStateLabel("cancelled"))) || view.HasText(tr(workbenchStateLabel("open"))) {
+		t.Fatalf("default Status did not use current Common state: %v", view.Texts())
+	}
+}
+
+func TestTaskDetailFieldsQueryPropertiesUseCurrentAuthorizedValues(t *testing.T) {
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	field := common.WorkbenchQueryField{
+		ID: "effort", Name: "Query Effort", Type: "text",
+		Mappings: map[string]common.WorkbenchQueryMapping{task.ConnectionID: {Kind: "native", Key: "effort"}},
+	}
+	m.customQuery.config.Fields = []common.WorkbenchQueryField{field}
+	old := "Old query value"
+	m.customQuery.result = &common.WorkbenchTaskQueryResult{Items: []common.WorkbenchQueryItem{{
+		Task: common.WorkbenchTask{ID: task.ID}, Fields: map[string]common.WorkbenchQueryValue{field.ID: {Text: &old}},
+	}}}
+	state := setTestTaskInventory(m, task, nil)
+	state.page.Inventory.Originals = []common.WorkbenchTaskInventoryField{
+		testTaskInventoryField("effort", "Unconfigured original", protocol.Value(protocol.FieldText, "Current query input")),
+	}
+	properties := ui.NewTester(func(c *ui.Context) { m.taskProperties(c, task) }, 700, 620)
+	fields := ui.NewTester(func(c *ui.Context) { m.taskFields(c, task) }, 700, 620)
+	if !properties.HasText("Query Effort") || !properties.HasText("Current query input") ||
+		properties.HasText(old) || fields.HasText("Query Effort") || fields.HasText("Current query input") {
+		t.Fatalf("query properties used a stale projection or populated Fields: %v / %v", properties.Texts(), fields.Texts())
+	}
+	state.page.Inventory.Originals = nil
+	properties.Frame()
+	if properties.HasText("Query Effort") || properties.HasText("Current query input") || properties.HasText(old) {
+		t.Fatalf("withdrawn query input remained visible: %v", properties.Texts())
+	}
+}

@@ -422,10 +422,17 @@ func TestTaskSourceFirstOptionalPageTransportFailureMasksLoadedDetail(t *testing
 					ID: "comment", Label: "Newly confirmed comment",
 				}}}, nil)
 				view.Frame()
-				setTestTaskInventory(m, task, nil)
+				if detail.connectorDetail == body || detail.connectorHeader == header || view.HasText("Protected") {
+					t.Fatalf("retry restored unconfirmed body or header: %v", view.Texts())
+				}
+				m.finishConnectorTaskSegment(task.ID, detail.connectorDetail, "", body.page, nil)
+				m.finishConnectorTaskSegment(task.ID, detail.connectorHeader, "", header.page, nil)
+				setTestTaskInventory(m, task, []common.WorkbenchTaskInventoryField{
+					testTaskInventoryField("key", "Key", protocol.Value(protocol.FieldText, "Protected key")),
+				})
 				view.Frame()
-				if detail.sourceTransportRetry != nil || !view.HasText("Protected body") || view.HasText("Protected key") ||
-					!view.HasText(task.Locator) || !view.HasText("Newly confirmed comment") {
+				if detail.sourceTransportRetry != nil || !view.HasText("Protected body") || !view.HasText("Protected key") ||
+					!view.HasText("Open source task") || !view.HasText("Newly confirmed comment") {
 					t.Fatalf("confirmed first page did not restore the source detail: %v", view.Texts())
 				}
 			} else {
@@ -532,5 +539,46 @@ func TestTaskSourceInformationDistinguishesEmptyFromIncomplete(t *testing.T) {
 	view.Frame()
 	if view.HasText("No source details") || !view.HasText("Source field information is incomplete") {
 		t.Fatalf("unconfirmed empty was rendered as authoritative: %v", view.Texts())
+	}
+}
+
+func TestTaskSourceOrdinaryRefreshKeepsAuthorizedPages(t *testing.T) {
+	m := connectorUIFixture()
+	task := &m.objects[0]
+	m.openTask(0)
+	m.prepareTaskSource(task)
+	detail := m.taskDetailUI(task.ID)
+	state := setTestTaskInventory(m, task, nil)
+	detail.sourceSegments = make(map[string]*connectorTaskDetailState)
+	for _, segment := range []string{"comments", "attachments", "links", "history"} {
+		page := m.newSourceSegment(task, segment)
+		page.page = common.WorkbenchTaskDetail{Version: "v1", NextPage: "page2", Items: []protocol.DetailItem{{ID: "first"}}}
+		page.loading, page.loaded = true, true
+		detail.sourceSegments[segment] = page
+	}
+	pages := detail.sourceSegments
+	m.loadConnectorTaskSegment(task.ID, state, "")
+	m.receiveLiveEvent(common.WorkbenchEvent{Type: "changed"})
+	m.finishConnectorTaskSegment(task.ID, state, "", state.page, nil)
+	for segment, page := range pages {
+		if detail.sourceSegments[segment] != page || !page.loading || page.page.NextPage != "page2" {
+			t.Fatalf("ordinary refresh discarded %s", segment)
+		}
+	}
+	comment := pages["comments"]
+	m.finishConnectorTaskSegment(task.ID, comment, "page2", common.WorkbenchTaskDetail{
+		Version: "v1", Items: []protocol.DetailItem{{ID: "second"}},
+	}, nil)
+	if len(comment.page.Items) != 2 {
+		t.Fatal("refresh discarded in-flight continuation")
+	}
+	inventory := *state.page.Inventory
+	inventory.AuthorizationGeneration++
+	result := state.page
+	result.Inventory = &inventory
+	m.finishConnectorTaskSegment(task.ID, state, "", result, nil)
+	m.finishConnectorTaskSegment(task.ID, pages["attachments"], "page2", comment.page, nil)
+	if len(detail.sourceSegments) != 0 {
+		t.Fatal("changed authorization or late response left a protected page")
 	}
 }

@@ -1205,6 +1205,7 @@ func (m *mockup) taskProperties(c *ui.Context, o *sourceObject) {
 				}
 			}
 			m.obsidianSourceLink(c.Key("obsidian-link"), &source)
+			m.authorizedQueryProperties(c.Key("custom-query"), o, evidence)
 		}
 		m.workbenchLabelProperty(c.Key("local-labels"), o)
 		return

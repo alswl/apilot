@@ -985,7 +985,8 @@
   "暂无可用字段": "No fields available",
   "所有可用字段均已隐藏": "All available fields are hidden",
   "可用字段已变化，请重新编辑": "Available fields changed. Reopen the editor.",
-  "字段布局已变化，请重新编辑": "The field layout changed. Reopen the editor.",
+  "字段布局已变化，请检查草稿后再次保存": "The field layout changed. Review your draft and save again.",
+  "字段布局已写入，但未能同步目录。请重试保存。": "The layout was written, but its folder could not be synced. Try saving again.",
   "无法保存字段布局": "Could not save the field layout",
   "无法读取字段布局": "Could not read the field layout",
   "无法确认完整的来源字段": "Source field information is incomplete"
