@@ -39,7 +39,14 @@ func (s *Service) queryWorkbenchTasks(ctx context.Context, input common.Workbenc
 	if err := validateWorkbenchQuery(input); err != nil {
 		return empty, err
 	}
+	if strings.TrimSpace(input.ListQuery) == "" {
+		input.ListQuery = ""
+	}
 	syntax, err := parseWorkbenchTaskSyntax(input.QuerySyntax)
+	if err != nil {
+		return empty, err
+	}
+	listSyntax, err := parseTaskSyntax(input.ListQuery, true)
 	if err != nil {
 		return empty, err
 	}
@@ -71,7 +78,7 @@ func (s *Service) queryWorkbenchTasks(ctx context.Context, input common.Workbenc
 	if err != nil {
 		return empty, err
 	}
-	result, queryErr := calculateWorkbenchQuery(ctx, input, program, syntax, calendar, prepared)
+	result, queryErr := calculateWorkbenchQuery(ctx, input, program, syntax, listSyntax, calendar, prepared)
 	latest, currentSources, _, err := store.WorkbenchQuerySnapshot(ctx, true)
 	if err != nil {
 		return empty, err
@@ -93,6 +100,9 @@ func staleWorkbenchQuery() error {
 
 func validateWorkbenchQuery(input common.WorkbenchTaskQuery) error {
 	if input.Limit < 0 || input.Limit > 100 || input.Offset < 0 || input.RequiredRevision < 0 || utf8.RuneCountInString(input.Expression) > 16384 || utf8.RuneCountInString(input.QuerySyntax) > 16384 {
+		return common.Err("INVALID_ARGUMENT", "Invalid task query limits")
+	}
+	if utf8.RuneCountInString(input.ListQuery) > 16384 {
 		return common.Err("INVALID_ARGUMENT", "Invalid task query limits")
 	}
 	if input.Offset > 0 && (input.RequiredRevision == 0 || input.AsOfDate == "" || input.PageToken == "") {
@@ -234,7 +244,7 @@ func prepareWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery,
 	return prepared, nil
 }
 
-func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery, program workbenchQueryProgram, syntax workbenchTaskSyntax,
+func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuery, program workbenchQueryProgram, syntax, listSyntax workbenchTaskSyntax,
 	calendar map[string]any, prepared *workbenchPreparedQuery,
 ) (common.WorkbenchTaskQueryResult, error) {
 	result := common.WorkbenchTaskQueryResult{FieldDependencies: append([]string{}, program.dependencies...)}
@@ -257,7 +267,7 @@ func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuer
 		if !constraints.match(task, row.source) || !workbenchQueryKeyword(keyword, row.task, row.source, row.connector) {
 			continue
 		}
-		if syntax.match != nil && !syntax.match(task, row.source) {
+		if !syntax.match(task, row.source) || !listSyntax.matchRow(row) {
 			continue
 		}
 		match, err := program.match(ctx, row.task, input.Fields, calendar)
@@ -268,7 +278,11 @@ func calculateWorkbenchQuery(ctx context.Context, input common.WorkbenchTaskQuer
 			matches = append(matches, row.task.item)
 		}
 	}
-	aggregateWorkbenchQuery(&result, matches, display, input, syntax.updatedDesc)
+	updatedDesc := syntax.updatedDesc || listSyntax.updatedDesc
+	if input.ListQuery != "" && updatedDesc {
+		result.SortOverride = "updated-desc"
+	}
+	aggregateWorkbenchQuery(&result, matches, display, input, updatedDesc)
 	for i := range result.Items {
 		item := &result.Items[i]
 		item.Task.TargetVersion = workbenchTaskTargetVersion(item.Task)

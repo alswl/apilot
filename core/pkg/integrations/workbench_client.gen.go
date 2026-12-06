@@ -236,6 +236,21 @@ func (e WorkbenchTaskFieldInventoryEvidence) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchTaskQueryResultSortOverride.
+const (
+	UpdatedDesc WorkbenchTaskQueryResultSortOverride = "updated-desc"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchTaskQueryResultSortOverride enum.
+func (e WorkbenchTaskQueryResultSortOverride) Valid() bool {
+	switch e {
+	case UpdatedDesc:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SyncWorkbenchConnectorConnectionParamsMode.
 const (
 	SyncWorkbenchConnectorConnectionParamsModeAuto SyncWorkbenchConnectorConnectionParamsMode = "auto"
@@ -1436,7 +1451,10 @@ type WorkbenchTaskQuery struct {
 	// Keyword Case-insensitive literal substring matched against visible task search fields.
 	Keyword *string `json:"keyword,omitempty"`
 	Limit   *int64  `json:"limit,omitempty"`
-	Offset  *int64  `json:"offset,omitempty"`
+
+	// ListQuery List input combining literal text with is:issue, repo, status and sort:updated-desc. Adjacency and AND bind before OR. Other query constraints apply to the entire expression.
+	ListQuery *string `json:"list_query,omitempty"`
+	Offset    *int64  `json:"offset,omitempty"`
 
 	// PageToken Pass the first response token with the same query and display settings for a continuation.
 	PageToken *string `json:"page_token,omitempty"`
@@ -1489,10 +1507,16 @@ type WorkbenchTaskQueryResult struct {
 	Revision   int64 `json:"revision"`
 
 	// SliceTotal Task count after query and slicing, before pagination.
-	SliceTotal int64                   `json:"slice_total"`
-	Slices     *[]WorkbenchQueryGroup  `json:"slices"`
-	Sources    *[]WorkbenchQuerySource `json:"sources"`
+	SliceTotal int64                  `json:"slice_total"`
+	Slices     *[]WorkbenchQueryGroup `json:"slices"`
+
+	// SortOverride Text sort directive overriding the requested display sort for List results.
+	SortOverride *WorkbenchTaskQueryResultSortOverride `json:"sort_override,omitempty"`
+	Sources      *[]WorkbenchQuerySource               `json:"sources"`
 }
+
+// WorkbenchTaskQueryResultSortOverride Text sort directive overriding the requested display sort for List results.
+type WorkbenchTaskQueryResultSortOverride string
 
 // WorkbenchTaskReceipt defines model for WorkbenchTaskReceipt.
 type WorkbenchTaskReceipt struct {

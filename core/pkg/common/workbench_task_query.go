@@ -4,6 +4,7 @@ type WorkbenchTaskQuery struct {
 	Keyword          string                `json:"keyword,omitempty" doc:"Case-insensitive literal substring matched against visible task search fields."`
 	Expression       string                `json:"expression,omitempty" doc:"CEL expression returning bool. An empty expression matches all candidates." maxLength:"16384"`
 	QuerySyntax      string                `json:"query_syntax,omitempty" doc:"Task predicates (is:issue, repo:owner/repo, status:value), joined by adjacency or OR with parentheses. sort:updated-desc orders by source update time." maxLength:"16384"`
+	ListQuery        string                `json:"list_query,omitempty" doc:"List input combining literal text with is:issue, repo, status and sort:updated-desc. Adjacency and AND bind before OR. Other query constraints apply to the entire expression." maxLength:"16384"`
 	Fields           []WorkbenchQueryField `json:"fields,omitempty" maxItems:"100"`
 	Timezone         string                `json:"timezone" doc:"IANA workspace timezone."`
 	SourceIDs        []string              `json:"source_ids,omitempty" doc:"Stable scope IDs (task connection_id)."`
@@ -100,6 +101,7 @@ type WorkbenchTaskQueryResult struct {
 	Revision          int64                     `json:"revision"`
 	AsOfDate          string                    `json:"as_of_date"`
 	PageToken         string                    `json:"page_token"`
+	SortOverride      string                    `json:"sort_override,omitempty" enum:"updated-desc" doc:"Text sort directive overriding the requested display sort for List results."`
 	QueryTotal        int                       `json:"query_total" doc:"Task count after query and before slicing."`
 	SliceTotal        int                       `json:"slice_total" doc:"Task count after query and slicing, before pagination."`
 	Fields            []WorkbenchQueryFieldInfo `json:"fields"`
