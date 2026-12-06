@@ -131,3 +131,61 @@ func TestLiveTaskEmptyStateEnglish(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskListEmptyResultsClearAllFilters(t *testing.T) {
+	previous := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(previous) })
+	for _, tc := range []struct {
+		name, query, status string
+		source, watch, live bool
+	}{
+		{name: "live advanced query", query: "status:done", live: true},
+		{name: "live source only", source: true, live: true},
+		{name: "live watching only", watch: true, live: true},
+		{name: "fixture combined", query: "status:done missing", status: "已完成", source: true, watch: true},
+		{name: "fixture invalid query", query: `"unfinished`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := openLocationTestWorkspace(t.TempDir()).model
+			if tc.live {
+				m.live = services.NewRemote("")
+			}
+			connection := common.WorkbenchSnapshot{WorkbenchConnection: common.WorkbenchConnection{ID: "local", Name: "Fixture", Kind: common.WorkbenchLocal}}
+			empty := common.WorkbenchSnapshot{WorkbenchConnection: common.WorkbenchConnection{ID: "empty", Name: "Empty source", Kind: common.WorkbenchLocal}}
+			m.applyLive([]common.WorkbenchSnapshot{connection, empty}, []sourceObject{
+				{ID: "task", ConnectionID: "local", Kind: common.WorkbenchLocal, Title: "Matching task", State: "open"},
+			})
+			m.search, m.taskWatchOnly = tc.query, tc.watch
+			if tc.status != "" {
+				m.statusFilter = tc.status
+			}
+			if tc.source {
+				m.sourceFilter, m.sourceFilterID = "Empty source", "empty"
+			}
+			p := ui.NewTester(m.view, 1190, 730)
+			if tc.live {
+				p.SetSize(680, 580)
+			}
+			if len(m.taskRows()) != 0 {
+				t.Fatal("expected filtered empty results")
+			}
+			const clearAll = "Clear all filters"
+			if _, ok := p.AccessByRole(ui.RoleButton, clearAll); !ok {
+				t.Fatalf("missing accessible %q action", clearAll)
+			}
+			if tc.name == "fixture combined" {
+				click(t, p, "Clear filters")
+				if m.search != "status:done" || m.sourceFilterID != "empty" || !m.taskWatchOnly || m.statusFilter != "全部状态" {
+					t.Fatalf("local clear changed advanced, source or Watch constraints: %+v", m.viewState())
+				}
+			}
+			click(t, p, clearAll)
+			if m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.sourceFilterID != "" || m.taskWatchOnly {
+				t.Fatalf("clear all retained filters: %+v", m.viewState())
+			}
+			if len(m.taskRows()) != 1 || !p.HasText("Matching task") || !p.Focused("Search tasks") || p.HasText(clearAll) {
+				t.Fatal("clear all must restore results and return focus to Search tasks")
+			}
+		})
+	}
+}

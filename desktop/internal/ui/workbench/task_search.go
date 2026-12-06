@@ -15,6 +15,7 @@ import (
 type searchTerm struct {
 	field, value    string
 	exact, excluded bool
+	start, end      int
 }
 
 // Search groups are ORed. Each group contains terms that must all match.
@@ -25,16 +26,16 @@ func parseTaskQuery(text string, fields, retired map[string]bool) (taskQuery, st
 	var terms []searchTerm
 	var token strings.Builder
 	quoted, escaped := false, false
-	separator := -1
-	flush := func() string {
+	separator, start := -1, -1
+	flush := func(end int) string {
 		raw := token.String()
 		token.Reset()
-		at := separator
-		separator = -1
+		at, from := separator, start
+		separator, start = -1, -1
 		if raw == "" {
 			return ""
 		}
-		term := searchTerm{value: raw}
+		term := searchTerm{value: raw, start: from, end: end}
 		if raw[0] == '-' && len(raw) > 1 {
 			term.excluded, raw = true, raw[1:]
 			at--
@@ -65,7 +66,10 @@ func parseTaskQuery(text string, fields, retired map[string]bool) (taskQuery, st
 		terms = append(terms, term)
 		return ""
 	}
-	for _, char := range text {
+	for index, char := range text {
+		if start < 0 && !unicode.IsSpace(char) && char != '|' {
+			start = index
+		}
 		switch {
 		case escaped:
 			token.WriteRune(char)
@@ -75,7 +79,7 @@ func parseTaskQuery(text string, fields, retired map[string]bool) (taskQuery, st
 		case char == '"':
 			quoted = !quoted
 		case !quoted && (unicode.IsSpace(char) || char == '|'):
-			if problem := flush(); problem != "" {
+			if problem := flush(index); problem != "" {
 				return nil, problem
 			}
 			if char == '|' {
@@ -94,7 +98,7 @@ func parseTaskQuery(text string, fields, retired map[string]bool) (taskQuery, st
 	if quoted {
 		return nil, tr("搜索条件缺少结束引号")
 	}
-	if problem := flush(); problem != "" {
+	if problem := flush(len(text)); problem != "" {
 		return nil, problem
 	}
 	if len(terms) > 0 {
@@ -315,9 +319,7 @@ func (m *mockup) matchesTask(object sourceObject, query taskQuery) bool {
 	return false
 }
 
-func (m *mockup) searchHelp(c *ui.Context) {
-	components.Muted(c, tr("空格并且 · | 或 · - 排除 · 双引号包住短语"))
-	m.searchFieldButtons(c.Key("common"), commonSearchFields)
+func (m *mockup) taskSearchLabels() []string {
 	labels := make(map[string]bool)
 	for _, object := range m.objects {
 		if m.matchesTaskSource(object.ConnectionID) {
@@ -326,10 +328,17 @@ func (m *mockup) searchHelp(c *ui.Context) {
 			}
 		}
 	}
+	return slices.Sorted(maps.Keys(labels))
+}
+
+func (m *mockup) searchHelp(c *ui.Context) {
+	components.Muted(c, tr("空格并且 · | 或 · - 排除 · 双引号包住短语"))
+	m.searchFieldButtons(c.Key("common"), commonSearchFields)
+	labels := m.taskSearchLabels()
 	if len(labels) > 0 {
 		ui.Row(c.Key("labels")).FillWidth().AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			components.Muted(c, tr("标签"))
-			for _, label := range slices.Sorted(maps.Keys(labels)) {
+			for _, label := range labels {
 				if ui.Button(c.Key(label), "#"+label).Clicked() {
 					m.appendSearch(c, "label:="+strconv.Quote(label))
 				}
