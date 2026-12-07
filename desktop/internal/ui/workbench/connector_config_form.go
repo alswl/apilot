@@ -21,6 +21,7 @@ type connectorConfigField struct {
 	required         bool
 	choices          []any
 	initial          any
+	minItems         int
 }
 
 type connectorConfigForm struct {
@@ -76,6 +77,12 @@ func buildConnectorConfigForm(plugin services.WorkbenchPlugin, editingScope bool
 				Format    string `json:"format"`
 				ReadOnly  bool   `json:"readOnly"`
 				Default   any    `json:"default"`
+				Items     *struct {
+					Enum      []any  `json:"enum"`
+					WriteOnly bool   `json:"writeOnly"`
+					Format    string `json:"format"`
+				} `json:"items"`
+				MinItems int `json:"minItems"`
 			}
 			if decodeProperty(schema.Properties[key], &property) != nil {
 				return nil
@@ -97,6 +104,15 @@ func buildConnectorConfigForm(plugin services.WorkbenchPlugin, editingScope bool
 			}
 			switch field.kind {
 			case "string", "integer", "number", "boolean":
+			case "array":
+				if field.level != "scope" || property.Items == nil || len(property.Items.Enum) == 0 ||
+					property.Items.WriteOnly || property.Items.Format == "password" {
+					return nil
+				}
+				field.choices, field.minItems = property.Items.Enum, property.MinItems
+				if field.required && field.minItems == 0 && field.initial == nil {
+					field.initial = []any{}
+				}
 			default:
 				return nil
 			}
@@ -170,7 +186,16 @@ func (f *connectorConfigForm) ready(field connectorConfigField) bool {
 
 func (f *connectorConfigForm) complete() bool {
 	for _, field := range f.fields {
-		if !(f.reuseEndpoint && field.level == "endpoint") && field.required && !(field.level == "scope" && field.key == f.primary) && f.values(field.level)[field.key] == nil {
+		if f.reuseEndpoint && field.level == "endpoint" || field.level == "scope" && field.key == f.primary {
+			continue
+		}
+		value, present := f.values(field.level)[field.key]
+		if field.kind == "array" && present {
+			selected, ok := value.([]any)
+			if !ok || len(selected) < field.minItems {
+				return false
+			}
+		} else if value == nil && field.required {
 			return false
 		}
 	}
@@ -217,6 +242,27 @@ func (m *mockup) connectorDraftFields(c *ui.Context, p *connectorLoginPanel) {
 		}
 		var changed bool
 		switch {
+		case field.kind == "array":
+			selected, _ := value.([]any)
+			components.Muted(c.Key(fieldID+".label"), field.meta.Title)
+			ui.Row(c.Key(fieldID + ".choices")).Wrap().Gap(8).Children(func() {
+				for index, choice := range field.choices {
+					position := slices.IndexFunc(selected, func(item any) bool { return reflect.DeepEqual(item, choice) })
+					checked := position >= 0
+					if ui.Checkbox(c.Key(fieldID+".choice."+strconv.Itoa(index)), &checked, configFieldText(choice)).Disabled(disabled).Changed() {
+						if checked {
+							selected = append(slices.Clone(selected), choice)
+						} else {
+							selected = slices.Delete(slices.Clone(selected), position, position+1)
+						}
+						changed = true
+					}
+				}
+			})
+			value = selected
+			if len(selected) == 0 && !field.required {
+				value = nil
+			}
 		case len(field.choices) > 0 || field.kind == "boolean":
 			values := field.choices
 			if len(values) == 0 {
