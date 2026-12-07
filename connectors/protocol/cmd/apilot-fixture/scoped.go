@@ -24,6 +24,9 @@ func scopedFixtureDescription(description *protocol.Description) {
 	description.ScopeConfig.Schema = json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"type":"string"}},"additionalProperties":false}`)
 	description.ScopeConfig.Fields = map[string]protocol.ConfigField{"target": {Title: "Target", Control: "select", DynamicOptions: true}}
 	description.ScopeConfig.Types = []string{protocol.ScopeProject, protocol.ScopeSpace}
+	if fixtureScopeMode == "scope-types" {
+		description.ScopeConfig.Schema = json.RawMessage(`{"type":"object","required":["target","types"],"properties":{"target":{"type":"string"},"types":{"title":"Types","type":"array","items":{"type":"string","enum":["request","task","bug"]},"minItems":1}},"additionalProperties":false}`)
+	}
 	if scopedEditFixture() {
 		description.ScopeConfig.Schema = json.RawMessage(`{"type":"object","required":["target","filter"],"properties":{"target":{"type":"string"},"filter":{"type":"string","enum":["all","beta-only"]}},"additionalProperties":false}`)
 		description.ScopeConfig.Fields["filter"] = protocol.ConfigField{Title: "Filter", Control: "select"}
@@ -203,6 +206,7 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 		IncludeArchived *bool                      `json:"include_archived"`
 		View            *string                    `json:"view"`
 		Metadata        map[string]json.RawMessage `json:"metadata"`
+		Types           json.RawMessage            `json:"types"`
 	}
 	scopeVersion := 1
 	if fixtureScopeMode == "schema2" {
@@ -210,6 +214,14 @@ func scopedFixture(ctx context.Context, req protocol.Request, _ protocol.Notify)
 	}
 	if json.Unmarshal(scope.ScopeConfig, &selection) != nil || scope.ScopeSchemaVersion != scopeVersion || !scopedEndpointVersionAccepted(scope.EndpointConfig, scope.EndpointSchemaVersion) {
 		return nil, badScope
+	}
+	if fixtureScopeMode == "scope-types" {
+		var types []string
+		if json.Unmarshal(selection.Types, &types) != nil || len(types) == 0 || slices.ContainsFunc(types, func(value string) bool {
+			return value != "request" && value != "task" && value != "bug"
+		}) {
+			return nil, protocol.Problem(protocol.InvalidConfig, "types", "Select at least one of request, task or bug")
+		}
 	}
 	if fixtureScopeMode == "scope-edit" && selection.View != nil && *selection.View != "compact" && *selection.View != "expanded" {
 		return nil, badScope
