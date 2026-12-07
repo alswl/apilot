@@ -136,6 +136,78 @@ func TestConnectorConfigEnumInLoginModal(t *testing.T) {
 	}
 }
 
+func TestConnectorConfigEnumArrayDrafts(t *testing.T) {
+	plugin := services.WorkbenchPlugin{
+		EndpointConfig: &protocol.ConfigSchema{Schema: json.RawMessage(`{"type":"object","properties":{"region":{"type":"string","default":"east"}}}`)},
+		ScopeConfig: &protocol.ConfigSchema{Version: 1, Types: []string{"project", "space"}, Schema: json.RawMessage(`{
+			"type":"object","required":["types"],"properties":{
+				"types":{"title":"Types","type":"array","items":{"type":"string","enum":["request","task","bug"]},"minItems":2},
+				"view":{"type":"string","enum":["compact","expanded"],"default":"compact"}
+			}}`)},
+	}
+	panel := &connectorLoginPanel{form: newConnectorConfigForm(plugin), scopeType: "space", scopeTypes: plugin.ScopeConfig.Types, scopeConfig: plugin.ScopeConfig}
+	if panel.form == nil || panel.canSave() {
+		t.Fatal("missing required array must block save in the structured form")
+	}
+	m := &mockup{}
+	view := ui.NewTester(func(c *ui.Context) { m.connectorDraftFields(c, panel) }, 640, 480)
+	click(t, view, "request")
+	if panel.canSave() {
+		t.Fatal("one selection must not satisfy minItems: 2")
+	}
+	click(t, view, "expanded", "bug")
+	if !panel.canSave() {
+		t.Fatal("two independent selections should enable save")
+	}
+	wire, err := json.Marshal(panel.saveInput().Scopes[0].Config)
+	if err != nil || string(wire) != `{"types":["request","bug"],"view":"expanded"}` {
+		t.Fatalf("create config = %s (%v)", wire, err)
+	}
+	panel.setScopeType("project")
+	if panel.canSave() || panel.form.scope["types"] != nil || panel.form.scope["view"] != "compact" || panel.form.endpoint["region"] != "east" {
+		t.Fatalf("switching scope mixed drafts: %+v", panel.form)
+	}
+
+	saved := common.WorkbenchConnectorScopeEdit{Revision: 1, ConfigSchema: *plugin.ScopeConfig}
+	if err := decodeScopeEditJSON(wire, &saved.Boundary.Config); err != nil {
+		t.Fatal(err)
+	}
+	open := func(config map[string]any) {
+		panel.edit = &connectorScopeEditor{saved: saved}
+		panel.form = buildConnectorConfigForm(plugin, true)
+		panel.form.scope = config
+	}
+	open(map[string]any{"types": saved.Boundary.Config["types"], "view": saved.Boundary.Config["view"]})
+	edit := ui.NewTester(func(c *ui.Context) { m.connectorDraftFields(c, panel) }, 400, 480)
+	click(t, edit, "request")
+	if _, ok := panel.scopeEditDraft(); ok || !reflect.DeepEqual(panel.form.scope["types"], []any{"bug"}) {
+		t.Fatal("request was not preselected or removing it did not block preview")
+	}
+	click(t, edit, "bug")
+	if _, ok := panel.scopeEditDraft(); ok || !reflect.DeepEqual(panel.form.scope["types"], []any{}) {
+		t.Fatal("clearing the required array did not block preview")
+	}
+	click(t, edit, "task", "bug")
+	draft, ok := panel.scopeEditDraft()
+	wire, err = json.Marshal(draft.Config)
+	if !ok || err != nil || string(wire) != `{"types":["task","bug"],"view":"expanded"}` {
+		t.Fatalf("edit config = %s (%v)", wire, err)
+	}
+	if !reflect.DeepEqual(saved.Boundary.Config["types"], []any{"request", "bug"}) {
+		t.Fatal("checkbox edits mutated the saved array")
+	}
+	var reopened map[string]any
+	if err := decodeScopeEditJSON(wire, &reopened); err != nil {
+		t.Fatal(err)
+	}
+	open(reopened)
+	view = ui.NewTester(func(c *ui.Context) { m.connectorDraftFields(c, panel) }, 640, 480)
+	click(t, view, "bug")
+	if !reflect.DeepEqual(panel.form.scope["types"], []any{"task"}) {
+		t.Fatal("reopened edit did not restore both selections")
+	}
+}
+
 func TestConnectorJSONEditorsFocusAndInput(t *testing.T) {
 	panel := &connectorLoginPanel{jsonDraft: &connectorJSONDraft{endpoint: "{}", scope: "{}"}}
 	m := &mockup{connectorLogin: panel}
