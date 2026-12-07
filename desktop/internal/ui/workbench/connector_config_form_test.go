@@ -208,6 +208,79 @@ func TestConnectorConfigEnumArrayDrafts(t *testing.T) {
 	}
 }
 
+func TestConnectorConfigEnumArrayPresence(t *testing.T) {
+	for _, tc := range []struct {
+		name, required, minimum, emptyConfig string
+		emptyValid, oneValid                 bool
+	}{
+		{"required_min_zero", `"required":["types"],`, `,"minItems":0`, `{"types":[]}`, true, true},
+		{"required_min_omitted", `"required":["types"],`, "", `{"types":[]}`, true, true},
+		{"required_min_one", `"required":["types"],`, `,"minItems":1`, `{"types":[]}`, false, true},
+		{"optional_min_one", "", `,"minItems":1`, `{}`, true, true},
+		{"optional_min_two", "", `,"minItems":2`, `{}`, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plugin := services.WorkbenchPlugin{
+				EndpointConfig: &protocol.ConfigSchema{Schema: json.RawMessage(`{"type":"object"}`)},
+				ScopeConfig: &protocol.ConfigSchema{Version: 1, Schema: json.RawMessage(
+					`{"type":"object",` + tc.required + `"properties":{"types":{"type":"array","items":{"type":"string","enum":["request","bug"]}` + tc.minimum + `}}}`)},
+			}
+			for _, editing := range []bool{false, true} {
+				name := "add"
+				if editing {
+					name = "edit"
+				}
+				t.Run(name, func(t *testing.T) {
+					panel := &connectorLoginPanel{form: buildConnectorConfigForm(plugin, editing), scopeConfig: plugin.ScopeConfig}
+					if editing {
+						panel.edit = &connectorScopeEditor{saved: common.WorkbenchConnectorScopeEdit{Revision: 1, ConfigSchema: *plugin.ScopeConfig}}
+						if err := decodeScopeEditJSON([]byte(`{"types":[]}`), &panel.form.scope); err != nil {
+							t.Fatal(err)
+						}
+					}
+					assertDraft := func(wantValid bool, wantConfig string) {
+						t.Helper()
+						var valid bool
+						var config map[string]any
+						if editing {
+							draft, ok := panel.scopeEditDraft()
+							config, valid = draft.Config, ok
+						} else if valid = panel.canSave(); valid {
+							config = panel.saveInput().Scopes[0].Config
+						}
+						if valid != wantValid {
+							t.Fatalf("config %v: valid = %v, want %v", panel.form.scope, valid, wantValid)
+						}
+						if !valid {
+							config = panel.form.scope
+						}
+						data, err := json.Marshal(config)
+						if err != nil || string(data) != wantConfig {
+							t.Fatalf("config = %s (%v), want %s", data, err, wantConfig)
+						}
+					}
+					switch {
+					case editing:
+						assertDraft(tc.emptyValid && tc.required != "", `{"types":[]}`)
+					case !tc.emptyValid:
+						assertDraft(false, `{}`)
+					default:
+						assertDraft(true, tc.emptyConfig)
+					}
+					m := &mockup{}
+					view := ui.NewTester(func(c *ui.Context) { m.connectorDraftFields(c, panel) }, 480, 320)
+					click(t, view, "request")
+					assertDraft(tc.oneValid, `{"types":["request"]}`)
+					click(t, view, "bug")
+					assertDraft(true, `{"types":["request","bug"]}`)
+					click(t, view, "bug", "request")
+					assertDraft(tc.emptyValid, tc.emptyConfig)
+				})
+			}
+		})
+	}
+}
+
 func TestConnectorJSONEditorsFocusAndInput(t *testing.T) {
 	panel := &connectorLoginPanel{jsonDraft: &connectorJSONDraft{endpoint: "{}", scope: "{}"}}
 	m := &mockup{connectorLogin: panel}

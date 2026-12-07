@@ -110,6 +110,9 @@ func buildConnectorConfigForm(plugin services.WorkbenchPlugin, editingScope bool
 					return nil
 				}
 				field.choices, field.minItems = property.Items.Enum, property.MinItems
+				if field.required && field.minItems == 0 && field.initial == nil {
+					field.initial = []any{}
+				}
 			default:
 				return nil
 			}
@@ -186,15 +189,14 @@ func (f *connectorConfigForm) complete() bool {
 		if f.reuseEndpoint && field.level == "endpoint" || field.level == "scope" && field.key == f.primary {
 			continue
 		}
-		value := f.values(field.level)[field.key]
-		if value == nil && field.required {
-			return false
-		}
-		if field.kind == "array" && value != nil {
+		value, present := f.values(field.level)[field.key]
+		if field.kind == "array" && present {
 			selected, ok := value.([]any)
-			if !ok || len(selected) < field.minItems || field.required && len(selected) == 0 {
+			if !ok || len(selected) < field.minItems {
 				return false
 			}
+		} else if value == nil && field.required {
+			return false
 		}
 	}
 	return true
@@ -258,6 +260,9 @@ func (m *mockup) connectorDraftFields(c *ui.Context, p *connectorLoginPanel) {
 				}
 			})
 			value = selected
+			if len(selected) == 0 && !field.required {
+				value = nil
+			}
 		case len(field.choices) > 0 || field.kind == "boolean":
 			values := field.choices
 			if len(values) == 0 {
