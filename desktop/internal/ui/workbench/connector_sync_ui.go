@@ -179,7 +179,16 @@ func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 		components.Muted(c.Key("partial"), tr("部分计量"))
 	}
 	if r.FailedStage != "" {
-		components.Muted(c.Key("stage"), tr("失败阶段")+" · "+connectorStatus(r.FailedStage)+connectorProblem(r.ErrorKind))
+		components.Muted(c.Key("stage"), tr("失败阶段")+" · "+connectorStatus(r.FailedStage))
+	}
+	if r.ErrorKind != "" {
+		components.Muted(c.Key("error-kind"), tr("错误类别")+" · "+connectorStatus(r.ErrorKind))
+	}
+	if r.ConnectorVersion != "" {
+		components.Muted(c.Key("connector-version"), tr("连接器版本")+" · "+r.ConnectorVersion)
+	}
+	if r.Diagnostic != "" {
+		components.Muted(c.Key("diagnostic"), tr("诊断码")+" · "+r.Diagnostic)
 	}
 	if r.RetryAt != nil {
 		components.Muted(c.Key("retry-at"), tr("可重试时间")+" · "+r.RetryAt.Local().Format(time.DateTime))

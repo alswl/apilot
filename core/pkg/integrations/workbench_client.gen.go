@@ -1298,10 +1298,16 @@ type WorkbenchSyncRun struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchSyncRun.json
-	Schema          *string    `json:"$schema,omitempty"`
-	Changed         int64      `json:"changed"`
-	ConnectionId    *string    `json:"connection_id,omitempty"`
-	ConnectorId     *string    `json:"connector_id,omitempty"`
+	Schema       *string `json:"$schema,omitempty"`
+	Changed      int64   `json:"changed"`
+	ConnectionId *string `json:"connection_id,omitempty"`
+	ConnectorId  *string `json:"connector_id,omitempty"`
+
+	// ConnectorVersion Connector release used for this run, when recorded
+	ConnectorVersion *string `json:"connector_version,omitempty"`
+
+	// Diagnostic Redacted diagnostic code supplied by the Connector, when available
+	Diagnostic      *string    `json:"diagnostic,omitempty"`
 	DurationMs      *int64     `json:"duration_ms,omitempty"`
 	ErrorKind       *string    `json:"error_kind,omitempty"`
 	FailedStage     *string    `json:"failed_stage,omitempty"`
