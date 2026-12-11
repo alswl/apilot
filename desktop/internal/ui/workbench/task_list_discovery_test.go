@@ -593,3 +593,114 @@ func TestHostedListShowsCoreSortTimestampAndReadableNativeID(t *testing.T) {
 		}
 	}
 }
+
+func TestHostedListFailedCountRearmsOnNavigation(t *testing.T) {
+	for _, route := range []string{"next page", "View round trip", "Now round trip"} {
+		t.Run(route, func(t *testing.T) {
+			m := hostedTaskListFixture(t)
+			m.taskPageSizeOverride = 1
+			m.updateTaskListInput(m.taskListInput())
+			q := &m.taskList
+			q.result = &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: "2026-12-11", QueryTotal: 2,
+				Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+			request := taskListCountRequest{input: taskListCountsInput(q.input), revision: 9, date: q.result.AsOfDate}
+			unknown := make(chan *common.WorkbenchTaskQueryResult, 1)
+			startTaskListCounts(t.Context(), taskQueryRunnerFunc(func(context.Context, common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+				return common.WorkbenchTaskQueryResult{}, context.DeadlineExceeded
+			}), request, func(result *common.WorkbenchTaskQueryResult) { unknown <- result })
+			q.countRequest, q.counts = &request, <-unknown
+			if _, known := m.taskListStatusCounts(); known || len(m.taskListRows()) != 1 {
+				t.Fatal("a failed count must leave the page usable with unknown counts")
+			}
+			// An ordinary redraw, or an unsuccessful paging action, must not rearm the failed attempt.
+			_ = ui.NewTester(m.view, 1150, 770)
+			if m.browseTaskListPage(-1, 0) || q.countRequest != &request {
+				t.Fatal("a failed navigation must not rearm counts")
+			}
+			switch route {
+			case "next page":
+				if !m.browseTaskListPage(1, 0) {
+					t.Fatal("could not browse the next page")
+				}
+				q.resultPage = q.page
+			case "View round trip":
+				m.selectTasksPanel(tasksViewPanel)
+				m.selectTasksPanel(tasksListPanel)
+			case "Now round trip":
+				m.navigate(nowPage)
+				m.navigate(tasksPage)
+			}
+			if q.countRequest != nil {
+				t.Fatal("navigation must allow the same snapshot to retry an unknown count")
+			}
+			confirmed := make(chan *common.WorkbenchTaskQueryResult, 1)
+			startTaskListCounts(t.Context(), taskQueryRunnerFunc(func(_ context.Context, got common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+				if !reflect.DeepEqual(got, request.input) {
+					return common.WorkbenchTaskQueryResult{}, common.Err("INVALID_ARGUMENT", "count input changed")
+				}
+				return common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: request.date, QueryTotal: 2,
+					Columns: []common.WorkbenchQueryGroup{{Key: "open", Count: 1}, {Key: "done", Count: 1}}}, nil
+			}), request, func(result *common.WorkbenchTaskQueryResult) { confirmed <- result })
+			q.countRequest, q.counts = &request, <-confirmed
+			if counts, known := m.taskListStatusCounts(); !known || counts != [3]int{2, 1, 1} {
+				t.Fatalf("same snapshot should publish confirmed counts after recovery: %v, %t", counts, known)
+			}
+			m.selectTasksPanel(tasksViewPanel)
+			m.selectTasksPanel(tasksListPanel)
+			if q.countRequest != &request || q.counts == nil {
+				t.Fatal("re-entering the List must preserve successful cached counts")
+			}
+		})
+	}
+}
+
+func TestHostedListEmptyResultsOnlyOfferEffectiveClear(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 10
+	m.updateTaskListInput(m.taskListInput())
+	m.taskList.result = &common.WorkbenchTaskQueryResult{}
+	p := ui.NewTester(m.view, 1150, 770)
+	if !p.HasText("没有符合条件的任务") || p.HasText("清除筛选") {
+		t.Fatal("an empty result with no active filters should not offer Clear filters")
+	}
+	m.taskList.state = "open"
+	m.updateTaskListInput(m.taskListInput())
+	m.taskList.result = &common.WorkbenchTaskQueryResult{}
+	p.Frame()
+	if !p.HasText("清除筛选") {
+		t.Fatal("the default Open restriction must remain clearable")
+	}
+}
+
+func TestHostedListMixedDetailClosure(t *testing.T) {
+	english := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(english) })
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 1
+	m.updateTaskListInput(m.taskListInput())
+	q := &m.taskList
+	q.page, q.resultPage = 1, 1
+	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 3, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+	setTestTaskInventory(m, &m.objects[1], nil)
+	p := ui.NewTester(m.view, 1150, 770)
+	for i, route := range []string{"Back to List", "Back to Tasks", "Escape", "Back to List", "Escape"} {
+		if i == 0 {
+			click(t, p, m.objects[1].Title)
+		} else {
+			p.Key(0, ui.KeyEnter)
+			p.Frame()
+		}
+		if !m.inspector || !m.layout.detailExpanded || !p.Focused(m.objects[1].Title) {
+			t.Fatalf("detail must be open and focused before %s", route)
+		}
+		if route == "Escape" {
+			p.Key(0, ui.KeyEscape)
+		} else {
+			click(t, p, route)
+		}
+		p.Frame()
+		if m.inspector || m.fullTask || m.layout.detailExpanded || q.page != 1 || !p.Focused(m.objects[1].Title) {
+			t.Fatalf("%s lost return: inspector=%t full=%t expanded=%t page=%d rowFocus=%t editing=%t", route, m.inspector, m.fullTask, m.layout.detailExpanded, q.page, p.Focused(m.objects[1].Title), m.keyboard.editingText)
+		}
+	}
+}

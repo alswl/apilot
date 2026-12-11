@@ -224,7 +224,7 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				m.unfilteredLiveTaskEmptyState(c.Key("empty-workspace"))
 			case result.QueryTotal == 0:
 				components.Muted(c.Key("empty"), tr("没有符合条件的任务"))
-				if ui.Button(c.Key("recover"), tr("清除筛选")).Clicked() {
+				if (q.hasFacets() || q.state != "") && ui.Button(c.Key("recover"), tr("清除筛选")).Clicked() {
 					q.clearFilters()
 				}
 			default:

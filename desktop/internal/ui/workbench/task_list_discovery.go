@@ -63,9 +63,17 @@ func (q *taskListDiscovery) leave() {
 	q.stop()
 	if q.countCancel != nil {
 		q.countCancel()
-		q.countCancel, q.countRequest = nil, nil
+		q.countCancel = nil
 	}
+	q.allowCountRetry()
 	q.cancelEdgeDetail()
+}
+
+func (q *taskListDiscovery) allowCountRetry() {
+	// Rearm an unknown result only at a navigation or reset boundary.
+	if q.countCancel == nil && q.counts == nil {
+		q.countRequest = nil
+	}
 }
 
 func (q *taskListDiscovery) reset() {
@@ -338,6 +346,7 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	if page+delta < 0 || page+delta >= pages {
 		return false
 	}
+	m.taskList.allowCountRetry()
 	m.taskList.page, m.taskList.selectEdge = page+delta, edge
 	m.taskList.openEdgeDetail = edge != 0 && m.inspector
 	m.taskList.returnHidden = m.layout.detailReturnHidden
