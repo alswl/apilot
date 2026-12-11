@@ -8,6 +8,18 @@
 
 **Design input** [Frozen offline sample](../../mockups/workbench-29/index.html), five-file SHA-256 digest `38b06f4d29cfb18860f524ba1ad050565882943853f46579219dbfef748f4cec`. Reported independent evidence is 10/11 on the first pass and 6/6 on the targeted retest after the first-run fix. These are browser sample results.
 
+## Accepted Native Desktop Scope
+
+The approved native mock screenshots `14-essential-filters.png` and `15-project-view.png` establish the scope of this desktop delivery. They are local review evidence. The earlier offline sample remains design history.
+
+- Tasks has List and View entries. Both reclaim the Now briefing space. Now keeps its own page.
+- List opens to Open. Search, status counts, Source, Labels, Assignee and Sort operate on the existing Workbench query contract. The list uses two-line task summaries. Clear conditions individually or together.
+- View retains persisted selection and existing named definitions, with horizontal tabs, New view, search, actual counts and View settings. Table and Board use existing view drafts and persistence. Board cards show source identity and a readable title. All existing columns remain accessible.
+- List and View retain independent session context. Verify query, order and page across List to View to List and when leaving task detail.
+- Existing connection, read-only, confirmed write, failure and incomplete result behavior remains in scope for regression checks. The mock-only Release board, expanded filter experiments, onboarding redesign, new Now activity and automation overlay are outside this delivery.
+
+The scenarios below preserve the earlier design exploration. Use [the native acceptance matrix](quickstart.md#accepted-native-candidate) for this candidate.
+
 ## User Scenarios & Testing
 
 ### User Story 1 — Find a task and return to the same work (P1)

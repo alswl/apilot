@@ -78,7 +78,7 @@ func (m *mockup) focusTaskConnectionEntry(focus func()) {
 
 func (m *mockup) closeInspector() {
 	m.endTaskSourceVisit()
-	if m.taskBoard {
+	if m.taskBoard || m.usesTaskListDiscovery() {
 		m.layout.detailExpanded, m.layout.revealSelection = false, false
 	}
 	m.layout.detailReturnHidden = false
@@ -269,7 +269,7 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 		return
 	}
 	if m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
-		(m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
+		(m.usesProjectView() && m.taskDisplayOpen) || (m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
 		k.prefix = keystroke{}
 		return
 	}

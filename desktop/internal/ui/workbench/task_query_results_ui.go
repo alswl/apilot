@@ -169,6 +169,8 @@ func queryColumnHeading(group common.WorkbenchQueryGroup, sum bool) string {
 	return label
 }
 
+const queryBoardColumnWidth = 225
+
 func (m *mockup) customQueryBoard(c *ui.Context, result *common.WorkbenchTaskQueryResult, display common.WorkbenchQueryDisplay, view taskQueryView) {
 	cells := make(map[[2]string][]common.WorkbenchQueryItem)
 	for _, item := range result.Items {
@@ -179,7 +181,7 @@ func (m *mockup) customQueryBoard(c *ui.Context, result *common.WorkbenchTaskQue
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Row(c.Key("headers")).Gap(8).Children(func() {
 				for _, column := range result.Columns {
-					components.Heading(c.Key(column.Key), queryColumnHeading(column, display.SumBy != "")).Width(225)
+					components.Heading(c.Key(column.Key), queryColumnHeading(column, display.SumBy != "")).Width(queryBoardColumnWidth)
 				}
 			})
 			lanes := result.Lanes
@@ -193,7 +195,7 @@ func (m *mockup) customQueryBoard(c *ui.Context, result *common.WorkbenchTaskQue
 					}
 					ui.Row(c.Key("cells")).Gap(8).AlignItems(ui.Start).Children(func() {
 						for _, column := range result.Columns {
-							ui.Column(c.Key(column.Key)).Width(225).Gap(5).Padding(7).Background(c.Theme().Background).Children(func() {
+							ui.Column(c.Key(column.Key)).Width(queryBoardColumnWidth).Gap(5).Padding(7).Background(c.Theme().Background).Children(func() {
 								for _, item := range cells[[2]string{lane.Key, column.Key}] {
 									m.customQueryItem(c.Key(item.Task.ID), item, display.Fields, view, true)
 								}
@@ -241,9 +243,17 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 			title.Background(theme.SurfaceHover)
 		}
 		title.Children(func() {
-			label := components.DataText(c, item.Task.Title).MinWidth(0).SingleLine().Ellipsis("…")
-			if board {
-				label.FontWeight(600)
+			if board && m.usesProjectView() {
+				source := taskListScopeLabelForIssue(item.Task, "", m.sourceText(m.connectionName(item.Task.ConnectionID)))
+				ui.Column(c.Key("card-summary")).FillWidth().MinWidth(0).Gap(3).Children(func() {
+					components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).FillWidth()
+					components.DataText(c.Key("title"), item.Task.Title).FontWeight(600).FillWidth()
+				})
+			} else {
+				label := components.DataText(c, item.Task.Title).MinWidth(0).SingleLine().Ellipsis("…")
+				if board {
+					label.FontWeight(600)
+				}
 			}
 		})
 		if m.restoreTaskFocus && m.taskSelection == item.Task.ID {

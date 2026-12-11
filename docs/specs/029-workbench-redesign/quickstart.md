@@ -12,6 +12,30 @@ LC_ALL=C shasum -a 256 docs/mockups/workbench-29/{fixture.js,fixture.json,index.
 
 Expected digest: `38b06f4d29cfb18860f524ba1ad050565882943853f46579219dbfef748f4cec`.
 
+## Accepted Native Candidate
+
+Build the desktop and CLI from the candidate commit. Set `APILOT_DATA_DIR` to a dedicated review profile. Use the same isolated snapshot for baseline and candidate when available.
+
+```sh
+mkdir -p scratch/native-desktop-29
+go -C desktop build -mod=readonly -o ../scratch/native-desktop-29/apilot-app ./cmd/apilot-app
+go -C core build -mod=readonly -o ../scratch/native-desktop-29/apilot ./cmd/apilot
+make check-workbench
+go -C desktop test -mod=readonly -count=1 ./...
+git diff --check
+```
+
+Use the existing CLI `workbench task import FILE --json` to seed three synthetic Local collections and 34 tasks. Keep the existing View A (Table) and View B (Board) definitions in the copied profile. Launch the binary with `--workbench --language en` and the isolated profile. Start the service with the same profile if seeding before launch. Do not use production data for the comparison.
+
+| Check | Expected result |
+| --- | --- |
+| Wide and compact List | At 1150×770 and the native minimum 680×580, verify Open on first entry, real totals and pagination, title with available tags, source/status/time, and reachable Source, Labels, Assignee and Sort. Check selected filters and clear actions. |
+| List return | Search for more than one page of results. On page 2 note visible IDs/order. Switch to View then List and compare search, page and order. Open a task, close detail and inspect restored focus. |
+| Existing View | View A and View B retain their saved layouts. Check horizontal tabs, New view, query/count and View settings. Toggle layout, move to another tab, return, save or discard, and reopen the copied profile. Browse the last Board column, including empty status columns. |
+| Existing behavior | Verify Now itself, a confirmed empty source, incomplete results, a read-only item, and a failed write using isolated existing harnesses. Repeat appearance and language checks independently as applicable. |
+
+The matrix below documents the earlier proposal for reference. Its broader prototype scenarios are outside this candidate unless explicitly carried into the accepted matrix.
+
 ## After Engineering Approval
 
 1. Run [Core/API controls](contracts/workbench.md) independently on the baseline. Use repository test harnesses, `make test-core`, `make check-openapi` and `make test-connectors` as applicable. Capture outcomes and the Core review signature before opening the native baseline gate.

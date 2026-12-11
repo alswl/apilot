@@ -52,7 +52,7 @@ func (m *mockup) showTaskDetail(index int) {
 		m.restoreTaskFocus = false
 		m.layout.focusDetail = true
 		m.layout.revealSelection = true
-		if m.taskBoard {
+		if m.taskBoard || m.usesTaskListDiscovery() {
 			m.layout.detailExpanded = true
 		}
 	}

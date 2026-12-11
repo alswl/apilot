@@ -7,6 +7,7 @@ require (
 	github.com/alswl/apilot/connectors/protocol v0.0.0
 	github.com/alswl/apilot/core v0.0.0
 	github.com/egoist/mygo v0.8.4-0.20261111042631-b4882ccc2592
+	github.com/lobehub/lobe-mygo v0.0.0-20261108194841-248a7f9e48bc
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20240826202546-f6391c0de4c7

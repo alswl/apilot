@@ -14,15 +14,17 @@ import (
 )
 
 type taskListDiscovery struct {
-	text, state, label, sourceID string
-	input                        common.WorkbenchTaskQuery
-	page, resultPage, autoLimit  int
-	selectEdge                   int
-	openEdgeDetail, returnHidden bool
-	result                       *common.WorkbenchTaskQueryResult
-	err                          error
-	restarted                    bool
-	cancel                       context.CancelFunc
+	text, state, label, sourceID, assignee string
+	countsInput                            common.WorkbenchTaskQuery
+	counts                                 *common.WorkbenchTaskQueryResult
+	input                                  common.WorkbenchTaskQuery
+	page, resultPage, autoLimit            int
+	selectEdge                             int
+	openEdgeDetail, returnHidden           bool
+	result                                 *common.WorkbenchTaskQueryResult
+	err                                    error
+	restarted                              bool
+	cancel                                 context.CancelFunc
 }
 
 func (m *mockup) hasTaskListDiscovery() bool {
@@ -34,11 +36,15 @@ func (m *mockup) usesTaskListDiscovery() bool {
 }
 
 func (q *taskListDiscovery) filtered() bool {
-	return strings.TrimSpace(q.text) != "" || q.state != "" || q.label != "" || q.sourceID != ""
+	return q.hasFacets() || (q.state != "" && q.state != "open")
+}
+
+func (q *taskListDiscovery) hasFacets() bool {
+	return strings.TrimSpace(q.text) != "" || q.label != "" || q.sourceID != "" || q.assignee != ""
 }
 
 func (q *taskListDiscovery) clearFilters() {
-	q.text, q.state, q.label, q.sourceID = "", "", "", ""
+	q.text, q.state, q.label, q.sourceID, q.assignee = "", "", "", "", ""
 }
 
 func (q *taskListDiscovery) stop() {
@@ -95,12 +101,23 @@ func (m *mockup) taskListInput() common.WorkbenchTaskQuery {
 		}
 	}
 	input.Limit = min(input.Limit, 100)
-	if q.state != "" {
+	switch q.state {
+	case "open":
+		input.States = []string{"open", "in_progress", "unknown"}
+	case "done":
+		input.States = []string{"done", "cancelled"}
+	case "":
+	default:
 		input.States = []string{q.state}
 	}
+	var conditions []string
 	if q.label != "" {
-		input.Expression = strconv.Quote(q.label) + " in task.labels"
+		conditions = append(conditions, strconv.Quote(q.label)+" in task.labels")
 	}
+	if q.assignee != "" {
+		conditions = append(conditions, strconv.Quote(q.assignee)+" in task.assignees")
+	}
+	input.Expression = strings.Join(conditions, " && ")
 	if q.sourceID != "" {
 		input.SourceIDs = []string{q.sourceID}
 	} else {
@@ -195,6 +212,11 @@ func (m *mockup) ensureTaskList() {
 	q.cancel = cancel
 	remote, window := m.live, m.win
 	input, page, snapshot := q.input, q.page, q.result
+	countsInput := taskListCountsInput(input)
+	counts := q.counts
+	if !reflect.DeepEqual(q.countsInput, countsInput) {
+		counts = nil
+	}
 	go func() {
 		if page == 0 {
 			timer := time.NewTimer(120 * time.Millisecond)
@@ -206,6 +228,13 @@ func (m *mockup) ensureTaskList() {
 			}
 		}
 		result, actual, restarted, err := readTaskListPage(ctx, remote, input, page, snapshot)
+		if err == nil && (counts == nil || counts.Revision != result.Revision || counts.AsOfDate != result.AsOfDate) {
+			facets, countErr := remote.QueryWorkbenchTasks(ctx, countsInput)
+			counts = nil
+			if countErr == nil && facets.Revision == result.Revision && facets.AsOfDate == result.AsOfDate {
+				counts = &facets
+			}
+		}
 		mygo.RunOnMain(func() {
 			if ctx.Err() != nil || window.IsDestroyed() || !m.usesTaskListDiscovery() || m.page != tasksPage {
 				return
@@ -222,6 +251,7 @@ func (m *mockup) ensureTaskList() {
 				m.refreshLive()
 			} else {
 				q.result = &result
+				q.countsInput, q.counts = countsInput, counts
 				m.finishTaskListSelection(restarted)
 			}
 			window.Invalidate()
@@ -253,6 +283,7 @@ func (m *mockup) finishTaskListSelection(restarted bool) {
 		q.cancelEdgeDetail()
 		if searchOwnsFocus {
 			m.restoreTaskFocus = false
+			m.keyboard.focusSearch = true
 		}
 	}()
 	if restarted {
@@ -324,4 +355,13 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	m.layout.focusDetail = false
 	m.restoreTaskFocus = true
 	return true
+}
+
+func taskListCountsInput(input common.WorkbenchTaskQuery) common.WorkbenchTaskQuery {
+	// Keep filtering semantics (including List syntax), but group the same
+	// matches across all states before paginating any rows.
+	input.States = nil
+	input.Limit = 1
+	input.Display = common.WorkbenchQueryDisplay{Layout: "board"}
+	return input
 }

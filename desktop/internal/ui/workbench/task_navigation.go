@@ -100,7 +100,7 @@ func (m *mockup) escapeTaskDetail() {
 		m.editingDue = false
 	case len(m.taskBackStack) > 0:
 		m.returnRelatedPending = true
-	case m.taskBoard && m.layout.detailExpanded:
+	case (m.taskBoard || m.usesTaskListDiscovery()) && m.layout.detailExpanded:
 		m.leaveTaskDetail()
 	case m.layout.detailExpanded:
 		m.layout.detailExpanded = false

@@ -15,10 +15,18 @@ type taskPageCriteria struct {
 	owner                                     taskQueryOwner
 	query, status, source, sourceID, grouping string
 	sort                                      ui.SortOrder
+	mockIssueFilters                          mockIssueFilters
 }
 
 func (m *mockup) paginationCriteria() taskPageCriteria {
-	return taskPageCriteria{m.taskQueryOwner(), m.search, m.statusFilter, m.sourceFilter, m.sourceFilterID, m.taskGrouping, m.taskSort}
+	criteria := taskPageCriteria{
+		owner: m.taskQueryOwner(), query: m.search, status: m.statusFilter,
+		source: m.sourceFilter, sourceID: m.sourceFilterID, grouping: m.taskGrouping, sort: m.taskSort,
+	}
+	if m.useMockIssueList() {
+		criteria.mockIssueFilters = m.mockIssueFilters
+	}
+	return criteria
 }
 
 func (m *mockup) taskPages(total int) int {
@@ -46,6 +54,9 @@ func (m *mockup) pagedTaskRows(rows []int) []int {
 
 func (m *mockup) fitTaskPage(theme *ui.Theme, rows []int, height float32) {
 	header, rowHeight := components.TableHeights(theme)
+	if m.useMockIssueList() {
+		header, rowHeight = 0, taskSummaryRowHeight+taskResultsGap
+	}
 	size := max(1, int((height-header)/rowHeight))
 	if m.taskGrouping != "不分组" {
 		for size > 1 && !m.groupedPagesFit(rows, size, height, header, rowHeight) {

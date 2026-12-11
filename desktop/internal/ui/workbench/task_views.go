@@ -237,10 +237,16 @@ func (m *mockup) removeTaskViewSession(id string) {
 }
 
 func (m *mockup) taskViewBar(c *ui.Context) {
+	showPanelSelector := !(m.hosted || m.mockTaskPanelNavigation) || m.layout.sidebarHidden
+	if !showPanelSelector && m.tasksPanel != tasksViewPanel {
+		return
+	}
 	compact := m.compactTaskList()
 	narrow := m.customQuery.path != "" && m.layout.listWidth > 0 && m.layout.listWidth < 620
 	ui.Row(c.Key("navigation")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(8).Children(func() {
-		m.taskPanelSelector(c.Key("task-panel"))
+		if showPanelSelector {
+			m.taskPanelSelector(c.Key("task-panel"))
+		}
 		if m.tasksPanel == tasksViewPanel {
 			ui.Column(c.Key("view-list")).Grow(1).MinWidth(0).Children(func() {
 				m.taskViewStrip(c.Key("views"))
@@ -275,6 +281,9 @@ func (m *mockup) taskViewStrip(c *ui.Context) {
 	items := []components.ViewItem{{ID: "all", Title: tr("全部任务")}, {ID: "in-progress", Title: tr("处理中")}, {ID: "pending", Title: tr("待处理")}, {ID: "watching", Title: tr("关注中")}}
 	for _, saved := range m.savedTaskViews {
 		items = append(items, components.ViewItem{ID: saved.ID, Title: saved.Name})
+	}
+	if m.usesProjectView() {
+		items = append(slices.Clone(items[4:]), items[:4]...)
 	}
 	for i := range items {
 		id := items[i].ID
@@ -442,7 +451,7 @@ func (m *mockup) openSaveTaskView() {
 		if !m.customQuery.valid || m.customQuery.configConflict {
 			return
 		}
-	} else if !m.taskViewChanged() && !m.customQueryChanged() {
+	} else if !m.useMockProjectView() && !m.taskViewChanged() && !m.customQueryChanged() {
 		return
 	}
 	m.saveTaskViewOpen, m.taskViewName, m.taskViewSaveError = true, "", false

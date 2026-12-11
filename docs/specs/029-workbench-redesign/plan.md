@@ -6,11 +6,13 @@
 
 **Input** [Specification](spec.md) and [frozen sample](../../mockups/workbench-29/index.html)
 
-**Gate** Engineering owner review pending. This branch contains design and sample material.
+**Gate** Core/API and native baseline completed before desktop implementation. Independent candidate GUI acceptance follows the fixed desktop commit. See the accepted native scope in [spec.md](spec.md#accepted-native-desktop-scope).
 
 ## Summary
 
 Recompose the existing macOS Workbench around a title-first task list, three window levels, on-demand detail, and explicit return paths. Reuse existing query, view, source and operation behavior through the current native stack. Validate Core and API independently before capturing the native baseline. Any demonstrated contract gap gets its own scoped proposal and independent signature before desktop changes.
+
+The implementation reuses the existing hosted List query session, Core snapshot continuation, view store and operation receipts. List result counts use an all-status aggregate on the same Core revision, preserving the selected query and facets. Open includes to do, in progress and unknown. Done includes completed and cancelled. Board retains the configured grouping and carries the current layout and query as a draft until saved. The old pinned MyGo and compatible Lobe module support the native controls.
 
 ## Technical Context
 

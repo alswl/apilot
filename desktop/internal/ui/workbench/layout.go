@@ -99,13 +99,13 @@ func (m *mockup) layoutWorkspace(c *ui.Context, width float32) {
 		}
 		_, height := c.Size()
 		availableHeight := height - 51 - statusBarHeight - 1
-		if m.live == nil {
+		if !m.hosted && m.live == nil && !m.mockHideTaskBrief {
 			m.layoutBrief(c.Key("brief"))
 			ui.Divider(c)
 			availableHeight -= layoutBriefSize + 1
 		}
 		m.layout.listHeight = availableHeight
-		if m.layout.detailHidden || m.taskBoard {
+		if m.layout.detailHidden || m.taskBoard || m.usesTaskListDiscovery() {
 			m.layout.listWidth = width
 			m.layoutTaskList(c.Key("list-only"))
 			return

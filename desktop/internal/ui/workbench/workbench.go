@@ -31,10 +31,15 @@ const (
 var pages = [...]string{"Now", "任务", "连接", "定时任务", "用量"}
 
 type mockup struct {
-	customQuery     taskQueryWorkspace
-	tasksPanel      tasksPanel
-	taskListSession taskListSession
-	taskList        taskListDiscovery
+	mockTaskPanelNavigation bool
+	mockHideTaskBrief       bool
+	mockIssueList           bool
+	mockProjectView         bool
+	mockIssueFilters        mockIssueFilters
+	customQuery             taskQueryWorkspace
+	tasksPanel              tasksPanel
+	taskListSession         taskListSession
+	taskList                taskListDiscovery
 
 	fixtureConnector                                          bool
 	connectorConflicts                                        map[string]common.WorkbenchTaskReceipt
@@ -202,6 +207,10 @@ func newWorkspace(data scenarioFixture) *mockup {
 
 func RunMock(capture, keybindingsPath, language string) error {
 	m := newMockup()
+	m.mockTaskPanelNavigation = true
+	m.mockHideTaskBrief = true
+	m.enableMockIssueList()
+	m.enableMockProjectView()
 	m.objects = append(m.objects, loadExtendedTasks()...)
 	return runWorkspace(m, capture, keybindingsPath, language)
 }
@@ -324,6 +333,9 @@ func (m *mockup) capture(dir string) error {
 				m.closeInspector()
 				m.search, m.statusFilter, m.sourceFilter = "", "全部状态", "全部来源"
 				m.sourceFilterID = ""
+				if m.useMockIssueList() {
+					m.mockIssueFilters = mockIssueFilters{}
+				}
 				index := 0
 				if file == "github-edit" || file == "github-labels" {
 					index = 2
@@ -622,8 +634,9 @@ func (m *mockup) sidebar(c *ui.Context) {
 						}
 					}
 				}
+				selected := m.page == i && !(i == tasksPage && (m.hosted || m.mockTaskPanelNavigation))
 				color := t.TextMuted
-				if m.page == i {
+				if selected {
 					entry.Background(t.Selection)
 					color = t.Accent
 				} else if entry.Hovered() {
@@ -633,7 +646,7 @@ func (m *mockup) sidebar(c *ui.Context) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						components.Symbol(c, []string{"bolt.circle", "checklist", "point.3.connected.trianglepath.dotted", "clock", "chart.bar"}[i], color)
 						label := components.DataText(c, tr(title))
-						if m.page == i {
+						if selected {
 							label.FontWeight(600)
 						}
 					})
@@ -644,6 +657,9 @@ func (m *mockup) sidebar(c *ui.Context) {
 				}
 				if entry.Clicked() {
 					m.navigate(i)
+				}
+				if i == tasksPage && (m.hosted || m.mockTaskPanelNavigation) {
+					m.taskPanelSidebar(c.Key("task-panels"))
 				}
 			}
 		})
@@ -806,7 +822,7 @@ func (m *mockup) taskRows() []int {
 		if m.taskWatchOnly && !m.isWatched(o.ID) {
 			continue
 		}
-		if !m.matchesStatusFilter(o) || !m.matchesTaskSource(o.ConnectionID) {
+		if !m.matchesStatusFilter(o) || !m.matchesTaskSource(o.ConnectionID) || (m.useMockIssueList() && !m.matchesMockIssueFilters(o)) {
 			continue
 		}
 		if m.matchesTask(o, query) {
@@ -877,8 +893,16 @@ func (m *mockup) tasks(c *ui.Context) {
 }
 
 func (m *mockup) taskListControls(c *ui.Context) {
+	if m.usesProjectView() {
+		m.projectViewControls(c)
+		return
+	}
 	compact := m.compactTaskList()
 	m.taskViewBar(c.Key("task-views"))
+	if m.useMockIssueList() {
+		m.mockIssueListControls(c.Key("issue-list-controls"))
+		return
+	}
 	if warning := m.customQuery.syncWarning; m.tasksPanel == tasksViewPanel && warning != "" {
 		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 	}
@@ -1020,7 +1044,7 @@ func (m *mockup) sourceLogoFilters(c *ui.Context) {
 
 func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 	autoFit := viewportHeight > 0 && m.unifiedTasks() && m.taskPageSizeOverride == 0
-	if !m.taskBoard && !m.compactTaskList() && (m.sourceFilter != "全部来源" || m.searchExpanded) {
+	if !m.useMockIssueList() && !m.taskBoard && !m.compactTaskList() && (m.sourceFilter != "全部来源" || m.searchExpanded) {
 		accessories := ui.Column(c.Key("result-filters")).FillWidth().Gap(taskResultsGap)
 		accessories.Children(func() {
 			m.sourceQuickFilters(c.Key("source-quick-filters"))
@@ -1054,6 +1078,8 @@ func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 	}
 	if m.taskBoard {
 		m.taskBoardResults(c.Key("board"), rows)
+	} else if m.useMockIssueList() {
+		m.taskSummaryRows(c.Key("issue-rows"), m.pagedTaskRows(rows))
 	} else if len(rows) > 0 {
 		m.taskTables(c.Key("tables"), m.pagedTaskRows(rows))
 	}
@@ -1086,7 +1112,7 @@ func (m *mockup) taskListResults(c *ui.Context, viewportHeight float32) {
 			}
 		})
 	}
-	if !m.taskBoard && len(rows) == 0 {
+	if !m.useMockIssueList() && !m.taskBoard && len(rows) == 0 {
 		m.taskTables(c.Key("tables"), m.pagedTaskRows(rows))
 	}
 }

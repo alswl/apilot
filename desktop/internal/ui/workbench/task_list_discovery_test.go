@@ -39,10 +39,10 @@ func hostedTaskListFixture(t *testing.T) *mockup {
 func TestTaskListDiscoveryComposesIndependentConditions(t *testing.T) {
 	m := hostedTaskListFixture(t)
 	q := &m.taskList
-	q.text, q.state, q.label, q.sourceID = `rollout AND (repo:fixture/a OR repo:fixture/b)`, "open", `status:In review`, "repo-a"
+	q.text, q.state, q.label, q.sourceID, q.assignee = `rollout AND (repo:fixture/a OR repo:fixture/b)`, "open", `status:In review`, "repo-a", "qa212-fixture"
 	input := m.taskListInput()
 	if input.ListQuery != q.text || input.Keyword != "" || input.QuerySyntax != "" ||
-		input.Expression != `"status:In review" in task.labels` || !slices.Equal(input.States, []string{"open"}) || !slices.Equal(input.SourceIDs, []string{"repo-a"}) {
+		input.Expression != `"status:In review" in task.labels && "qa212-fixture" in task.assignees` || !slices.Equal(input.States, []string{"open", "in_progress", "unknown"}) || !slices.Equal(input.SourceIDs, []string{"repo-a"}) {
 		t.Fatalf("unexpected task-list request: %+v", input)
 	}
 	if labels := m.taskListLabelOptions(); !slices.Equal(labels, []string{"release", "status:In review", "workspace"}) {
@@ -61,7 +61,7 @@ func TestTaskListDiscoveryComposesIndependentConditions(t *testing.T) {
 	q.page = 2
 	q.label = ""
 	m.updateTaskListInput(m.taskListInput())
-	if q.page != 0 || q.input.Expression != "" || q.input.ListQuery != input.ListQuery || !slices.Equal(q.input.SourceIDs, input.SourceIDs) || !slices.Equal(q.input.States, input.States) {
+	if q.page != 0 || q.input.Expression != `"qa212-fixture" in task.assignees` || q.input.ListQuery != input.ListQuery || !slices.Equal(q.input.SourceIDs, input.SourceIDs) || !slices.Equal(q.input.States, input.States) {
 		t.Fatalf("clearing one condition reset other inputs: %+v", q.input)
 	}
 	q.clearFilters()
@@ -188,7 +188,8 @@ func TestTaskListDiscoveryKeyboardEdgeDetailFollowsFocus(t *testing.T) {
 				if preview != nil {
 					preview.Frame()
 					if !preview.Focused("搜索任务") {
-						t.Fatal("search lost focus when the next page arrived")
+						entry, exists := preview.Access("搜索任务")
+						t.Fatalf("search lost focus when the next page arrived: exists=%t focused=%t requested=%t editing=%t", exists, entry.Focused, m.keyboard.focusSearch, m.keyboard.editingText)
 					}
 				}
 			}
@@ -224,14 +225,16 @@ func TestTaskListDiscoveryRenderedDetailSurvivesKeyboardPageLoad(t *testing.T) {
 
 			preview := ui.NewTester(m.view, 1190, 730)
 			click(t, preview, alpha.Title)
-			row, ok := preview.AccessByRole(ui.RoleRow, alpha.Title)
-			if !ok || !row.Focused || m.inspector {
-				t.Fatalf("single click should focus the Alpha row: found=%t focused=%t inspector=%t", ok, row.Focused, m.inspector)
+			if !m.inspector || m.objects[m.selected].ID != alpha.ID {
+				t.Fatal("the Alpha row should open its own details")
 			}
-			_, hasBreadcrumb := preview.Access("Back to Tasks")
-			_, hasAlphaLink := preview.Access("Open in GitHub · " + alpha.Locator)
-			if hasBreadcrumb != !tc.detailHidden || hasAlphaLink != !tc.detailHidden {
-				t.Fatalf("wrong initial detail visibility: breadcrumb=%t Alpha link=%t", hasBreadcrumb, hasAlphaLink)
+			if _, ok := preview.Access("Open in GitHub · " + alpha.Locator); !ok {
+				t.Fatal("Alpha detail should expose its original link")
+			}
+			preview.Key(0, ui.KeyEscape)
+			preview.Frame()
+			if m.inspector || !preview.Focused(alpha.Title) {
+				t.Fatal("return should close detail and focus the originating row")
 			}
 
 			preview.Key(0, ui.KeyJ)
@@ -245,16 +248,14 @@ func TestTaskListDiscoveryRenderedDetailSurvivesKeyboardPageLoad(t *testing.T) {
 			preview.Frame()
 			preview.Frame()
 
-			row, ok = preview.AccessByRole(ui.RoleRow, beta.Title)
-			if !ok || !row.Selected || m.taskSelection != beta.ID || !preview.HasText("Page 2 of 2") {
-				t.Fatalf("page two lost the Beta selection: found=%t selected=%t id=%q", ok, row.Selected, m.taskSelection)
+			row, ok := preview.AccessByRole(ui.RoleButton, beta.Title)
+			if !ok || !row.Focused || m.taskSelection != beta.ID || !preview.HasText("Page 2 of 2") {
+				t.Fatalf("page two lost the Beta selection: found=%t focused=%t id=%q", ok, row.Focused, m.taskSelection)
 			}
-			_, hasBreadcrumb = preview.Access("Back to Tasks")
-			_, hasBetaLink := preview.Access("Open in GitHub · " + beta.Locator)
-			_, hasAlphaLink = preview.Access("Open in GitHub · " + alpha.Locator)
-			if hasBreadcrumb != !tc.detailHidden || hasBetaLink != !tc.detailHidden || hasAlphaLink || m.inspector || preview.Focused("Search tasks") {
-				t.Fatalf("wrong detail after one keypress: breadcrumb=%t Beta link=%t Alpha link=%t inspector=%t", hasBreadcrumb, hasBetaLink, hasAlphaLink, m.inspector)
+			if m.inspector || preview.Focused("Search tasks") {
+				t.Fatal("browsing should leave the focus in the List")
 			}
+
 		})
 	}
 }
@@ -276,8 +277,9 @@ func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
 		t.Fatalf("new View inherited List input: %+v", view)
 	}
 	p.Frame()
+	click(t, p, "视图设置")
 	if _, ok := p.Find("任务布局"); !ok {
-		t.Fatal("View lost its List/Board control")
+		t.Fatal("View lost its Table/Board control")
 	}
 	m.selectTasksPanel(tasksListPanel)
 	if m.taskList.text != "rollout" || m.taskList.label != "release" {
@@ -392,7 +394,7 @@ func TestTaskListDiscoveryNativeRowsAndFeedback(t *testing.T) {
 	q.result = &common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: time.Now().UTC().Format(time.DateOnly), QueryTotal: 2,
 		Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}, {Task: m.objects[0]}}}
 	p := ui.NewTester(m.view, 1190, 730)
-	for _, label := range []string{"搜索任务", "状态：待处理", "标签：release", "全部来源", "fixture/a · #7", "fixture/b · #7", "qa212-fixture", "第 1–2 项 · 共 2 项", "排序：任务 · 升序"} {
+	for _, label := range []string{"搜索任务", "未完成", "标签 · release", "来源", "fixture/a · #7", "fixture/b · #7", "经办人", "第 1–2 项 · 共 2 项", "排序：任务 · 升序"} {
 		if _, ok := p.Find(label); !ok && !p.HasText(label) {
 			t.Fatalf("missing List content %q: %v", label, p.Texts())
 		}
