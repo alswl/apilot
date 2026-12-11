@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -441,5 +442,154 @@ func TestTaskListDiscoveryNativeRowsAndFeedback(t *testing.T) {
 	click(t, p, "清除筛选")
 	if q.filtered() || !p.HasText("正在读取任务…") {
 		t.Fatal("clearing a valid empty result should reload the entire List")
+	}
+}
+
+func TestHostedListRestoreDetailReopensSelectedRow(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 1
+	q := &m.taskList
+	m.updateTaskListInput(m.taskListInput())
+	q.page, q.resultPage = 1, 1
+	q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 3, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+	setTestTaskInventory(m, &m.objects[1], nil)
+	p := ui.NewTester(m.view, 1150, 770)
+	click(t, p, m.objects[1].Title)
+	if !m.layout.detailExpanded || !m.inspector {
+		t.Fatal("task should start in full-width detail")
+	}
+	click(t, p, "返回 列表")
+	if m.inspector || m.fullTask || m.layout.detailExpanded || m.layout.focusDetail ||
+		m.taskSelection != m.objects[1].ID || q.page != 1 || !p.Focused(m.objects[1].Title) {
+		t.Fatalf("restore lost List state: inspector=%t full=%t expanded=%t detailFocus=%t page=%d task=%s rowFocus=%t",
+			m.inspector, m.fullTask, m.layout.detailExpanded, m.layout.focusDetail, q.page, m.taskSelection, p.Focused(m.objects[1].Title))
+	}
+	p.Key(0, ui.KeyEnter)
+	if !m.inspector || !m.layout.detailExpanded || m.objects[m.selected].ID != m.objects[1].ID {
+		t.Fatal("Enter should reopen the selected task")
+	}
+}
+
+func TestHostedListSourceWarningReturnFocus(t *testing.T) {
+	for _, matches := range []bool{false, true} {
+		t.Run(strconv.FormatBool(matches), func(t *testing.T) {
+			m := hostedTaskListFixture(t)
+			m.taskPageSizeOverride = 10
+			m.connectionsData[1].Status = "同步失败"
+			m.taskList.state = "open"
+			m.updateTaskListInput(m.taskListInput())
+			m.taskList.result = &common.WorkbenchTaskQueryResult{}
+			if matches {
+				m.taskList.result.QueryTotal = 1
+				m.taskList.result.Items = []common.WorkbenchQueryItem{{Task: m.objects[1]}}
+			} else {
+				for i := range m.objects {
+					m.objects[i].State = "done"
+				}
+			}
+			p := ui.NewTester(m.view, 1150, 770)
+			click(t, p, "查看连接器")
+			m.returnToTaskList()
+			p.Frame()
+			if !p.Focused("查看连接器") {
+				t.Fatal("return should focus the still-visible connection entry")
+			}
+			click(t, p, "查看连接器")
+			m.connectionsData[1].Status = "同步正常"
+			m.returnToTaskList()
+			p.Frame()
+			if !p.Focused("搜索任务") {
+				t.Fatal("return should focus search after the warning disappears")
+			}
+		})
+	}
+}
+
+func TestHostedListCountsAreIndependentAndRevisionBound(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskList.state = "open"
+	m.updateTaskListInput(m.taskListInput())
+	q := &m.taskList
+	q.result = &common.WorkbenchTaskQueryResult{
+		Revision: 9, AsOfDate: "2026-12-11", QueryTotal: 1,
+		Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}},
+	}
+	request := taskListCountRequest{input: taskListCountsInput(q.input), revision: 9, date: q.result.AsOfDate}
+	q.countRequest = &request
+	started, unblock := make(chan struct{}), make(chan struct{})
+	results := make(chan *common.WorkbenchTaskQueryResult, 1)
+	calls := 0
+	startTaskListCounts(t.Context(), taskQueryRunnerFunc(func(ctx context.Context, query common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+		calls++
+		if calls == 1 {
+			close(started)
+			select {
+			case <-ctx.Done():
+				return common.WorkbenchTaskQueryResult{}, ctx.Err()
+			case <-unblock:
+			}
+			return common.WorkbenchTaskQueryResult{Revision: 8, AsOfDate: request.date, QueryTotal: 99}, nil
+		}
+		return common.WorkbenchTaskQueryResult{Revision: 9, AsOfDate: request.date, QueryTotal: 3,
+			Columns: []common.WorkbenchQueryGroup{{Key: "open", Count: 2}, {Key: "done", Count: 1}}}, nil
+	}), request, func(result *common.WorkbenchTaskQueryResult) { results <- result })
+	<-started
+	if _, known := m.taskListStatusCounts(); known || len(m.taskListRows()) != 1 {
+		t.Fatal("a pending count should leave the page usable and the totals unknown")
+	}
+	close(unblock)
+	q.counts = <-results
+	if counts, known := m.taskListStatusCounts(); !known || counts != [3]int{3, 2, 1} {
+		t.Fatalf("stale aggregate should be retried and rejected: %v, %t", counts, known)
+	}
+	q.result.Revision++
+	if _, known := m.taskListStatusCounts(); known || len(m.taskListRows()) != 1 {
+		t.Fatal("a revision change should withhold totals independently of the page")
+	}
+	startTaskListCounts(t.Context(), taskQueryRunnerFunc(func(context.Context, common.WorkbenchTaskQuery) (common.WorkbenchTaskQueryResult, error) {
+		return common.WorkbenchTaskQueryResult{Revision: 8, AsOfDate: request.date, QueryTotal: 99}, nil
+	}), request, func(result *common.WorkbenchTaskQueryResult) { results <- result })
+	if result := <-results; result != nil {
+		t.Fatal("persistent revision mismatch must not publish counts")
+	}
+}
+
+func TestHostedListShowsCoreSortTimestampAndReadableNativeID(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	m.taskPageSizeOverride = 10
+	m.updateTaskListInput(m.taskListInput())
+	ordinary, source := "2026-12-10T10:11:00Z", "2026-12-02T11:12:00Z"
+	task := m.objects[1]
+	task.NativeFields["updated_at"] = source
+	task.Activity = []taskEvent{{Time: time.Date(2026, 12, 10, 10, 11, 0, 0, time.UTC)}}
+	m.objects[1] = task
+	m.taskList.result = &common.WorkbenchTaskQueryResult{QueryTotal: 1, Items: []common.WorkbenchQueryItem{
+		{Task: task, Fields: map[string]common.WorkbenchQueryValue{"task.updated": {Text: &ordinary}}},
+	}}
+	p := ui.NewTester(m.view, 1150, 770)
+	expect := func(stamp string) {
+		t.Helper()
+		instant, _ := time.Parse(time.RFC3339, stamp)
+		want := "fixture/a · #7 · 待处理 · " + instant.Local().Format("01-02 · 15:04")
+		if !p.HasText(want) {
+			t.Fatalf("expected matching sort timestamp: %s", want)
+		}
+	}
+	expect(ordinary)
+	m.taskList.result.SortOverride = "updated-desc"
+	p.Frame()
+	expect(source)
+	for _, tc := range []struct{ kind, native, want string }{
+		{common.WorkbenchLocal, "review-42", "Fixture · review-42"},
+		{common.WorkbenchObsidianTasks, "release", "Fixture · release"},
+		{common.WorkbenchLocal, "65ba8ee6966f40268ea7e352cbeb5d65", "Fixture"},
+		{common.WorkbenchObsidianTasks, "65ba8ee6-966f-4026-8ea7-e352cbeb5d65", "Fixture"},
+		{common.WorkbenchLocal, "internal", "Fixture"},
+		{common.WorkbenchObsidianTasks, "apilot-65ba8ee6966f40268ea7e352cbeb5d65", "Fixture"},
+		{common.WorkbenchGitHubRepository, "7", "Fixture"},
+	} {
+		if got := taskSummaryNativeID(sourceObject{ID: "internal", Kind: tc.kind, NativeID: tc.native}, "Fixture"); got != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.native, got, tc.want)
+		}
 	}
 }

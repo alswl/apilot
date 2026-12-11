@@ -55,16 +55,15 @@ func (m *mockup) returnToTaskList() {
 	m.navigate(tasksPage)
 	var entryVisible bool
 	if m.usesTaskListDiscovery() {
-		result := m.taskListResult()
-		entryVisible = m.liveError || m.liveDisconnected || (result != nil && result.QueryTotal == 0 && !m.taskList.filtered())
+		entryVisible = m.taskListConnectionNotice() != "" || m.isUnfilteredEmptyTaskList()
 	} else {
 		filtered := m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly
 		_, problem := m.parseSearch()
 		entryVisible = m.hasUnavailableTaskSource() || (len(m.taskRows()) == 0 && problem == "" && (m.liveError || (!filtered && m.liveLoaded)))
 	}
 	m.restoreConnectionEntryFocus = entryVisible
+	m.restoreTaskFocus = false
 	if !entryVisible {
-		m.restoreTaskFocus = false
 		m.keyboard.focusSearch = true
 	}
 }

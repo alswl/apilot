@@ -893,6 +893,9 @@ func (m *mockup) tasks(c *ui.Context) {
 }
 
 func (m *mockup) taskListControls(c *ui.Context) {
+	if warning := m.customQuery.syncWarning; m.tasksPanel == tasksViewPanel && warning != "" {
+		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
+	}
 	if m.usesProjectView() {
 		m.projectViewControls(c)
 		return
@@ -902,9 +905,6 @@ func (m *mockup) taskListControls(c *ui.Context) {
 	if m.useMockIssueList() {
 		m.mockIssueListControls(c.Key("issue-list-controls"))
 		return
-	}
-	if warning := m.customQuery.syncWarning; m.tasksPanel == tasksViewPanel && warning != "" {
-		components.StatusLabel(c.Key("sync-warning"), components.Status{Text: warning, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 	}
 	if m.usesTaskListDiscovery() {
 		m.taskListDiscoveryControls(c.Key("list-search"))

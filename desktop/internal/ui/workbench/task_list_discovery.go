@@ -15,7 +15,8 @@ import (
 
 type taskListDiscovery struct {
 	text, state, label, sourceID, assignee string
-	countsInput                            common.WorkbenchTaskQuery
+	countRequest                           *taskListCountRequest
+	countCancel                            context.CancelFunc
 	counts                                 *common.WorkbenchTaskQueryResult
 	input                                  common.WorkbenchTaskQuery
 	page, resultPage, autoLimit            int
@@ -60,6 +61,10 @@ func (q *taskListDiscovery) cancelEdgeDetail() {
 
 func (q *taskListDiscovery) leave() {
 	q.stop()
+	if q.countCancel != nil {
+		q.countCancel()
+		q.countCancel, q.countRequest = nil, nil
+	}
 	q.cancelEdgeDetail()
 }
 
@@ -206,17 +211,13 @@ func (m *mockup) ensureTaskList() {
 		}
 	}
 	if q.result != nil && q.resultPage == q.page {
+		m.ensureTaskListCounts()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	q.cancel = cancel
 	remote, window := m.live, m.win
 	input, page, snapshot := q.input, q.page, q.result
-	countsInput := taskListCountsInput(input)
-	counts := q.counts
-	if !reflect.DeepEqual(q.countsInput, countsInput) {
-		counts = nil
-	}
 	go func() {
 		if page == 0 {
 			timer := time.NewTimer(120 * time.Millisecond)
@@ -228,13 +229,6 @@ func (m *mockup) ensureTaskList() {
 			}
 		}
 		result, actual, restarted, err := readTaskListPage(ctx, remote, input, page, snapshot)
-		if err == nil && (counts == nil || counts.Revision != result.Revision || counts.AsOfDate != result.AsOfDate) {
-			facets, countErr := remote.QueryWorkbenchTasks(ctx, countsInput)
-			counts = nil
-			if countErr == nil && facets.Revision == result.Revision && facets.AsOfDate == result.AsOfDate {
-				counts = &facets
-			}
-		}
 		mygo.RunOnMain(func() {
 			if ctx.Err() != nil || window.IsDestroyed() || !m.usesTaskListDiscovery() || m.page != tasksPage {
 				return
@@ -251,7 +245,6 @@ func (m *mockup) ensureTaskList() {
 				m.refreshLive()
 			} else {
 				q.result = &result
-				q.countsInput, q.counts = countsInput, counts
 				m.finishTaskListSelection(restarted)
 			}
 			window.Invalidate()
@@ -364,4 +357,60 @@ func taskListCountsInput(input common.WorkbenchTaskQuery) common.WorkbenchTaskQu
 	input.Limit = 1
 	input.Display = common.WorkbenchQueryDisplay{Layout: "board"}
 	return input
+}
+
+type taskListCountRequest struct {
+	input    common.WorkbenchTaskQuery
+	revision int64
+	date     string
+}
+
+func (r taskListCountRequest) matches(result *common.WorkbenchTaskQueryResult) bool {
+	return result != nil && r.revision == result.Revision && r.date == result.AsOfDate
+}
+
+func (m *mockup) ensureTaskListCounts() {
+	q := &m.taskList
+	request := taskListCountRequest{
+		input: taskListCountsInput(q.input), revision: q.result.Revision, date: q.result.AsOfDate,
+	}
+	if q.countRequest != nil && reflect.DeepEqual(*q.countRequest, request) {
+		return
+	}
+	if q.countCancel != nil {
+		q.countCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	q.countRequest, q.countCancel, q.counts = &request, cancel, nil
+	window := m.win
+	startTaskListCounts(ctx, m.live, request, func(result *common.WorkbenchTaskQueryResult) {
+		mygo.RunOnMain(func() {
+			if ctx.Err() != nil || window.IsDestroyed() || q.countRequest != &request {
+				return
+			}
+			q.countCancel, q.counts = nil, result
+			cancel()
+			window.Invalidate()
+		})
+	})
+}
+
+func startTaskListCounts(ctx context.Context, runner taskQueryRunner, request taskListCountRequest, finish func(*common.WorkbenchTaskQueryResult)) {
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		for attempt := 0; attempt < 2; attempt++ {
+			result, err := runner.QueryWorkbenchTasks(ctx, request.input)
+			if err != nil || ctx.Err() != nil {
+				break
+			}
+			if request.matches(&result) {
+				finish(&result)
+				return
+			}
+			// A mismatched revision or date never supplies counts for this page.
+			// One retry tolerates a transient response without looping on stale data.
+		}
+		finish(nil)
+	}()
 }

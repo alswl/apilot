@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -15,6 +16,10 @@ import (
 
 func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 	q := &m.taskList
+	if m.restoreConnectionEntryFocus && m.taskListConnectionNotice() == "" && !m.isUnfilteredEmptyTaskList() {
+		m.restoreConnectionEntryFocus = false
+		m.keyboard.focusSearch = true
+	}
 	ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 		diagnostic := ""
 		if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
@@ -88,7 +93,9 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 func (m *mockup) taskListStatusCounts() ([3]int, bool) {
 	var counts [3]int
 	q := &m.taskList
-	if m.taskListResult() == nil || q.counts == nil {
+	if result := m.taskListResult(); result == nil || q.countRequest == nil ||
+		!q.countRequest.matches(result) || !q.countRequest.matches(q.counts) ||
+		!reflect.DeepEqual(q.countRequest.input, taskListCountsInput(m.taskListInput())) {
 		return counts, false
 	}
 	counts[0] = q.counts.QueryTotal
@@ -198,12 +205,13 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 			if q.restarted && result != nil {
 				components.Muted(c.Key("restarted"), tr("结果已更新，已返回第 1 页"))
 			}
-			if result != nil && m.hasUnavailableTaskSource() {
-				m.connectionGuidance(c.Key("partial-sources"), tr("部分来源无法同步，列表可能不完整。"))
+			notice := m.taskListConnectionNotice()
+			if notice != "" {
+				m.connectionGuidance(c.Key("source-notice"), notice)
 			}
 			switch {
 			case m.liveError || m.liveDisconnected:
-				m.connectionGuidance(c.Key("unavailable"), tr("暂时无法确认任务列表，请检查连接。"))
+				return
 			case q.err != nil:
 				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.err.Error(), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
@@ -212,7 +220,7 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				}
 			case result == nil:
 				components.Muted(c.Key("loading"), tr("正在读取任务…"))
-			case result.QueryTotal == 0 && len(m.objects) == 0 && !q.filtered():
+			case m.isUnfilteredEmptyTaskList():
 				m.unfilteredLiveTaskEmptyState(c.Key("empty-workspace"))
 			case result.QueryTotal == 0:
 				components.Muted(c.Key("empty"), tr("没有符合条件的任务"))
@@ -225,6 +233,22 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 		})
 	})
 	m.taskListFooter(c.Key("footer"))
+}
+
+func (m *mockup) taskListConnectionNotice() string {
+	if m.liveError || m.liveDisconnected {
+		return tr("暂时无法确认任务列表，请检查连接。")
+	}
+	if m.hasUnavailableTaskSource() {
+		return tr("部分来源无法同步，列表可能不完整。")
+	}
+	return ""
+}
+
+func (m *mockup) isUnfilteredEmptyTaskList() bool {
+	result := m.taskListResult()
+	return result != nil && result.QueryTotal == 0 && len(m.objects) == 0 &&
+		!m.taskList.filtered() && m.taskListConnectionNotice() == ""
 }
 
 func (m *mockup) taskListFooter(c *ui.Context) {

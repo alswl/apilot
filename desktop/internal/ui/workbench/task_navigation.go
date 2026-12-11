@@ -79,7 +79,7 @@ func (m *mockup) taskBackLink(c *ui.Context) {
 
 // leaveTaskDetail returns to the list and restores its previous visibility.
 func (m *mockup) leaveTaskDetail() {
-	m.layout.detailExpanded = false
+	m.layout.detailExpanded, m.layout.focusDetail = false, false
 	if m.layout.detailReturnHidden {
 		m.layout.detailHidden = true
 	}

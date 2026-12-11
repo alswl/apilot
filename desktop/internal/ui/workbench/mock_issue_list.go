@@ -1,11 +1,13 @@
 package workbench
 
 import (
+	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo/ui"
 	"github.com/lobehub/lobe-mygo/pkg/action"
@@ -115,6 +117,14 @@ func (m *mockup) mockIssueStateCounts() (map[string]int, bool) {
 }
 
 func (m *mockup) taskSummaryRows(c *ui.Context, rows []int) {
+	result := m.taskListResult()
+	var items map[string]common.WorkbenchQueryItem
+	if m.usesTaskListDiscovery() && result != nil {
+		items = make(map[string]common.WorkbenchQueryItem, len(result.Items))
+		for _, item := range result.Items {
+			items[item.Task.ID] = item
+		}
+	}
 	for _, index := range rows {
 		task := m.objects[index]
 		values := m.taskValues(task)
@@ -126,7 +136,11 @@ func (m *mockup) taskSummaryRows(c *ui.Context, rows []int) {
 		meta := []string{source, values[1]}
 		updated := taskListUpdated(task, false)
 		if m.usesTaskListDiscovery() {
-			updated = taskSummaryTime(task, updated)
+			source = taskSummaryNativeID(task, source)
+			meta[0] = source
+			if item, ok := items[task.ID]; ok {
+				updated = taskSummaryTime(item, result.SortOverride == "updated-desc")
+			}
 		}
 		if updated != "—" {
 			meta = append(meta, updated)
@@ -217,13 +231,33 @@ func taskListScopeLabelForIssue(task sourceObject, repository, source string) st
 	return taskListSourceLabel(task, source)
 }
 
-func taskSummaryTime(task sourceObject, fallback string) string {
-	updated, err := time.Parse(time.RFC3339Nano, task.NativeFields["updated_at"])
-	if err != nil {
-		updated = taskUpdated(task)
+func taskSummaryNativeID(task sourceObject, source string) string {
+	if task.Kind != common.WorkbenchLocal && task.Kind != common.WorkbenchObsidianTasks {
+		return source
 	}
-	if updated.IsZero() {
-		return fallback
+	id := strings.TrimSpace(task.NativeID)
+	if id == "" || id == task.ID {
+		return source
+	}
+	compact := strings.ReplaceAll(strings.TrimPrefix(id, "apilot-"), "-", "")
+	if len(compact) == 32 {
+		if _, err := hex.DecodeString(compact); err == nil {
+			return source
+		}
+	}
+	return source + " · " + id
+}
+
+func taskSummaryTime(item common.WorkbenchQueryItem, sourceSort bool) string {
+	var stamp string
+	if sourceSort {
+		stamp = item.Task.NativeFields["updated_at"]
+	} else if value := item.Fields["task.updated"]; value.Text != nil {
+		stamp = *value.Text
+	}
+	updated, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil || updated.IsZero() {
+		return "—"
 	}
 	if englishUI.Load() {
 		return updated.Local().Format("Jan 2 · 15:04")
