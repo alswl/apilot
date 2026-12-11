@@ -118,6 +118,7 @@ func TestTaskQueryConfigDirectorySyncWarning(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := newFramework()
+	m.hosted = true
 	m.customQuery.path = path
 	m.adoptTaskQueryConfig(initial)
 	t.Setenv("APILOT_TEST_TASK_VIEW_DIRECTORY_SYNC", "1")

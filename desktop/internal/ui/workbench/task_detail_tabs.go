@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"fmt"
 	"math"
 	"time"
 
@@ -180,9 +181,17 @@ func (m *mockup) detailSizeButton(c *ui.Context) {
 	if m.layout.detailExpanded {
 		icon, label = "arrow.down.right.and.arrow.up.left", "还原任务详情"
 	}
-	if components.IconButton(c, icon, tr(label), false).Clicked() {
-		m.layout.detailExpanded = !m.layout.detailExpanded
-		m.layout.focusDetail = true
+	hint := tr(label)
+	if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+		icon, hint = "chevron.left", fmt.Sprintf(tr("返回 %s"), tr("列表"))
+	}
+	if components.IconButton(c, icon, hint, false).Clicked() {
+		if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+			m.leaveTaskDetail()
+		} else {
+			m.layout.detailExpanded = !m.layout.detailExpanded
+			m.layout.focusDetail = true
+		}
 		c.Invalidate()
 	}
 }

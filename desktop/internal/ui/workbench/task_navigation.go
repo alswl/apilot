@@ -79,7 +79,7 @@ func (m *mockup) taskBackLink(c *ui.Context) {
 
 // leaveTaskDetail returns to the list and restores its previous visibility.
 func (m *mockup) leaveTaskDetail() {
-	m.layout.detailExpanded = false
+	m.layout.detailExpanded, m.layout.focusDetail = false, false
 	if m.layout.detailReturnHidden {
 		m.layout.detailHidden = true
 	}
@@ -100,7 +100,7 @@ func (m *mockup) escapeTaskDetail() {
 		m.editingDue = false
 	case len(m.taskBackStack) > 0:
 		m.returnRelatedPending = true
-	case m.taskBoard && m.layout.detailExpanded:
+	case (m.taskBoard || m.usesTaskListDiscovery()) && m.layout.detailExpanded:
 		m.leaveTaskDetail()
 	case m.layout.detailExpanded:
 		m.layout.detailExpanded = false

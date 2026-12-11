@@ -14,15 +14,18 @@ import (
 )
 
 type taskListDiscovery struct {
-	text, state, label, sourceID string
-	input                        common.WorkbenchTaskQuery
-	page, resultPage, autoLimit  int
-	selectEdge                   int
-	openEdgeDetail, returnHidden bool
-	result                       *common.WorkbenchTaskQueryResult
-	err                          error
-	restarted                    bool
-	cancel                       context.CancelFunc
+	text, state, label, sourceID, assignee string
+	countRequest                           *taskListCountRequest
+	countCancel                            context.CancelFunc
+	counts                                 *common.WorkbenchTaskQueryResult
+	input                                  common.WorkbenchTaskQuery
+	page, resultPage, autoLimit            int
+	selectEdge                             int
+	openEdgeDetail, returnHidden           bool
+	result                                 *common.WorkbenchTaskQueryResult
+	err                                    error
+	restarted                              bool
+	cancel                                 context.CancelFunc
 }
 
 func (m *mockup) hasTaskListDiscovery() bool {
@@ -34,11 +37,15 @@ func (m *mockup) usesTaskListDiscovery() bool {
 }
 
 func (q *taskListDiscovery) filtered() bool {
-	return strings.TrimSpace(q.text) != "" || q.state != "" || q.label != "" || q.sourceID != ""
+	return q.hasFacets() || (q.state != "" && q.state != "open")
+}
+
+func (q *taskListDiscovery) hasFacets() bool {
+	return strings.TrimSpace(q.text) != "" || q.label != "" || q.sourceID != "" || q.assignee != ""
 }
 
 func (q *taskListDiscovery) clearFilters() {
-	q.text, q.state, q.label, q.sourceID = "", "", "", ""
+	q.text, q.state, q.label, q.sourceID, q.assignee = "", "", "", "", ""
 }
 
 func (q *taskListDiscovery) stop() {
@@ -54,7 +61,19 @@ func (q *taskListDiscovery) cancelEdgeDetail() {
 
 func (q *taskListDiscovery) leave() {
 	q.stop()
+	if q.countCancel != nil {
+		q.countCancel()
+		q.countCancel = nil
+	}
+	q.allowCountRetry()
 	q.cancelEdgeDetail()
+}
+
+func (q *taskListDiscovery) allowCountRetry() {
+	// Rearm an unknown result only at a navigation or reset boundary.
+	if q.countCancel == nil && q.counts == nil {
+		q.countRequest = nil
+	}
 }
 
 func (q *taskListDiscovery) reset() {
@@ -95,12 +114,23 @@ func (m *mockup) taskListInput() common.WorkbenchTaskQuery {
 		}
 	}
 	input.Limit = min(input.Limit, 100)
-	if q.state != "" {
+	switch q.state {
+	case "open":
+		input.States = []string{"open", "in_progress", "unknown"}
+	case "done":
+		input.States = []string{"done", "cancelled"}
+	case "":
+	default:
 		input.States = []string{q.state}
 	}
+	var conditions []string
 	if q.label != "" {
-		input.Expression = strconv.Quote(q.label) + " in task.labels"
+		conditions = append(conditions, strconv.Quote(q.label)+" in task.labels")
 	}
+	if q.assignee != "" {
+		conditions = append(conditions, strconv.Quote(q.assignee)+" in task.assignees")
+	}
+	input.Expression = strings.Join(conditions, " && ")
 	if q.sourceID != "" {
 		input.SourceIDs = []string{q.sourceID}
 	} else {
@@ -189,6 +219,7 @@ func (m *mockup) ensureTaskList() {
 		}
 	}
 	if q.result != nil && q.resultPage == q.page {
+		m.ensureTaskListCounts()
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -253,6 +284,7 @@ func (m *mockup) finishTaskListSelection(restarted bool) {
 		q.cancelEdgeDetail()
 		if searchOwnsFocus {
 			m.restoreTaskFocus = false
+			m.keyboard.focusSearch = true
 		}
 	}()
 	if restarted {
@@ -314,6 +346,7 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	if page+delta < 0 || page+delta >= pages {
 		return false
 	}
+	m.taskList.allowCountRetry()
 	m.taskList.page, m.taskList.selectEdge = page+delta, edge
 	m.taskList.openEdgeDetail = edge != 0 && m.inspector
 	m.taskList.returnHidden = m.layout.detailReturnHidden
@@ -324,4 +357,69 @@ func (m *mockup) browseTaskListPage(delta, edge int) bool {
 	m.layout.focusDetail = false
 	m.restoreTaskFocus = true
 	return true
+}
+
+func taskListCountsInput(input common.WorkbenchTaskQuery) common.WorkbenchTaskQuery {
+	// Keep filtering semantics (including List syntax), but group the same
+	// matches across all states before paginating any rows.
+	input.States = nil
+	input.Limit = 1
+	input.Display = common.WorkbenchQueryDisplay{Layout: "board"}
+	return input
+}
+
+type taskListCountRequest struct {
+	input    common.WorkbenchTaskQuery
+	revision int64
+	date     string
+}
+
+func (r taskListCountRequest) matches(result *common.WorkbenchTaskQueryResult) bool {
+	return result != nil && r.revision == result.Revision && r.date == result.AsOfDate
+}
+
+func (m *mockup) ensureTaskListCounts() {
+	q := &m.taskList
+	request := taskListCountRequest{
+		input: taskListCountsInput(q.input), revision: q.result.Revision, date: q.result.AsOfDate,
+	}
+	if q.countRequest != nil && reflect.DeepEqual(*q.countRequest, request) {
+		return
+	}
+	if q.countCancel != nil {
+		q.countCancel()
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	q.countRequest, q.countCancel, q.counts = &request, cancel, nil
+	window := m.win
+	startTaskListCounts(ctx, m.live, request, func(result *common.WorkbenchTaskQueryResult) {
+		mygo.RunOnMain(func() {
+			if ctx.Err() != nil || window.IsDestroyed() || q.countRequest != &request {
+				return
+			}
+			q.countCancel, q.counts = nil, result
+			cancel()
+			window.Invalidate()
+		})
+	})
+}
+
+func startTaskListCounts(ctx context.Context, runner taskQueryRunner, request taskListCountRequest, finish func(*common.WorkbenchTaskQueryResult)) {
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		for attempt := 0; attempt < 2; attempt++ {
+			result, err := runner.QueryWorkbenchTasks(ctx, request.input)
+			if err != nil || ctx.Err() != nil {
+				break
+			}
+			if request.matches(&result) {
+				finish(&result)
+				return
+			}
+			// A mismatched revision or date never supplies counts for this page.
+			// One retry tolerates a transient response without looping on stale data.
+		}
+		finish(nil)
+	}()
 }

@@ -10,6 +10,7 @@ import (
 
 const taskBoardColumnWidth = 224
 const taskBoardColumnGap = 12
+const taskBoardWidth = float32(len(taskBoardStates)*taskBoardColumnWidth + (len(taskBoardStates)-1)*taskBoardColumnGap)
 
 var taskBoardStates = [...]string{"open", "in_progress", "done", "cancelled", "unknown"}
 
@@ -33,8 +34,12 @@ func (m *mockup) taskBoardColumns(rows []int) [len(taskBoardStates)][]int {
 	var columns [len(taskBoardStates)][]int
 	for _, row := range rows {
 		column := len(columns) - 1
+		taskState := m.objects[row].State
+		if m.useMockProjectView() && taskState == "" {
+			taskState = m.mockProjectBoardState(m.objects[row])
+		}
 		for i, state := range taskBoardStates {
-			if m.objects[row].State == state {
+			if taskState == state {
 				column = i
 				break
 			}
@@ -92,30 +97,15 @@ func (m *mockup) taskBoardSort(c *ui.Context) {
 }
 
 func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
-	width := float32(len(taskBoardStates)*taskBoardColumnWidth + (len(taskBoardStates)-1)*taskBoardColumnGap)
-	ui.Row(c.Key("toolbar")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Muted(c.Key("sort-label"), tr("排序"))
-		m.taskBoardSort(c.Key("sort"))
-		ui.Spacer(c).Grow(1)
-		total := fmt.Sprintf(tr("共 %d 项"), len(rows))
-		if len(rows) == 1 {
-			total = tr("共 1 项")
-		}
-		components.Muted(c.Key("total"), total)
-		// Provide click targets as well as two-axis scrolling for trackpads.
-		if m.layout.listWidth-24 < width {
-			step := float32(taskBoardColumnWidth + taskBoardColumnGap)
-			scroll := &m.taskBoardScroll
-			if components.IconButton(c.Key("left"), "chevron.left", tr("向左浏览看板"), scroll.X <= 0).Clicked() {
-				scroll.X = max(0, scroll.X-step)
-				c.Invalidate()
-			}
-			if components.IconButton(c.Key("right"), "chevron.right", tr("向右浏览看板"), scroll.MaxX > 0 && scroll.X >= scroll.MaxX).Clicked() {
-				scroll.X = min(scroll.MaxX, scroll.X+step)
-				c.Invalidate()
-			}
-		}
-	})
+	if !m.usesProjectView() {
+		ui.Row(c.Key("toolbar")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			components.Muted(c.Key("sort-label"), tr("排序"))
+			m.taskBoardSort(c.Key("sort"))
+			ui.Spacer(c).Grow(1)
+			components.Muted(c.Key("total"), taskBoardResultCount(len(rows)))
+			m.taskBoardScrollButtons(c, taskBoardWidth)
+		})
+	}
 	columns := m.taskBoardColumns(rows)
 	if m.taskSelection != "" {
 		found := false
@@ -130,7 +120,7 @@ func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
 		}
 	}
 	ui.ScrollBoth(c.Key("scroll")).Grow(1).MinHeight(0).MinWidth(0).FillWidth().TrackScroll(&m.taskBoardScroll).Children(func() {
-		ui.Row(c.Key("columns")).Width(width).AlignItems(ui.Start).Gap(taskBoardColumnGap).Children(func() {
+		ui.Row(c.Key("columns")).Width(taskBoardWidth).AlignItems(ui.Start).Gap(taskBoardColumnGap).Children(func() {
 			for i, state := range taskBoardStates {
 				ui.Column(c.Key(state)).Width(taskBoardColumnWidth).Shrink(0).Padding(8).Gap(8).
 					Radius(8).Background(c.Theme().Background).Children(func() {
@@ -151,6 +141,14 @@ func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
 func (m *mockup) taskBoardCard(c *ui.Context, index int) {
 	task := m.objects[index]
 	title, source := m.sourceText(task.Title), m.taskSourceDescription(task)
+	projectView := m.usesProjectView()
+	if projectView {
+		repo := ""
+		if scope := m.connectionByID(task.ConnectionID); scope != nil {
+			repo = scope.Repository
+		}
+		source = taskListScopeLabelForIssue(task, repo, m.sourceText(m.connectionName(task.ConnectionID)))
+	}
 	priority, due := taskDisplayPriority(task), taskDueValue(task)
 	label := title + " · " + source
 	if priority != "" {
@@ -171,8 +169,13 @@ func (m *mockup) taskBoardCard(c *ui.Context, index int) {
 	}
 	card.Background(background).Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
-			components.DataText(c.Key("title"), title).TextColor(theme.Text).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0)
-			components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).SingleLine().Ellipsis("…").MinWidth(0)
+			if projectView {
+				components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).FillWidth().MinWidth(0)
+				components.DataText(c.Key("title"), title).TextColor(theme.Text).FontWeight(600).FillWidth().MinWidth(0)
+			} else {
+				components.DataText(c.Key("title"), title).TextColor(theme.Text).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0)
+				components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).SingleLine().Ellipsis("…").MinWidth(0)
+			}
 			if priority != "" || due != "" {
 				ui.Row(c.Key("fields")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 					if priority != "" {
@@ -197,6 +200,29 @@ func (m *mockup) taskBoardCard(c *ui.Context, index int) {
 		m.taskSelection = task.ID
 		m.openFullTask(index)
 		m.layout.revealSelection = false
+		c.Invalidate()
+	}
+}
+
+func taskBoardResultCount(count int) string {
+	if count == 1 {
+		return tr("共 1 项")
+	}
+	return fmt.Sprintf(tr("共 %d 项"), count)
+}
+
+func (m *mockup) taskBoardScrollButtons(c *ui.Context, width float32) {
+	if m.layout.listWidth-24 >= width {
+		return
+	}
+	step := float32(taskBoardColumnWidth + taskBoardColumnGap)
+	scroll := &m.taskBoardScroll
+	if components.IconButton(c.Key("left"), "chevron.left", tr("向左浏览看板"), scroll.X <= 0).Clicked() {
+		scroll.X = max(0, scroll.X-step)
+		c.Invalidate()
+	}
+	if components.IconButton(c.Key("right"), "chevron.right", tr("向右浏览看板"), scroll.MaxX > 0 && scroll.X >= scroll.MaxX).Clicked() {
+		scroll.X = min(scroll.MaxX, scroll.X+step)
 		c.Invalidate()
 	}
 }

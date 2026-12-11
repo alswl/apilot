@@ -189,7 +189,7 @@ func TestTasksPanelsSaveDiscardAndFailureIsolation(t *testing.T) {
 	if _, ok := p.AccessByRole(ui.RoleButton, "View B • Unsaved"); !ok {
 		t.Fatal("dirty tab must expose its state to accessibility")
 	}
-	click(t, p, "View actions")
+	click(t, p, "View settings", "View actions")
 	if err := p.ChooseMenuItem("Revert draft"); err != nil {
 		t.Fatal(err)
 	}
@@ -249,5 +249,40 @@ func TestTasksPanelsLegacyLocationAndDeleteFallback(t *testing.T) {
 	m = openLocationTestWorkspace(dir).model
 	if m.tasksPanel != tasksViewPanel || m.taskView != "" || m.activeTaskQuery() != nil {
 		t.Fatal("stale location after successful deletion did not fall back on restart")
+	}
+}
+
+func TestMockTasksPanelSidebar(t *testing.T) {
+	previousLanguage := englishUI.Swap(true)
+	t.Cleanup(func() { englishUI.Store(previousLanguage) })
+	m := newMockup()
+	m.mockTaskPanelNavigation = true
+	m.useAdaptiveLayout()
+	preview := ui.NewTester(m.view, 1190, 730)
+
+	view, found := preview.Find("View")
+	if !found || view.X >= sidebarWidth {
+		t.Fatal("View should be in the expanded sidebar")
+	}
+	m.search = "temporary query"
+	click(t, preview, "View")
+	if m.tasksPanel != tasksViewPanel || !preview.HasText("All tasks") {
+		t.Fatal("sidebar View should reveal the existing view picker")
+	}
+	click(t, preview, "List")
+	if m.tasksPanel != tasksListPanel || m.search != "temporary query" {
+		t.Fatal("sidebar List should restore its temporary query")
+	}
+
+	englishUI.Store(false)
+	preview.SetSize(680, 580)
+	click(t, preview, "收起侧边栏")
+	view, found = preview.Find("视图")
+	if !m.layout.sidebarHidden || !found || view.Y <= 50 {
+		t.Fatal("the task toolbar should offer View when the sidebar is hidden")
+	}
+	click(t, preview, "视图", "显示侧边栏", "列表")
+	if m.layout.sidebarHidden || m.tasksPanel != tasksListPanel || m.search != "temporary query" {
+		t.Fatal("switching from the compact toolbar should preserve the List session")
 	}
 }

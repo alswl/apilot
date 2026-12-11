@@ -55,16 +55,15 @@ func (m *mockup) returnToTaskList() {
 	m.navigate(tasksPage)
 	var entryVisible bool
 	if m.usesTaskListDiscovery() {
-		result := m.taskListResult()
-		entryVisible = m.liveError || m.liveDisconnected || (result != nil && result.QueryTotal == 0 && !m.taskList.filtered())
+		entryVisible = m.taskListConnectionNotice() != "" || m.isUnfilteredEmptyTaskList()
 	} else {
 		filtered := m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly
 		_, problem := m.parseSearch()
 		entryVisible = m.hasUnavailableTaskSource() || (len(m.taskRows()) == 0 && problem == "" && (m.liveError || (!filtered && m.liveLoaded)))
 	}
 	m.restoreConnectionEntryFocus = entryVisible
+	m.restoreTaskFocus = false
 	if !entryVisible {
-		m.restoreTaskFocus = false
 		m.keyboard.focusSearch = true
 	}
 }
@@ -78,7 +77,7 @@ func (m *mockup) focusTaskConnectionEntry(focus func()) {
 
 func (m *mockup) closeInspector() {
 	m.endTaskSourceVisit()
-	if m.taskBoard {
+	if m.taskBoard || m.usesTaskListDiscovery() {
 		m.layout.detailExpanded, m.layout.revealSelection = false, false
 	}
 	m.layout.detailReturnHidden = false
@@ -269,7 +268,7 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 		return
 	}
 	if m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
-		(m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
+		(m.usesProjectView() && m.taskDisplayOpen) || (m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
 		k.prefix = keystroke{}
 		return
 	}

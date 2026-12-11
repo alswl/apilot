@@ -335,3 +335,32 @@ func TestInlineLabelAndTaskDates(t *testing.T) {
 		t.Fatal("Escape should cancel the inline label edit without changing its saved value")
 	}
 }
+
+func TestMockTasksReclaimsNowBannerSpace(t *testing.T) {
+	m := newMockup()
+	m.useAdaptiveLayout()
+	m.layout.detailHidden = true
+	m.mockTaskPanelNavigation = true
+	p := ui.NewTester(m.view, 1190, 730)
+	const summary = "周五答复客户前，退款验收仍在进行"
+	const action = "查看验收依据"
+
+	if !p.HasText(summary) || !p.HasText(action) {
+		t.Fatal("the original layout should show the banner")
+	}
+	withBanner := m.layout.listHeight
+	m.mockHideTaskBrief = true
+	p.Frame()
+	if p.HasText(summary) || p.HasText(action) || m.layout.listHeight != withBanner+layoutBriefSize+1 {
+		t.Fatal("List should reclaim the banner and divider space")
+	}
+	click(t, p, "视图")
+	p.SetSize(680, 580)
+	if m.tasksPanel != tasksViewPanel || p.HasText(summary) || p.HasText(action) {
+		t.Fatal("compact View should omit the banner")
+	}
+	click(t, p, "Now")
+	if m.page != nowPage || !p.HasText(summary) {
+		t.Fatal("the Now page should retain its briefing")
+	}
+}

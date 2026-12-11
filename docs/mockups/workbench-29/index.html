@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apilot Workbench · Design mockup</title>
+<link rel="stylesheet" href="workbench.css">
+<script defer src="fixture.js"></script>
+<script defer src="workbench.js"></script>
+</head>
+<body>
+<header class="preview">
+  <span><strong>Design mockup</strong><span class="evidence"> · Fixture data</span></span>
+  <div class="preview-controls">
+    <label>Scenario <select id="scenario" aria-label="Scenario"></select></label>
+    <label>Width <select id="width" aria-label="Preview width"><option value="">Auto</option><option>1150</option><option>860</option><option>680</option></select></label>
+  </div>
+</header>
+<div class="window" id="window">
+  <header class="titlebar"><span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span><strong>Apilot</strong><span id="path"></span></header>
+  <div class="workspace">
+    <nav id="sidebar" aria-label="Workbench"></nav>
+    <main id="main"></main>
+  </div>
+  <dialog id="schedules" aria-labelledby="scheduled-title"></dialog>
+  <div id="announcement" class="sr-only" role="status"></div>
+</div>
+</body>
+</html>

@@ -20,6 +20,11 @@ func (m *mockup) queryTabButtons(c *ui.Context) {
 	if components.IconButton(c.Key("new"), "plus", tr("新视图"), false).Clicked() {
 		m.queryTabAction("new")
 	}
+	m.savedViewActions(c)
+}
+
+func (m *mockup) savedViewActions(c *ui.Context) {
+	q := &m.customQuery
 	saved := m.currentSavedView()
 	actions := ui.SplitButton(c.Key("actions"), "")
 	_, converting := q.conversion[m.taskView]
@@ -207,6 +212,13 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	if view.SyntaxMode {
 		m.taskSyntaxControls(c.Key("syntax"), view)
 		if view.Engine == "legacy-v1" {
+			if m.usesProjectView() {
+				ui.Row(c.Key("syntax-settings")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+					m.projectQueryCount(c.Key("count"), view)
+					ui.Spacer(c).Grow(1)
+					m.projectQuerySettings(c.Key("settings"), view, nil)
+				})
+			}
 			m.activeTaskFilters(c.Key("active-filters"), true)
 			if q.loading || !m.liveLoaded || m.liveStale {
 				components.Muted(c.Key("loading"), tr("正在读取任务…"))
@@ -232,49 +244,65 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				q.loaded = ""
 				m.scheduleCustomQuery(view, 0)
 			}
-			m.taskSyntaxButton(c.Key("syntax-mode"))
+			if !m.usesProjectView() {
+				m.taskSyntaxButton(c.Key("syntax-mode"))
+			}
 		}
-		lookupButton = ui.Button(c.Key("lookup"), tr("查找 Issue")).Tooltip(tr("按 Issue 精确查找"))
-		if lookupButton.Clicked() {
-			m.openTaskQueryLookup(view)
-		}
-		condition := components.IconButton(c.Key("condition"), "line.3.horizontal.decrease.circle", tr("添加条件")+" · F", false)
-		if q.returnFocus == "condition" {
-			condition.Focus()
-			q.returnFocus = ""
-		}
-		if condition.Clicked() || (!m.keyboard.editingText && !m.fullTask && !q.expressionOpen && !q.fieldsOpen && !q.viewOpen && !q.lookupOpen && c.Shortcut(0, ui.KeyF)) {
+		if m.usesProjectView() && !m.keyboard.editingText && !m.fullTask && !q.expressionOpen &&
+			!q.fieldsOpen && !q.viewOpen && !q.lookupOpen && c.Shortcut(0, ui.KeyF) {
 			q.conditionOpen = true
 		}
-		expression := components.IconToggle(c.Key("expression"), "chevron.left.forwardslash.chevron.right", tr("表达式"), q.expressionOpen)
-		if q.returnFocus == "expression" {
-			expression.Focus()
-			q.returnFocus = ""
-		}
-		if expression.Clicked() {
-			q.expressionOpen = !q.expressionOpen
-		}
-		settings := components.IconToggle(c.Key("view"), "slider.horizontal.3", tr("视图设置"), q.viewOpen)
-		if q.returnFocus == "settings" {
-			settings.Focus()
-			q.returnFocus = ""
-		}
-		if settings.Clicked() {
-			q.viewOpen = !q.viewOpen
-		}
-		m.taskControlsPopover(c.Key("view-popover"), settings, &q.viewOpen, func() { m.customQueryDisplay(c.Key("settings"), view) })
-		if components.IconButton(c.Key("reset"), "xmark.circle", tr("清除筛选"), false).Clicked() {
-			if view.SyntaxMode {
-				view.QuerySyntax = ""
-			} else {
-				view.Keyword = ""
+		advanced := func(c *ui.Context) {
+			lookupButton = ui.Button(c.Key("lookup"), tr("查找 Issue")).Tooltip(tr("按 Issue 精确查找"))
+			if lookupButton.Clicked() {
+				m.openTaskQueryLookup(view)
 			}
-			view.clearGitHubLookup()
-			view.editExpression("")
-			q.slice = nil
-			m.sourceFilter, m.sourceFilterID, m.statusFilter, m.taskWatchOnly = "全部来源", "", "全部状态", false
-			m.changeTaskQuery(view)
+			condition := components.IconButton(c.Key("condition"), "line.3.horizontal.decrease.circle", tr("添加条件")+" · F", false)
+			if q.returnFocus == "condition" {
+				condition.Focus()
+				q.returnFocus = ""
+			}
+			if condition.Clicked() || (!m.usesProjectView() && !m.keyboard.editingText && !m.fullTask && !q.expressionOpen && !q.fieldsOpen && !q.viewOpen && !q.lookupOpen && c.Shortcut(0, ui.KeyF)) {
+				q.conditionOpen = true
+			}
+			expression := components.IconToggle(c.Key("expression"), "chevron.left.forwardslash.chevron.right", tr("表达式"), q.expressionOpen)
+			if q.returnFocus == "expression" {
+				expression.Focus()
+				q.returnFocus = ""
+			}
+			if expression.Clicked() {
+				q.expressionOpen = !q.expressionOpen
+			}
+			if components.IconButton(c.Key("reset"), "xmark.circle", tr("清除筛选"), false).Clicked() {
+				if view.SyntaxMode {
+					view.QuerySyntax = ""
+				} else {
+					view.Keyword = ""
+				}
+				view.clearGitHubLookup()
+				view.editExpression("")
+				q.slice = nil
+				m.sourceFilter, m.sourceFilterID, m.statusFilter, m.taskWatchOnly = "全部来源", "", "全部状态", false
+				m.changeTaskQuery(view)
+			}
 		}
+		if m.usesProjectView() {
+			m.projectQueryCount(c.Key("count"), view)
+			m.projectQuerySettings(c.Key("settings"), view, advanced)
+		} else {
+			advanced(c.Key("advanced"))
+			settings := components.IconToggle(c.Key("view"), "slider.horizontal.3", tr("视图设置"), q.viewOpen)
+			if q.returnFocus == "settings" {
+				settings.Focus()
+				q.returnFocus = ""
+			}
+			if settings.Clicked() {
+				q.viewOpen = !q.viewOpen
+			}
+			m.taskControlsPopover(c.Key("view-popover"), settings, &q.viewOpen, func() { m.customQueryDisplay(c.Key("settings"), view) })
+
+		}
+
 	})
 	summary := func(c *ui.Context) {
 		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
@@ -312,7 +340,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				m.taskWatchOnly = false
 				q.page = 0
 			}
-			if result := m.taskQueryDisplayResult(view); result != nil {
+			if result := m.taskQueryDisplayResult(view); result != nil && !m.usesProjectView() {
 				components.Muted(c.Key("counts"), fmt.Sprintf(tr("%d / %d 项"), result.SliceTotal, result.QueryTotal))
 			}
 			if q.loading || !m.liveLoaded || m.liveStale {
@@ -766,4 +794,41 @@ func (m *mockup) applyLegacyQueryDisplay(view *taskQueryView, state taskViewStat
 	case "按来源分组":
 		view.List.GroupBy = "task.source_id"
 	}
+}
+
+func (m *mockup) projectQueryCount(c *ui.Context, view taskQueryView) {
+	if result := m.taskQueryDisplayResult(view); result != nil && !m.customQuery.loading {
+		label := taskBoardResultCount(result.QueryTotal)
+		if result.SliceTotal != result.QueryTotal {
+			label = fmt.Sprintf(tr("%d / %d 项"), result.SliceTotal, result.QueryTotal)
+		}
+		components.Muted(c.Key("total"), label)
+		if m.taskBoard && len(result.Columns) > 0 {
+			width := float32(len(result.Columns)*queryBoardColumnWidth + (len(result.Columns)-1)*8)
+			m.taskBoardScrollButtons(c.Key("board-scroll"), width)
+		}
+	}
+}
+
+func (m *mockup) projectQuerySettings(c *ui.Context, view taskQueryView, advanced func(*ui.Context)) {
+	q := &m.customQuery
+	button := ui.Button(c.Key("open"), tr("视图设置")).Shrink(0).Selected(q.viewOpen)
+	if q.returnFocus == "settings" || (!q.viewOpen && q.returnFocus != "") {
+		button.Focus()
+		q.returnFocus = ""
+	}
+	if button.Clicked() {
+		q.viewOpen = !q.viewOpen
+	}
+	m.taskControlsPopover(c.Key("popover"), button, &q.viewOpen, func() {
+		m.taskLayoutControl(c.Key("layout"))
+		m.savedViewActions(c.Key("saved-view"))
+		m.customQueryDisplay(c.Key("display"), view)
+		if !view.SyntaxMode {
+			m.taskSyntaxButton(c.Key("syntax"))
+		}
+		if advanced != nil {
+			ui.Row(c.Key("advanced")).FillWidth().Wrap().Gap(6).Children(func() { advanced(c.Key("actions")) })
+		}
+	})
 }

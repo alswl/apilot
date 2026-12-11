@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"time"
@@ -9,12 +10,17 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo/ui"
+	"github.com/lobehub/lobe-mygo/pkg/action"
+	lobetheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 	q := &m.taskList
+	if m.restoreConnectionEntryFocus && m.taskListConnectionNotice() == "" && !m.isUnfilteredEmptyTaskList() {
+		m.restoreConnectionEntryFocus = false
+		m.keyboard.focusSearch = true
+	}
 	ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		components.Symbol(c.Key("search-icon"), "magnifyingglass", c.Theme().TextMuted)
 		diagnostic := ""
 		if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
 			diagnostic = q.err.Error()
@@ -39,35 +45,25 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 		}
 	})
 	ui.Row(c.Key("filters")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		stateLabel := tr("全部状态")
-		if q.state != "" {
-			stateLabel = fmt.Sprintf(tr("状态：%s"), tr(workbenchStateLabel(q.state)))
+		states := [...]string{"", "open", "done"}
+		options := [...]string{tr("全部状态"), tr("未完成"), tr("已完成")}
+		selected := 0
+		counts, counted := m.taskListStatusCounts()
+		for i, state := range states {
+			if state == q.state {
+				selected = i
+			}
+			if counted {
+				options[i] = fmt.Sprintf("%s %d", options[i], counts[i])
+			}
 		}
-		ui.MenuButton(c.Key("state"), stateLabel, func(menu *ui.Menu) {
-			if menu.Item(tr("全部状态")).Checked(q.state == "").Chosen() {
-				q.state = ""
-			}
-			for _, state := range taskBoardStates {
-				if menu.Item(tr(workbenchStateLabel(state))).Checked(q.state == state).Chosen() {
-					q.state = state
-				}
-			}
-		})
-		label := tr("全部标签")
-		if q.label != "" {
-			label = fmt.Sprintf(tr("标签：%s"), q.label)
+		if action.Segmented(c.Key("state"), &selected, options[:], action.SegmentedProps{
+			Variant: action.SegmentedOutlined, Size: lobetheme.Small,
+		}).Label(tr("状态")).Shrink(0).Changed() {
+			q.state = states[selected]
 		}
-		ui.MenuButton(c.Key("label"), label, func(menu *ui.Menu) {
-			if menu.Item(tr("全部标签")).Checked(q.label == "").Chosen() {
-				q.label = ""
-			}
-			for _, label := range m.taskListLabelOptions() {
-				if menu.Item(label).Checked(q.label == label).Chosen() {
-					q.label = label
-				}
-			}
-		})
-		source := tr("全部来源")
+		ui.Spacer(c.Key("space")).Grow(1)
+		source := tr("来源")
 		if q.sourceID != "" {
 			source = tr("所选来源不可用")
 			if connection := m.connectionByID(q.sourceID); connection != nil {
@@ -85,8 +81,82 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 				}
 			}
 		})
+		m.taskListFacet(c.Key("label"), tr("标签"), &q.label, m.taskListLabelOptions())
+		m.taskListFacet(c.Key("assignee"), tr("经办人"), &q.assignee, m.taskListAssigneeOptions())
+		m.taskListSortMenu(c.Key("sort"))
 		if q.filtered() && ui.Button(c.Key("clear"), tr("清除全部")).Clicked() {
 			q.clearFilters()
+		}
+	})
+}
+
+func (m *mockup) taskListStatusCounts() ([3]int, bool) {
+	var counts [3]int
+	q := &m.taskList
+	if result := m.taskListResult(); result == nil || q.countRequest == nil ||
+		!q.countRequest.matches(result) || !q.countRequest.matches(q.counts) ||
+		!reflect.DeepEqual(q.countRequest.input, taskListCountsInput(m.taskListInput())) {
+		return counts, false
+	}
+	counts[0] = q.counts.QueryTotal
+	for _, group := range q.counts.Columns {
+		switch group.Key {
+		case "done", "cancelled":
+			counts[2] += group.Count
+		}
+	}
+	counts[1] = counts[0] - counts[2]
+	return counts, true
+}
+
+func (m *mockup) taskListFacet(c *ui.Context, title string, selected *string, options []string) {
+	label := title
+	if *selected != "" {
+		label += " · " + *selected
+	}
+	ui.MenuButton(c, label, func(menu *ui.Menu) {
+		if menu.Item(tr("任意值")).Checked(*selected == "").Chosen() {
+			*selected = ""
+		}
+		for _, value := range options {
+			if menu.Item(value).Checked(*selected == value).Chosen() {
+				*selected = value
+			}
+		}
+	})
+}
+
+func (m *mockup) taskListAssigneeOptions() []string {
+	var options []string
+	for _, task := range m.objects {
+		options = append(options, task.Assignees...)
+	}
+	if m.taskList.assignee != "" {
+		options = append(options, m.taskList.assignee)
+	}
+	slices.Sort(options)
+	return slices.Compact(options)
+}
+
+func (m *mockup) taskListSortMenu(c *ui.Context) {
+	sort := m.nativeTaskListSort()
+	result := m.taskListResult()
+	label := taskSortLabel(sort)
+	overridden := result != nil && result.SortOverride == "updated-desc"
+	if overridden {
+		label = m.taskListSortLabel(result)
+	}
+	ui.MenuButton(c, label, func(menu *ui.Menu) {
+		for _, column := range taskColumns {
+			if !column.Sortable || !m.taskColumnAvailable(column.ID) || taskListSortFields[column.ID] == "" {
+				continue
+			}
+			for _, descending := range []bool{false, true} {
+				order := ui.SortOrder{Column: column.ID, Descending: descending}
+				if menu.Item(taskSortLabel(order)).Checked(sort == order).Disabled(overridden).Chosen() {
+					m.taskSort = order
+				}
+			}
 		}
 	})
 }
@@ -123,8 +193,10 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 	q := &m.taskList
 	scroll := ui.Scroll(c.Key("tasks")).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.pageScroll[tasksPage])
 	if height := scroll.LayoutBounds().H; height > 0 && m.taskPageSizeOverride == 0 && !m.inspector {
-		header, row := components.TableHeights(c.Theme())
-		m.fitTaskListPage(max(1, min(100, int((height-header)/row))))
+		if notice := q.restarted || m.hasUnavailableTaskSource(); notice {
+			height -= 36
+		}
+		m.fitTaskListPage(max(1, min(100, int((height+taskResultsGap)/(taskSummaryRowHeight+taskResultsGap)))))
 	}
 	m.ensureTaskList()
 	scroll.Children(func() {
@@ -133,9 +205,13 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 			if q.restarted && result != nil {
 				components.Muted(c.Key("restarted"), tr("结果已更新，已返回第 1 页"))
 			}
+			notice := m.taskListConnectionNotice()
+			if notice != "" {
+				m.connectionGuidance(c.Key("source-notice"), notice)
+			}
 			switch {
 			case m.liveError || m.liveDisconnected:
-				m.connectionGuidance(c.Key("unavailable"), tr("暂时无法确认任务列表，请检查连接。"))
+				return
 			case q.err != nil:
 				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.err.Error(), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
@@ -144,19 +220,35 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				}
 			case result == nil:
 				components.Muted(c.Key("loading"), tr("正在读取任务…"))
-			case result.QueryTotal == 0 && !q.filtered():
+			case m.isUnfilteredEmptyTaskList():
 				m.unfilteredLiveTaskEmptyState(c.Key("empty-workspace"))
 			case result.QueryTotal == 0:
 				components.Muted(c.Key("empty"), tr("没有符合条件的任务"))
-				if ui.Button(c.Key("recover"), tr("清除筛选")).Clicked() {
+				if (q.hasFacets() || q.state != "") && ui.Button(c.Key("recover"), tr("清除筛选")).Clicked() {
 					q.clearFilters()
 				}
 			default:
-				m.taskTables(c.Key("table"), m.taskListRows())
+				m.taskSummaryRows(c.Key("rows"), m.taskListRows())
 			}
 		})
 	})
 	m.taskListFooter(c.Key("footer"))
+}
+
+func (m *mockup) taskListConnectionNotice() string {
+	if m.liveError || m.liveDisconnected {
+		return tr("暂时无法确认任务列表，请检查连接。")
+	}
+	if m.hasUnavailableTaskSource() {
+		return tr("部分来源无法同步，列表可能不完整。")
+	}
+	return ""
+}
+
+func (m *mockup) isUnfilteredEmptyTaskList() bool {
+	result := m.taskListResult()
+	return result != nil && result.QueryTotal == 0 && len(m.objects) == 0 &&
+		!m.taskList.filtered() && m.taskListConnectionNotice() == ""
 }
 
 func (m *mockup) taskListFooter(c *ui.Context) {
@@ -206,7 +298,10 @@ func (m *mockup) taskListSortLabel(result *common.WorkbenchTaskQueryResult) stri
 	if result.SortOverride == "updated-desc" {
 		return tr("按来源更新时间降序（查询）")
 	}
-	sort := m.nativeTaskListSort()
+	return taskSortLabel(m.nativeTaskListSort())
+}
+
+func taskSortLabel(sort ui.SortOrder) string {
 	direction := tr("升序")
 	if sort.Descending {
 		direction = tr("降序")

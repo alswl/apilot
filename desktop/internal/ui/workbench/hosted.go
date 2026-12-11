@@ -40,6 +40,7 @@ func NewHostedWorkspace(service *services.Remote, keybindingsPath, language stri
 	m.connectionsData = nil
 	m.live = service
 	m.hosted = true
+	m.taskList.state = "open"
 	m.fixtureConnector = localConnectorFixture()
 	m.hostPanels = panels
 	m.useAdaptiveLayout()
