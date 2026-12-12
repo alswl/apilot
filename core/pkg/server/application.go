@@ -7,7 +7,6 @@ import (
 
 	"github.com/alswl/apilot/core/pkg/config"
 	"github.com/alswl/apilot/core/pkg/dal"
-	"github.com/alswl/apilot/core/pkg/integrations"
 	"github.com/alswl/apilot/core/pkg/services"
 )
 
@@ -79,9 +78,7 @@ func openService(dir string, github services.WorkbenchGitHubDependencies) (*serv
 	if err != nil {
 		return nil, err
 	}
-	if useFiles {
-		github.Credentials = integrations.NewWorkbenchCredentialFiles(dir)
-	}
+	github.UseCredentialFiles = useFiles
 	settings, err := config.LoadObsidianSync(dir)
 	options := services.ObsidianSyncOptions{
 		ScanInterval: settings.ScanInterval, ScanTimeout: settings.ScanTimeout,
