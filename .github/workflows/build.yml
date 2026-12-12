@@ -209,7 +209,13 @@ jobs:
           if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
             gh release upload "$RELEASE_TAG" apilot-macos-arm64.dmg apilot-macos-arm64.zip apilot-cli-macos-arm64.tar.gz SHA256SUMS build-info.json --clobber
           else
+            release_flags=()
+            version_without_build_metadata="${RELEASE_TAG%%+*}"
+            if [[ "$version_without_build_metadata" == *-* ]]; then
+              release_flags+=(--prerelease --latest=false)
+            fi
             gh release create "$RELEASE_TAG" --verify-tag --title "Apilot $RELEASE_TAG" \
+              "${release_flags[@]}" \
               --generate-notes --notes-file /tmp/apilot-release-notes.md \
               apilot-macos-arm64.dmg apilot-macos-arm64.zip apilot-cli-macos-arm64.tar.gz SHA256SUMS build-info.json
           fi
