@@ -24,10 +24,11 @@ var (
 )
 
 type WorkbenchConnectorPackage struct {
-	Manifest   protocol.Manifest
-	Digest     string
-	IconPNG    string
-	entrypoint string
+	Manifest      protocol.Manifest
+	Digest        string
+	IconPNG       string
+	entrypoint    string
+	bundledGitHub bool
 }
 
 func DiscoverBundledWorkbenchConnectors(executable string) ([]WorkbenchConnectorPackage, error) {
@@ -52,6 +53,7 @@ func DiscoverBundledWorkbenchConnectors(executable string) ([]WorkbenchConnector
 	if pkg.Manifest.ConnectorID != bundledGitHubConnector || pkg.Manifest.Entrypoint != "apilot-github-issues" {
 		return nil, errConnectorManifest
 	}
+	pkg.bundledGitHub = true
 	return []WorkbenchConnectorPackage{pkg}, nil
 }
 

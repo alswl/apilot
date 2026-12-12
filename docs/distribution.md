@@ -33,6 +33,13 @@ if it owns the same data directory.
 "/Applications/Apilot.app/Contents/MacOS/Apilot" --serve
 ```
 
+For GitHub access through a proxy, set `HTTPS_PROXY` in the environment that
+starts the App or Core service. Use `NO_PROXY` to bypass it for selected hosts.
+Go's HTTP transport also supports the lowercase forms. Core and the bundled
+GitHub Issues helper use these options for device authorization and API requests.
+Set them before starting the service. Setting them on the CLI alone has no
+effect because it connects to the running service.
+
 Remove the link to uninstall the CLI. Moving or deleting the App breaks the
 link. Reinstall it after relocating the bundle.
 
