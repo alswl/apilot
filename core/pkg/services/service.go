@@ -97,10 +97,12 @@ func NewWithWorkbenchOptions(dir string, openStore func(string) (Store, error), 
 
 // WorkbenchGitHubDependencies supplies optional adapters for the GitHub connector.
 type WorkbenchGitHubDependencies struct {
-	Credentials integrations.WorkbenchCredentialStore
-	APIURL      string
-	AuthURL     string
-	Transport   http.RoundTripper
+	// UseCredentialFiles selects the profile's file backend over the fallback store.
+	UseCredentialFiles bool
+	Credentials        integrations.WorkbenchCredentialStore
+	APIURL             string
+	AuthURL            string
+	Transport          http.RoundTripper
 }
 
 // NewWithWorkbenchDependencies opens a service with optional GitHub adapters.
@@ -128,6 +130,9 @@ func NewWithWorkbenchDependencies(dir string, openStore func(string) (Store, err
 	s := &Service{workbenchActive: make(map[string]context.CancelFunc), workbenchDirty: make(map[string]bool), workbenchPaths: make(map[string]map[string]bool), workbenchWatchReady: make(map[string]workbenchWatchReadiness), workbenchWatchWake: make(chan struct{}, 1), operationRunning: make(map[string]bool), workbenchPlugins: registry.plugins, observers: map[string]common.Observer{}, observing: map[string]active{}, observerNext: map[string]time.Time{}, store: db, dir: dir, lock: lock, ctx: ctx, cancel: cancel, tasks: map[string]common.Task{}, runs: map[string]common.Run{}, running: map[string]active{}}
 	s.workbenchReader = s.readWorkbench
 	s.githubCredentials, s.githubBaseURL, s.githubTransport = github.Credentials, github.APIURL, github.Transport
+	if github.UseCredentialFiles {
+		s.githubCredentials = integrations.NewWorkbenchCredentialFiles(dir)
+	}
 	s.githubAuthBaseURL = github.AuthURL
 	s.githubAppClientID = GitHubAppClientID
 	s.githubAppSlug = GitHubAppSlug

@@ -22,7 +22,11 @@ type Runtime struct {
 }
 
 func Open(dir string) (*Runtime, error) {
-	s, e := OpenService(dir)
+	return openRuntime(dir, services.WorkbenchGitHubDependencies{})
+}
+
+func openRuntime(dir string, github services.WorkbenchGitHubDependencies) (*Runtime, error) {
+	s, e := openService(dir, github)
 	if e != nil {
 		return nil, e
 	}
@@ -66,6 +70,15 @@ func (r *Runtime) Close() error {
 }
 
 func OpenService(dir string) (*services.Service, error) {
+	return openService(dir, services.WorkbenchGitHubDependencies{})
+}
+
+func openService(dir string, github services.WorkbenchGitHubDependencies) (*services.Service, error) {
+	useFiles, err := config.UseGitHubCredentialFiles(dir)
+	if err != nil {
+		return nil, err
+	}
+	github.UseCredentialFiles = useFiles
 	settings, err := config.LoadObsidianSync(dir)
 	options := services.ObsidianSyncOptions{
 		ScanInterval: settings.ScanInterval, ScanTimeout: settings.ScanTimeout,
@@ -74,5 +87,5 @@ func OpenService(dir string) (*services.Service, error) {
 	if err != nil {
 		options.Diagnostic = err.Error()
 	}
-	return services.NewWithWorkbenchOptions(dir, func(path string) (services.Store, error) { return dal.Open(path) }, services.BuiltinWorkbenchPluginRegistry(), options)
+	return services.NewWithWorkbenchDependencies(dir, func(path string) (services.Store, error) { return dal.Open(path) }, services.BuiltinWorkbenchPluginRegistry(), options, github)
 }
