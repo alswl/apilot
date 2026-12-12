@@ -160,6 +160,64 @@ wait
 }
 
 func TestWorkbenchConnectorDiscoversOnlyBundledGitHub(t *testing.T) {
+	bundled, _ := testBundledGitHubConnector(t, `printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github-issues","release_version":"0.1.0","protocol_versions":[1],"endpoint_config":{"version":1,"schema":{"type":"object"}},"scope_config":{"version":1,"schema":{"type":"object"}}}}'`)
+	process := NewWorkbenchConnectorProcess(bundled, t.TempDir())
+	defer process.Close()
+	if desc, err := process.Describe(context.Background()); err != nil || desc.ConnectorID != bundledGitHubConnector {
+		t.Fatalf("describe: %+v, %v", desc, err)
+	}
+
+	bundled.Manifest.ReleaseVersion = "2.0.0"
+	mismatch := NewWorkbenchConnectorProcess(bundled, t.TempDir())
+	defer mismatch.Close()
+	if _, err := mismatch.Describe(context.Background()); !errors.Is(err, ErrWorkbenchConnectorProtocol) {
+		t.Fatalf("expected identity mismatch, got %v", err)
+	}
+}
+
+func TestWorkbenchBundledGitHubProxyEnvironment(t *testing.T) {
+	for key, value := range map[string]string{
+		"HTTPS_PROXY": "http://127.0.0.1:11111", "https_proxy": "http://127.0.0.1:22222",
+		"NO_PROXY": "api.github.com", "no_proxy": "example.test",
+		"HTTP_PROXY": "http://127.0.0.1:33333", "http_proxy": "http://127.0.0.1:44444",
+		"ALL_PROXY": "http://127.0.0.1:55555", "APILOT_TEST_PARENT_ONLY": "fixture",
+	} {
+		t.Setenv(key, value)
+	}
+	bundled, sameName := testBundledGitHubConnector(t, `
+proxy=unexpected
+if [ "$HTTPS_PROXY" = "http://127.0.0.1:11111" ] && [ "$https_proxy" = "http://127.0.0.1:22222" ] &&
+   [ "$NO_PROXY" = "api.github.com" ] && [ "$no_proxy" = "example.test" ]; then
+    proxy=configured
+elif [ -z "${HTTPS_PROXY+x}${https_proxy+x}${NO_PROXY+x}${no_proxy+x}" ]; then
+    proxy=absent
+fi
+isolated=false
+if [ -z "${HTTP_PROXY+x}${http_proxy+x}${ALL_PROXY+x}${APILOT_TEST_PARENT_ONLY+x}" ]; then
+    isolated=true
+fi
+printf '{"jsonrpc":"2.0","id":"call","result":{"proxy":"%s","isolated":%s}}\n' "$proxy" "$isolated"
+`)
+	check := func(process *WorkbenchConnectorProcess, want string) {
+		t.Helper()
+		defer process.Close()
+		got, err := process.Call(context.Background(), protocol.Request{ID: "call", Method: "probe"}, nil)
+		if err != nil || string(got) != fmt.Sprintf(`{"proxy":"%s","isolated":true}`, want) {
+			t.Errorf("want %s proxy and isolated environment, got %s (%v)", want, got, err)
+		}
+	}
+	process := NewWorkbenchConnectorProcess(bundled, t.TempDir())
+	check(process, "configured")
+	check(process.Fresh(), "configured")
+	check(NewWorkbenchConnectorProcess(sameName, t.TempDir()), "absent")
+	for _, key := range []string{"HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"} {
+		t.Setenv(key, "")
+	}
+	check(process.Fresh(), "absent")
+}
+
+func testBundledGitHubConnector(t *testing.T, body string) (WorkbenchConnectorPackage, WorkbenchConnectorPackage) {
+	t.Helper()
 	if runtime.GOOS != "darwin" {
 		t.Skip("macOS bundle layout")
 	}
@@ -175,10 +233,7 @@ func TestWorkbenchConnectorDiscoversOnlyBundledGitHub(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	binary := []byte(`#!/bin/sh
-read -r request
-printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github-issues","release_version":"0.1.0","protocol_versions":[1],"endpoint_config":{"version":1,"schema":{"type":"object"}},"scope_config":{"version":1,"schema":{"type":"object"}}}}'
-`)
+	binary := []byte("#!/bin/sh\nread -r request\n" + body + "\n")
 	manifest := protocol.Manifest{
 		ManifestVersion: 1, ConnectorID: "github-issues", ReleaseVersion: "0.1.0",
 		ProtocolVersions: []int{1}, OS: runtime.GOOS, Arch: runtime.GOARCH,
@@ -191,7 +246,8 @@ printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(manifests, "github-issues.json"), data, 0600); err != nil {
+	manifestPath := filepath.Join(manifests, "github-issues.json")
+	if err := os.WriteFile(manifestPath, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(manifests, "fixture.json"), []byte("ignored"), 0600); err != nil {
@@ -202,16 +258,9 @@ printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github
 	if err != nil || len(packages) != 1 || packages[0].Digest != fmt.Sprintf("%x", sha256.Sum256(data)) {
 		t.Fatalf("discovered packages: %v, %v", packages, err)
 	}
-	process := NewWorkbenchConnectorProcess(packages[0], t.TempDir())
-	defer process.Close()
-	if desc, err := process.Describe(context.Background()); err != nil || desc.ConnectorID != manifest.ConnectorID {
-		t.Fatalf("describe: %+v, %v", desc, err)
+	sameName, err := LoadWorkbenchConnectorPackage(manifestPath, helpers)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	packages[0].Manifest.ReleaseVersion = "2.0.0"
-	mismatch := NewWorkbenchConnectorProcess(packages[0], t.TempDir())
-	defer mismatch.Close()
-	if _, err := mismatch.Describe(context.Background()); !errors.Is(err, ErrWorkbenchConnectorProtocol) {
-		t.Fatalf("expected identity mismatch, got %v", err)
-	}
+	return packages[0], sameName
 }

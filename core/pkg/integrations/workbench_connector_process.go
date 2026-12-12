@@ -146,6 +146,14 @@ func (p *WorkbenchConnectorProcess) Call(ctx context.Context, request protocol.R
 	cmd.Env = []string{"APILOT_CONNECTOR_DATA_DIR=" + p.namespace}
 	deadline, _ := ctx.Deadline()
 	cmd.Env = append(cmd.Env, "APILOT_CONNECTOR_DEADLINE="+deadline.UTC().Format(time.RFC3339Nano))
+	if p.pkg.bundledGitHub {
+		// GitHub uses HTTPS for both device authorization and API requests.
+		for _, key := range [...]string{"HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"} {
+			if value := os.Getenv(key); value != "" {
+				cmd.Env = append(cmd.Env, key+"="+value)
+			}
+		}
+	}
 	cmd.Stdin = &input
 	cmd.Stdout = childOutput
 	// Discard diagnostics at the host boundary to avoid persisting secrets.
