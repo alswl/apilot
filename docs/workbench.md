@@ -78,6 +78,20 @@ apilot workbench connection resume CONNECTION_ID VERSION --json
 
 GitHub 授权可用 `workbench github authorization start` 发起，`show ID` 查看，`cancel ID` 取消。用 `workbench github repositories --authorization ID` 列出已验证会话可访问的仓库，也可省略参数复用已存授权。不要把待输入的凭据放在命令行参数中。
 
+### 在独立 profile 使用本地 GitHub 凭据文件
+
+旧版 Core 的 `workbench github authorization` 和 `kind: github_repository` 连接默认使用 Keychain。需要使用文件后端时，停止该 profile 的服务，在 `APILOT_DATA_DIR` 下创建 `github-credentials.json`，内容仅为：
+
+```json
+{"backend":"file"}
+```
+
+设文件权限为 `0600`，再用同一 `APILOT_DATA_DIR` 启动 App 或运行其 `--serve` 入口。重新完成授权，在保存只读仓库连接时明确传 `write_enabled: false`。保存首个连接后，同一 profile 重启仍可复用已存授权。
+
+凭据位于该 profile 的 `github-credentials/` 目录，目录权限为 `0700`，每个凭据文件权限为 `0600`。凭据以未加密形式保存在本机，文件权限保护其免于其他普通用户读取。同一系统用户的进程、管理员或 profile 备份仍可读取。勿共享凭据目录或将它加入 Git。删除连接会清理没有其他连接引用的凭据文件。
+
+切换后端时，已有连接需要重新授权并保存。回退时先停止服务，再将设置改为 `{"backend":"keychain"}` 或移除配置文件，启动后重新授权并保存。两种后端各自保存凭据，切换不会复制或清除原后端内容。内置 GitHub Issues 连接器的 `workbench connector login github-issues` 走独立凭据流程。
+
 标签列表用 `workbench label list`，用 `workbench label set FILE|-` 提交 `{"id":"TASK_ID","names":["review"]}` 替换一项任务的标签。任务列表可按 `--label-id` 筛选。用 `workbench task annotation list TASK_ID` 读取批注，`put FILE|-` 提交 `{"id":"TASK_ID","annotation_id":"NOTE_ID","body":"Text"}`，`delete TASK_ID NOTE_ID` 删除批注。
 
 `apilot workbench watch` 输出一行一个 JSON 通知，`--once` 只读初始通知。通知包含服务实例、该实例的序号和类型。收到通知后用普通查询重新读取当前可见状态。序号可跳跃，通知可合并，CLI 会在临时断线后自动重连，收到新的初始通知后应全量读取。`--once` 只尝试一次，协议或输出错误返回非零退出码。Ctrl-C 结束订阅。运行中日志文件追加由 `apilot logs --follow` 独立读取，不产生工作台事件。工作台自动重连，读取恢复前将旧状态标为可能过时。
