@@ -15,6 +15,7 @@ import (
 )
 
 type managedOperationStore interface {
+	ClaimWorkbenchTaskOperationIfSnapshot(string, int64) (common.WorkbenchTaskOperation, error)
 	AdmitWorkbenchConnectorOperation(common.WorkbenchTaskWrite, string, string, common.WorkbenchConnectorOperationBinding, *common.WorkbenchFieldConflict) (common.WorkbenchTaskOperation, bool, error)
 	RecordWorkbenchConnectorEvidence(string, protocol.MutationEvidence) error
 	CommitWorkbenchConnectorOperation(common.WorkbenchConnectorSyncCommit, string, common.WorkbenchTask, common.WorkbenchTaskReceipt) (common.WorkbenchTaskReceipt, error)
@@ -354,6 +355,12 @@ func connectorActionValid(meta protocol.EditMetadataResult, id string, fields ma
 }
 
 func (s *Service) runConnectorOperation(ctx context.Context, op common.WorkbenchTaskOperation, reconcile bool) (common.WorkbenchTaskReceipt, error) {
+	return s.runConnectorOperationWithCall(ctx, op, reconcile, callWorkbenchConnectorGuarded[protocol.MutationResult])
+}
+
+type connectorMutationCall func(context.Context, *integrations.WorkbenchConnectorProcess, string, string, any, func(protocol.Message) error, func(func() error) error) (protocol.MutationResult, error)
+
+func (s *Service) runConnectorOperationWithCall(ctx context.Context, op common.WorkbenchTaskOperation, reconcile bool, call connectorMutationCall) (common.WorkbenchTaskReceipt, error) {
 	receipt := op.Receipt
 	from := common.WorkbenchOperationAccepted
 	if reconcile {
@@ -374,8 +381,8 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	scope, process, err := s.readableConnectorScope(receipt.ConnectionID)
 	valid := err == nil && scope.ConfigRevision == binding.ConfigRevision && scope.MappingRevision == binding.MappingRevision &&
 		scope.AuthGeneration == binding.AuthGeneration && s.registeredConnector(scope.ConnectorID).release.PackageDigest == binding.PackageDigest
-	pending := s.connectorReceiptPending(receipt)
-	if pending || !valid || (!reconcile && (!scope.Config.WriteEnabled || scope.Config.Paused || s.stopping || !s.registeredConnector(scope.ConnectorID).supportsWrite())) {
+	pending, memberErr := s.connectorReceiptVerification(receipt)
+	if pending || memberErr != nil || !valid || (!reconcile && (!scope.Config.WriteEnabled || scope.Config.Paused || s.stopping || !s.registeredConnector(scope.ConnectorID).supportsWrite())) {
 		if !reconcile {
 			receipt.SyncState, receipt.Reason = common.WorkbenchOperationNotExecuted, "Scope access or mapping changed before dispatch"
 			err = ops.AdvanceWorkbenchTaskOperation(receipt.RequestID, from, receipt.SyncState, receipt)
@@ -389,16 +396,6 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 		}
 		return receipt, err
 	}
-	if !reconcile {
-		claimed, claimErr := ops.ClaimWorkbenchTaskOperation(receipt.RequestID)
-		if claimErr != nil {
-			s.mu.Unlock()
-			return receipt, claimErr
-		}
-		receipt = claimed.Receipt
-		from = common.WorkbenchOperationDispatching
-		scope.SnapshotVersion++
-	}
 	release := s.registeredConnector(scope.ConnectorID).release
 	s.mu.Unlock()
 	request := binding.Mutation
@@ -410,7 +407,27 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 		method = protocol.Reconcile
 	}
 	guard := s.connectorTaskSendGuard(scope, process, receipt.SourceObjectID)
-	result, err := callWorkbenchConnectorGuarded[protocol.MutationResult](ctx, process, common.ID(), method, request, func(msg protocol.Message) error {
+	if !reconcile {
+		guard = func(send func() error) error {
+			s.mu.Lock()
+			defer s.mu.Unlock()
+			current, err := s.connectorMutationScope(scope, process, op)
+			if err != nil {
+				return err
+			}
+			// Fence older readbacks at the send boundary, after any refresh
+			// that landed while this operation was queued.
+			claimed, err := managed.ClaimWorkbenchTaskOperationIfSnapshot(receipt.RequestID, current.SnapshotVersion)
+			if err != nil {
+				return err
+			}
+			scope = current
+			scope.SnapshotVersion++
+			receipt, from = claimed.Receipt, common.WorkbenchOperationDispatching
+			return send()
+		}
+	}
+	result, err := call(ctx, process, common.ID(), method, request, func(msg protocol.Message) error {
 		if msg.Method != "operation.evidence" || reconcile || len(request.Create) == 0 {
 			return nil
 		}
@@ -478,6 +495,44 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	}
 	s.volatileRevision.Add(1)
 	return receipt, nil
+}
+
+// connectorMutationScope checks a queued mutation against its admitted target.
+// Scope-wide revisions still fence creates, reads, reconciliations and write
+// confirmation. Only an existing task with the same target can cross a refresh
+// before its mutation is sent.
+func (s *Service) connectorMutationScope(previous common.WorkbenchConnectorStoredScope, process *integrations.WorkbenchConnectorProcess, op common.WorkbenchTaskOperation) (common.WorkbenchConnectorStoredScope, error) {
+	current, currentProcess, err := s.readableConnectorScope(previous.ScopeID)
+	if err != nil {
+		return current, err
+	}
+	binding := op.Binding.Connector
+	if currentProcess != process || current.AuthGeneration != binding.AuthGeneration ||
+		current.ConfigRevision != binding.ConfigRevision || current.MappingRevision != binding.MappingRevision ||
+		current.Context.AccountRef != binding.Mutation.AccountRef ||
+		s.registeredConnector(current.ConnectorID).release.PackageDigest != binding.PackageDigest ||
+		!s.registeredConnector(current.ConnectorID).supportsWrite() || !current.Config.WriteEnabled || s.stopping {
+		return current, common.Err("STALE_REVISION", "Connector availability changed")
+	}
+	if op.Receipt.SourceObjectID == "" {
+		if current.SnapshotVersion != previous.SnapshotVersion {
+			return current, common.Err("STALE_REVISION", "Connector availability changed")
+		}
+		return current, nil
+	}
+	task, err := s.WorkbenchTask(op.Receipt.SourceObjectID)
+	if err != nil {
+		return current, err
+	}
+	if task.SourceVerificationPending {
+		return current, pendingConnectorAccess()
+	}
+	if task.ConnectionID != current.ScopeID || task.SourceKey != binding.Mutation.SourceID ||
+		task.NativeFields["source_version"] != binding.Mutation.ExpectedVersion ||
+		task.TargetVersion != op.Input.TargetVersion {
+		return current, common.Err("STALE_REVISION", "Task changed before dispatch")
+	}
+	return current, nil
 }
 
 func connectorOperationConflict(request protocol.MutationParams, current map[string]protocol.FieldValue, baseline *common.WorkbenchTask) *common.WorkbenchFieldConflict {

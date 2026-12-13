@@ -205,6 +205,21 @@ func (s *Store) CommitWorkbenchConnectorSync(c common.WorkbenchConnectorSyncComm
 	return tx.Commit()
 }
 
+// WorkbenchConnectorReceiptVerification resolves native evidence for a
+// creation whose receipt has not yet been linked to a local task ID.
+func (s *Store) WorkbenchConnectorReceiptVerification(scopeID, sourceID string) (bool, error) {
+	var pending bool
+	var state string
+	err := s.db.QueryRow("SELECT verification_pending,state FROM workbench_objects WHERE connection_id=? AND source_key=?", scopeID, sourceID).Scan(&pending, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err == nil && state == connectorHidden {
+		return false, common.Err("NOT_FOUND", "Unknown task operation")
+	}
+	return pending, err
+}
+
 func (s *Store) WorkbenchConnectorMembers(id string) ([]common.WorkbenchTask, error) {
 	rows, err := s.db.Query("SELECT source_key,payload FROM workbench_objects WHERE connection_id=? AND state<>?", id, connectorHidden)
 	if err != nil {

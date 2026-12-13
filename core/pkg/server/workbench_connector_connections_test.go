@@ -653,7 +653,24 @@ func TestConnectorVerificationReceiptBoundary(t *testing.T) {
 	})
 	api.call(http.MethodPost, "/task-operations", input(queued), nil)
 	writeUC01JSON(t, config, map[string]any{"verification_case": "pending"})
-	requireVerificationRun(t, api.verificationRun(parent, scope), 0, 1)
+	pendingRun := api.verificationRun(parent, scope)
+	requireVerificationRun(t, pendingRun, 0, 1)
+	var aggregate struct {
+		PendingWrites []map[string]any `json:"pending_writes"`
+	}
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID+"/sync", nil, &aggregate)
+	foundHistory := false
+	for _, item := range aggregate.PendingWrites {
+		if item["request_id"] == history.RequestID {
+			foundHistory = true
+			if len(item) != 4 || item["source_object_id"] != b.ID || item["sync_state"] != "conflict" {
+				t.Errorf("sync aggregate returned a non-minimal historical receipt: %+v", item)
+			}
+		}
+	}
+	if !foundHistory {
+		t.Error("sync aggregate omitted visible B's historical operation")
+	}
 	before := rpc()
 	check := func(method, suffix, id, state string, body any) bool {
 		t.Helper()
@@ -680,6 +697,28 @@ func TestConnectorVerificationReceiptBoundary(t *testing.T) {
 	}
 	if task := api.task(b.ID); !task.SourceVerificationPending || task.Title != b.Title {
 		t.Fatalf("late response changed B: %+v", task)
+	}
+	var connection common.WorkbenchSnapshot
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID, nil, &connection)
+	if len(connection.PendingWrites) != 0 {
+		t.Fatalf("connection view disclosed receipts: %+v", connection.PendingWrites)
+	}
+	var connections workbenchItems[common.WorkbenchSnapshot]
+	api.call(http.MethodGet, "/connections", nil, &connections)
+	for _, item := range connections.Items {
+		if len(item.PendingWrites) != 0 {
+			t.Fatalf("connection list disclosed receipts: %+v", item.PendingWrites)
+		}
+	}
+	scope.LastRun = &pendingRun
+	writeUC01JSON(t, config, map[string]any{"verification_case": "access_denied"})
+	requireVerificationRun(t, api.verificationRun(parent, scope), 1, 0)
+	aggregate.PendingWrites = nil
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID+"/sync", nil, &aggregate)
+	for _, item := range aggregate.PendingWrites {
+		if item["source_object_id"] == b.ID {
+			t.Fatalf("sync aggregate disclosed a hidden member receipt: %+v", item)
+		}
 	}
 }
 

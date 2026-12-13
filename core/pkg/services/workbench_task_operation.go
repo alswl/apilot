@@ -28,10 +28,11 @@ func (s *Service) SubmitWorkbenchTaskOperation(input common.WorkbenchTaskWrite) 
 		if err != nil {
 			return common.WorkbenchTaskReceipt{}, err
 		}
-		if err := s.workbenchOperationVisible(connection, existing); err != nil {
+		pending, err := s.workbenchOperationVisibility(connection, existing)
+		if err != nil {
 			return common.WorkbenchTaskReceipt{}, err
 		}
-		if connection.ParentConnectionID != "" && s.connectorReceiptPending(existing.Receipt) {
+		if pending {
 			return restrictedConnectorReceipt(existing.Receipt), nil
 		}
 		if existing.Phase == "legacy" && existing.Receipt.SyncState == common.WorkbenchOperationNeedsReview && connection.Kind == common.WorkbenchObsidianTasks {
@@ -150,12 +151,32 @@ func (s *Service) WriteWorkbenchTask(input common.WorkbenchTaskWrite) (common.Wo
 	}
 }
 
-func (s *Service) connectorReceiptPending(receipt common.WorkbenchTaskReceipt) bool {
-	if receipt.SourceObjectID == "" {
-		return false
+func (s *Service) connectorReceiptVerification(receipt common.WorkbenchTaskReceipt) (bool, error) {
+	if receipt.SourceObjectID != "" {
+		task, err := s.WorkbenchTask(receipt.SourceObjectID)
+		if err != nil {
+			return false, err
+		}
+		if task.ConnectionID != receipt.ConnectionID {
+			return false, common.Err("NOT_FOUND", "Unknown task operation")
+		}
+		return task.SourceVerificationPending, nil
 	}
-	task, err := s.WorkbenchTask(receipt.SourceObjectID)
-	return err == nil && task.SourceVerificationPending
+	if receipt.Evidence == nil || receipt.Evidence.SourceID == "" {
+		return false, nil
+	}
+	store, ok := s.store.(interface {
+		WorkbenchConnectorReceiptVerification(string, string) (bool, error)
+	})
+	if !ok {
+		return false, common.Err("INTERNAL", "Connector receipt verification unavailable")
+	}
+	return store.WorkbenchConnectorReceiptVerification(receipt.ConnectionID, receipt.Evidence.SourceID)
+}
+
+func (s *Service) connectorReceiptPending(receipt common.WorkbenchTaskReceipt) bool {
+	pending, err := s.connectorReceiptVerification(receipt)
+	return err == nil && pending
 }
 
 func restrictedConnectorReceipt(receipt common.WorkbenchTaskReceipt) common.WorkbenchTaskReceipt {
@@ -165,58 +186,59 @@ func restrictedConnectorReceipt(receipt common.WorkbenchTaskReceipt) common.Work
 
 // WorkbenchTaskOperationReceipt returns a receipt for a currently visible connection.
 func (s *Service) WorkbenchTaskOperationReceipt(requestID string) (common.WorkbenchTaskReceipt, error) {
+	receipt, _, err := s.workbenchTaskOperationReceipt(requestID)
+	return receipt, err
+}
+
+func (s *Service) workbenchTaskOperationReceipt(requestID string) (common.WorkbenchTaskReceipt, bool, error) {
 	store, ok := s.store.(workbenchTaskOperationStore)
 	if !ok {
-		return common.WorkbenchTaskReceipt{}, common.Err("INTERNAL", "Task operation storage unavailable")
+		return common.WorkbenchTaskReceipt{}, false, common.Err("INTERNAL", "Task operation storage unavailable")
 	}
 	op, err := store.WorkbenchTaskOperation(requestID)
 	if err != nil {
-		return common.WorkbenchTaskReceipt{}, err
+		return common.WorkbenchTaskReceipt{}, false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	connection, err := s.WorkbenchSnapshot(op.Receipt.ConnectionID)
 	if err != nil {
-		return common.WorkbenchTaskReceipt{}, err
+		return common.WorkbenchTaskReceipt{}, false, err
 	}
-	if err := s.workbenchOperationVisible(connection, op); err != nil {
-		return common.WorkbenchTaskReceipt{}, err
+	pending, err := s.workbenchOperationVisibility(connection, op)
+	if err != nil {
+		return common.WorkbenchTaskReceipt{}, false, err
 	}
-	if connection.ParentConnectionID != "" && s.connectorReceiptPending(op.Receipt) {
-		return restrictedConnectorReceipt(op.Receipt), nil
+	if pending {
+		return restrictedConnectorReceipt(op.Receipt), true, nil
 	}
 	running := s.operationRunning[requestID]
 	if running && op.Receipt.SyncState == common.WorkbenchOperationNeedsReview {
 		op.Receipt.SyncState = common.WorkbenchOperationDispatching
 	}
-	return op.Receipt, nil
+	return op.Receipt, false, nil
 }
 
-func (s *Service) workbenchOperationVisible(connection common.WorkbenchSnapshot, op common.WorkbenchTaskOperation) error {
+func (s *Service) workbenchOperationVisibility(connection common.WorkbenchSnapshot, op common.WorkbenchTaskOperation) (bool, error) {
 	if connection.ParentConnectionID != "" {
 		scope, _, err := s.readableConnectorScope(connection.ID)
 		if err != nil || op.Binding == nil || op.Binding.Connector == nil || scope.Context.AccountRef != op.Binding.Connector.Mutation.AccountRef {
-			return common.Err("NOT_FOUND", "Unknown task operation")
+			return false, common.Err("NOT_FOUND", "Unknown task operation")
 		}
-		if op.Receipt.SourceObjectID != "" {
-			if _, err := s.WorkbenchTask(op.Receipt.SourceObjectID); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.connectorReceiptVerification(op.Receipt)
 	}
 	if connection.Kind != common.WorkbenchGitHubRepository {
-		return nil
+		return false, nil
 	}
 	store, ok := s.store.(workbenchGitHubStore)
 	if !ok {
-		return common.Err("NOT_FOUND", "Unknown task operation")
+		return false, common.Err("NOT_FOUND", "Unknown task operation")
 	}
 	progress, err := store.WorkbenchGitHubProgress(connection.ID)
 	if err != nil || progress.AccessState != "available" || op.Binding == nil || op.Binding.AccountID != progress.AccountID || op.Binding.RepositoryID != progress.RepositoryID {
-		return common.Err("NOT_FOUND", "Unknown task operation")
+		return false, common.Err("NOT_FOUND", "Unknown task operation")
 	}
-	return nil
+	return false, nil
 }
 
 // ReconcileWorkbenchTaskOperation checks the stored request without resending it.
@@ -233,12 +255,12 @@ func (s *Service) ReconcileWorkbenchTaskOperation(ctx context.Context, requestID
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
-	receipt, err := s.WorkbenchTaskOperationReceipt(requestID)
+	receipt, pending, err := s.workbenchTaskOperationReceipt(requestID)
 	if err != nil {
 		return common.WorkbenchTaskReceipt{}, err
 	}
-	if s.connectorReceiptPending(receipt) {
-		return restrictedConnectorReceipt(receipt), nil
+	if pending {
+		return receipt, nil
 	}
 	result, err := s.reconcileWorkbenchOperationWithRetry(ctx, requestID)
 	if result.ConnectionID != "" {

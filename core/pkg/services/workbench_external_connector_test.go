@@ -17,10 +17,11 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 )
 
-func TestExternalConnectorScheduledFullSync(t *testing.T) {
+func prepareDevelopmentConnector(t *testing.T, id string) {
+	t.Helper()
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "fixture")
-	cmd := exec.Command("go", "-C", "../../../connectors/protocol", "build", "-ldflags", "-X main.fixtureConnectorID=external-sample", "-o", binary, "./cmd/apilot-fixture")
+	cmd := exec.Command("go", "-C", "../../../connectors/protocol", "build", "-ldflags", "-X main.fixtureConnectorID="+id, "-o", binary, "./cmd/apilot-fixture")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build fixture: %v %s", err, out)
 	}
@@ -28,7 +29,7 @@ func TestExternalConnectorScheduledFullSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest := protocol.Manifest{ManifestVersion: 1, ConnectorID: "external-sample", ReleaseVersion: "0.1.0", ProtocolVersions: []int{1}, OS: runtime.GOOS, Arch: runtime.GOARCH, Entrypoint: "fixture", EntrypointSHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
+	manifest := protocol.Manifest{ManifestVersion: 1, ConnectorID: id, ReleaseVersion: "0.1.0", ProtocolVersions: []int{1}, OS: runtime.GOOS, Arch: runtime.GOARCH, Entrypoint: "fixture", EntrypointSHA256: fmt.Sprintf("%x", sha256.Sum256(data))}
 	raw, err := json.Marshal(manifest)
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +39,10 @@ func TestExternalConnectorScheduledFullSync(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("APILOT_DEV_CONNECTOR_MANIFEST", path)
+}
+
+func TestExternalConnectorScheduledFullSync(t *testing.T) {
+	prepareDevelopmentConnector(t, "external-sample")
 	dataDir := t.TempDir()
 	s, err := openService(dataDir)
 	if err != nil {
