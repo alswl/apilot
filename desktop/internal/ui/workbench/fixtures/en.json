@@ -386,6 +386,7 @@
   "待核验": "Pending verification",
   "待核验任务：%d": "Tasks pending verification: %d",
   "来源详情和编辑已暂停，等待全量同步核验。": "Source details and editing are paused until a full sync verifies access.",
+  "手动核验时，先在 CLI 中查找连接 ID，再发起全量同步。": "To verify now, use the CLI to find the connection ID and start a full sync.",
   "把对账和告警检查补进发布清单，明确上线前后分别由谁确认。": "Add reconciliation and alert checks to the release checklist and name the owners for pre- and post-release checks.",
   "把退款已提交、已到账和银行退回分成三段话术。提交给客服前，先对照 #40 的状态命名。": "Write separate support replies for submitted refunds, settled refunds, and bank returns. Check state names against #40.",
   "拟写入  ": "Proposed value  ·  ",

@@ -91,3 +91,94 @@ func TestPendingSourceVerificationCountDistinguishesUnknownAndZero(t *testing.T)
 		t.Fatal("localized pending count is missing")
 	}
 }
+
+func TestPendingSourceVerificationShowsExistingFullSyncEntry(t *testing.T) {
+	m := connectorUIFixture()
+	task := m.objects[0]
+	task.SourceVerificationPending = true
+	previous := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(previous) })
+	for _, en := range []bool{true, false} {
+		englishUI.Store(en)
+		view := ui.NewTester(func(c *ui.Context) { m.taskDescription(c, &task) }, 420, 260)
+		for _, command := range []string{
+			"apilot workbench connector connection list",
+			"apilot workbench connector connection sync CONNECTION_ID --full",
+		} {
+			if !view.HasText(command) {
+				t.Errorf("pending source guidance does not expose the existing CLI path %q (English %v)", command, en)
+			}
+		}
+	}
+}
+
+func TestPendingSourceVerificationKeyboardAndStatusMenu(t *testing.T) {
+	for _, action := range []string{"a", "x", "status menu"} {
+		t.Run(action, func(t *testing.T) {
+			m := connectorUIFixture()
+			m.navigate(tasksPage)
+			m.taskSelection = m.objects[0].ID
+			task := m.objects[0]
+			render := m.view
+			if action == "status menu" {
+				render = func(c *ui.Context) { m.taskTables(c, []int{0}) }
+			}
+			view := ui.NewTester(render, 1190, 730)
+			activate := func(wantEnabled bool) {
+				t.Helper()
+				switch action {
+				case "a":
+					view.Key(0, ui.KeyA)
+				case "x":
+					view.Key(0, ui.KeyX)
+				case "status menu":
+					if err := view.RightClick(m.taskListTitle(m.objects[0])); err != nil {
+						t.Fatal(err)
+					}
+					if !slices.Contains(view.Menu(), tr("状态操作")) {
+						t.Fatalf("task row did not generate its status menu: %v", view.Menu())
+					}
+					err := view.ChooseMenuItem(tr("状态操作"))
+					if (err == nil) != wantEnabled {
+						t.Fatalf("context status menu enabled=%v, want %v: %v", err == nil, wantEnabled, err)
+					}
+					view.CloseMenu()
+				}
+				if editor := m.connectorTaskEditor; (editor != nil) != wantEnabled ||
+					editor != nil && (editor.task.ID != task.ID || editor.actionMode != (action != "a")) {
+					t.Fatalf("wrong task editor after %s, want enabled=%v: %+v", action, wantEnabled, editor)
+				}
+			}
+			activate(true)
+			m.connectorTaskEditor = nil
+			view.Frame()
+			if action == "status menu" {
+				if err := view.RightClick(m.taskListTitle(task)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pending := task
+			pending.SourceVerificationPending, pending.TargetVersion = true, ""
+			snapshot := slices.Clone(m.objects)
+			snapshot[0] = pending
+			m.replaceLiveTasks(snapshot)
+			view.Frame()
+			if action == "status menu" {
+				// Simulate choosing an item whose native menu was already generated.
+				// MyGo may either discard the stale menu or redispatch the choice
+				// against the rebuilt row. Neither path can open a source editor.
+				_ = view.ChooseMenuItem(tr("状态操作"))
+				if m.connectorTaskEditor != nil {
+					t.Fatal("stale status menu activated source editing after verification became pending")
+				}
+				view.CloseMenu()
+			}
+			activate(false)
+			snapshot = slices.Clone(m.objects)
+			snapshot[0] = task
+			m.replaceLiveTasks(snapshot)
+			view.Frame()
+			activate(true)
+		})
+	}
+}

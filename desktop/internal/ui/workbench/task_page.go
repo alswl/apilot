@@ -183,7 +183,12 @@ func (m *mockup) taskPageTitle(c *ui.Context, o *sourceObject) {
 
 func (m *mockup) taskDescription(c *ui.Context, o *sourceObject) {
 	if o.SourceVerificationPending {
-		components.Muted(c.Key("verification"), tr("来源详情和编辑已暂停，等待全量同步核验。"))
+		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
+			components.Muted(c.Key("verification"), tr("来源详情和编辑已暂停，等待全量同步核验。"))
+			components.Muted(c.Key("find-connection"), tr("手动核验时，先在 CLI 中查找连接 ID，再发起全量同步。"))
+			components.Muted(c.Key("list-command"), "apilot workbench connector connection list")
+			components.Muted(c.Key("full-sync-command"), "apilot workbench connector connection sync CONNECTION_ID --full")
+		})
 		return
 	}
 	if m.live != nil {
