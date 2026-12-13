@@ -132,15 +132,43 @@ func (s *Service) WorkbenchSyncDetails(id string) (common.WorkbenchSnapshot, err
 	if store, ok := s.store.(interface {
 		WorkbenchPendingWrites(string) ([]common.WorkbenchTaskReceipt, error)
 	}); ok {
-		snapshot.PendingWrites, err = store.WorkbenchPendingWrites(id)
-		for i := range snapshot.PendingWrites {
-			receipt := &snapshot.PendingWrites[i]
+		receipts, err := store.WorkbenchPendingWrites(id)
+		if err != nil {
+			return snapshot, err
+		}
+		for _, receipt := range receipts {
+			if snapshot.ParentConnectionID != "" {
+				operations, ok := s.store.(workbenchTaskOperationStore)
+				if !ok {
+					return snapshot, common.Err("INTERNAL", "Task operation storage unavailable")
+				}
+				op, err := operations.WorkbenchTaskOperation(receipt.RequestID)
+				if err != nil {
+					if common.ProtocolError(err).Code == "NOT_FOUND" {
+						continue
+					}
+					return snapshot, err
+				}
+				pending, err := s.workbenchOperationVisibility(snapshot, op)
+				if err != nil {
+					if common.ProtocolError(err).Code == "NOT_FOUND" {
+						continue
+					}
+					return snapshot, err
+				}
+				receipt = op.Receipt
+				if pending {
+					snapshot.PendingWrites = append(snapshot.PendingWrites, restrictedConnectorReceipt(receipt))
+					continue
+				}
+			}
 			if receipt.SyncState == common.WorkbenchOperationNeedsReview && s.operationRunning[receipt.RequestID] {
 				receipt.SyncState = common.WorkbenchOperationDispatching
 			}
+			snapshot.PendingWrites = append(snapshot.PendingWrites, receipt)
 		}
 	}
-	return snapshot, err
+	return snapshot, nil
 }
 
 func appendConnectorAttempt(snapshot *common.WorkbenchSnapshot, run *common.WorkbenchSyncRun) {

@@ -95,6 +95,7 @@ type mockup struct {
 	taskWatchOnly                                             bool
 	fullTask, taskResourceOpen                                bool
 	taskResource                                              taskResource
+	taskResourceOwner                                         string
 	taskView, lastTaskView, taskGrouping, taskViewName        string
 	taskViewDrafts                                            map[string]taskViewState
 	savedTaskViews                                            []savedTaskView
@@ -793,7 +794,7 @@ func (m *mockup) taskValues(o sourceObject) []string {
 		updated = taskListUpdated(o, result != nil && result.SortOverride == "updated-desc")
 		source, labels = taskListSourceLabel(o, m.sourceText(m.connectionName(o.ConnectionID))), o.EffectiveLabels()
 	}
-	return []string{m.sourceText(o.Title), status, taskPriorityLabel(taskPriorityValue(o)), source, due, updated, strings.Join(labels, ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
+	return []string{m.taskListTitle(o), status, taskPriorityLabel(taskPriorityValue(o)), source, due, updated, strings.Join(labels, ", "), strings.Join(o.Assignees, ", "), obsidianTaskFile(o), o.NativeFields["path"], o.NativeFields["section"]}
 }
 
 func (m *mockup) matchesStatusFilter(task sourceObject) bool {
@@ -1189,7 +1190,11 @@ func (m *mockup) taskDetail(c *ui.Context, o *sourceObject) {
 		return
 	}
 	components.Title(c, m.sourceText(o.Title))
-	components.Muted(c, m.sourceText(o.Locator))
+	if o.SourceVerificationPending {
+		m.taskDescription(c.Key("source-status"), o)
+	} else {
+		components.Muted(c, m.sourceText(o.Locator))
+	}
 	if m.live == nil {
 		ui.Row(c.Key("facts")).Gap(8).AlignItems(ui.Center).Children(func() {
 			components.DataText(c, tr(o.NativeFields["status"]))
@@ -1207,6 +1212,13 @@ func (m *mockup) taskDetail(c *ui.Context, o *sourceObject) {
 }
 
 func (m *mockup) taskProperties(c *ui.Context, o *sourceObject) {
+	if o.SourceVerificationPending {
+		components.PropertyRow(c.Key("state"), tr("状态"), m.taskStateLabel(*o))
+		if m.live != nil {
+			m.workbenchLabelProperty(c.Key("local-labels"), o)
+		}
+		return
+	}
 	if o.ID == m.mutation.SourceObject {
 		if !m.pendingTaskEdits[o.ID] {
 			m.writeback(c, o)

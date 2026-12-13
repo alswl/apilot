@@ -120,6 +120,7 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 							m.inspectConnectorRun(p, run.ID)
 						}
 						components.Muted(c.Key(run.ID+"-time"), fmt.Sprintf(tr("%d 次请求"), run.Requests)+" · "+run.StartedAt.Local().Format(time.DateTime)+" · "+run.ID)
+						renderPendingVerificationCount(c.Key(run.ID+"-verification"), run.PendingVerificationCount)
 					}
 				})
 			})
@@ -163,6 +164,12 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 	}
 }
 
+func renderPendingVerificationCount(c *ui.Context, count *int) {
+	if count != nil {
+		components.Muted(c, fmt.Sprintf(tr("待核验任务：%d"), *count))
+	}
+}
+
 func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 	r := p.detail
 	components.Heading(c.Key("name"), m.connectionName(r.ScopeID)+" · "+connectorStatus(r.Status))
@@ -175,6 +182,7 @@ func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 		components.Muted(c.Key("duration"), tr("耗时")+" · "+(time.Duration(*r.DurationMS)*time.Millisecond).String())
 	}
 	components.Body(c.Key("counts"), fmt.Sprintf(tr("%d 次请求 · %d 页 · %d 条拉取 · %d 条变更 · %d 次限流"), r.Requests, r.Pages, r.Fetched, r.Changed, r.RateLimits))
+	renderPendingVerificationCount(c.Key("verification"), r.PendingVerificationCount)
 	if !r.UsageComplete {
 		components.Muted(c.Key("partial"), tr("部分计量"))
 	}

@@ -34,6 +34,8 @@ type fixtureConfig struct {
 	Account           string `json:"account"`
 	DeniedScope       string `json:"denied_scope"`
 	FailSecondPage    string `json:"fail_second_page"`
+	VerificationCase  string `json:"verification_case"`
+	ResolveTemporary  string `json:"resolve_temporary"`
 	UnverifiedScope   string `json:"unverified_scope"`
 	EmptyScope        string `json:"empty_scope"`
 
@@ -54,7 +56,7 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 	if (err == nil && json.Unmarshal(data, &config) != nil) || (err != nil && !errors.Is(err, os.ErrNotExist)) {
 		return nil, protocol.Problem(protocol.InvalidConfig, "", "Invalid local fixture configuration")
 	}
-	if fixtureConnectorID != "fixture" {
+	if fixtureConnectorID != "fixture" || config.VerificationCase != "" {
 		file, err := os.OpenFile(filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "requests.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 		if err != nil {
 			return nil, protocol.Problem(protocol.Temporary, "", "Fixture request log unavailable")
@@ -185,6 +187,11 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		if err := config.checkScope(p.ScopeContext); err != nil {
 			return nil, err
 		}
+		if p.SourceID == "" && config.WriteResult == "late_create" {
+			meta := fixtureEditMetadata(fixtureRecord(p.ScopeRef, "2", nil))
+			meta.Create = true
+			return meta, nil
+		}
 		if p.SourceID == "" {
 			return protocol.EditMetadataResult{Fields: []protocol.FieldDefinition{}, Actions: []protocol.StateAction{}}, nil
 		}
@@ -207,6 +214,9 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		var p protocol.MutationParams
 		if err := protocol.DecodeParams(req, &p); err != nil {
 			return nil, err
+		}
+		if req.Method == protocol.Mutate && config.WriteResult == "late_create" && len(p.Create) != 0 {
+			return config.lateCreate(ctx, p, notify)
 		}
 		return config.mutation(ctx, p, req.Method == protocol.Reconcile)
 	case protocol.FieldsDescribe:
@@ -276,6 +286,12 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		if problem := config.checkScope(p.ScopeContext); problem != nil {
 			return nil, problem
 		}
+		if p.ScopeRef == "PAY" && config.VerificationCase == "auth_resolve" {
+			return nil, protocol.Problem(protocol.AuthRequired, "account", "Fixture authorization expired during resolve")
+		}
+		if p.ScopeRef == config.ResolveTemporary {
+			return nil, protocol.Problem(protocol.Temporary, "scope", "Fixture resolve interrupted")
+		}
 		result := protocol.ResolveResult{Items: []protocol.Resolution{}, Usage: protocol.Usage{Requests: 1}}
 		for _, id := range p.SourceIDs {
 			resolved := protocol.Resolution{SourceID: id, Status: "out_of_scope"}
@@ -287,6 +303,16 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 				config.addInventoryFields(&record, p.ScopeContext)
 				resolved.Status, resolved.Record = "present", &record
 				result.Usage.Received++
+			}
+			if p.ScopeRef == "PAY" && id == "2" {
+				switch config.VerificationCase {
+				case "pending", "selective":
+					resolved.Status, resolved.Record = "unverified", nil
+				case "deleted", "out_of_scope", "access_denied":
+					resolved.Status, resolved.Record = config.VerificationCase, nil
+				case "invalid":
+					continue
+				}
 			}
 			result.Items = append(result.Items, resolved)
 		}
@@ -392,7 +418,13 @@ func (c fixtureConfig) sync(p protocol.SyncParams) (any, *protocol.RPCError) {
 			return nil, problem
 		}
 		result.NextCheckpoint = checkpoint + "@" + from.Format(time.RFC3339Nano)
-		result.Records = append(result.Records, c.syncRecord(p, "2"))
+		switch {
+		case p.ScopeRef == "PAY" && c.VerificationCase == "selective":
+			result.Records = append(result.Records, c.syncRecord(p, "3"))
+		case p.ScopeRef == "PAY" && slices.Contains([]string{"pending", "deleted", "out_of_scope", "access_denied", "invalid", "auth_resolve", "present"}, c.VerificationCase):
+		default:
+			result.Records = append(result.Records, c.syncRecord(p, "2"))
+		}
 	default:
 		return nil, protocol.Problem(protocol.InvalidConfig, "scope", "Unknown fixture sync page")
 	}
@@ -450,5 +482,10 @@ func fixtureSyncRecord(scope, id string, fields []string) protocol.SourceRecord 
 func (c fixtureConfig) syncRecord(p protocol.SyncParams, id string) protocol.SourceRecord {
 	record := fixtureSyncRecord(p.ScopeRef, id, p.Fields)
 	c.addInventoryFields(&record, p.ScopeContext)
+	if p.ScopeRef == "PAY" && c.VerificationCase == "selective" && id == "1" {
+		record.Title = "A updated"
+		record.SourceVersion = "v209"
+		record.Fields["title"] = protocol.Value(protocol.FieldText, record.Title)
+	}
 	return record
 }

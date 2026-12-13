@@ -67,6 +67,23 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	if c.ReadOnlyTask == p.ScopeRef+"-"+p.SourceID {
 		return protocol.MutationResult{Status: "not_executed"}, nil
 	}
+	if c.WriteResult == "unconfirmed" {
+		return protocol.MutationResult{Status: "pending_confirmation"}, nil
+	}
+	if c.WriteResult == "late_conflict" {
+		release := filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "verification-release")
+		for {
+			if _, err := os.Stat(release); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return nil, protocol.Problem(protocol.Temporary, "object", "Fixture write interrupted")
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		return protocol.MutationResult{Status: "conflict", Current: current.Fields}, nil
+	}
 	if c.WriteResult == "conflict" || (p.Action != "" && p.ExpectedVersion != current.SourceVersion) {
 		if p.Action != "" {
 			current.Fields["state"] = protocol.Value(protocol.FieldText, current.StateLabel)
@@ -131,4 +148,39 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	}
 	readback := fixtureCurrent(p.ScopeRef, p.SourceID)
 	return protocol.MutationResult{Status: "confirmed", Record: &readback}, nil
+}
+
+// lateCreate models creation succeeding before source confirmation is ready.
+func (c fixtureConfig) lateCreate(ctx context.Context, p protocol.MutationParams, notify protocol.Notify) (any, *protocol.RPCError) {
+	if problem := c.checkScope(p.ScopeContext); problem != nil {
+		return nil, problem
+	}
+	if !p.Valid(false) {
+		return protocol.MutationResult{Status: "not_executed"}, nil
+	}
+	record := fixtureRecord(p.ScopeRef, "2", nil)
+	title := p.Create["title"]
+	if json.Unmarshal(title.Value, &record.Title) != nil || record.Title == "" {
+		return protocol.MutationResult{Status: "not_executed"}, nil
+	}
+	record.Fields["title"] = title
+	raw, err := json.Marshal(record)
+	if err != nil || os.WriteFile(fixtureTaskPath(p.ScopeRef, record.SourceID), raw, 0600) != nil {
+		return nil, protocol.Problem(protocol.Temporary, "object", "Fixture creation failed")
+	}
+	evidence := protocol.MutationEvidence{SourceID: record.SourceID, Number: record.Number}
+	if err := notify("operation.evidence", evidence); err != nil {
+		return nil, protocol.Problem(protocol.Temporary, "object", "Fixture evidence was interrupted")
+	}
+	release := filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "verification-release")
+	for {
+		if _, err := os.Stat(release); err == nil {
+			return protocol.MutationResult{Status: "pending_confirmation", Evidence: &evidence}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return nil, protocol.Problem(protocol.Temporary, "object", "Fixture confirmation was interrupted")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
 }

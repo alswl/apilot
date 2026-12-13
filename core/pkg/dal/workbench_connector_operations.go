@@ -36,9 +36,12 @@ func (s *Store) CommitWorkbenchConnectorOperation(c common.WorkbenchConnectorSyn
 		return receipt, common.Err("STALE_REVISION", "Operation changed during confirmation")
 	}
 	var existing string
-	err = tx.QueryRow(`SELECT id FROM workbench_objects WHERE connection_id=? AND source_key=? AND state<>'connector_hidden'`,
-		task.ConnectionID, task.SourceKey).Scan(&existing)
+	var pending bool
+	err = tx.QueryRow(`SELECT id,verification_pending FROM workbench_objects WHERE connection_id=? AND source_key=? AND state<>'connector_hidden'`,
+		task.ConnectionID, task.SourceKey).Scan(&existing, &pending)
 	switch {
+	case err == nil && pending:
+		return receipt, common.Err("FORBIDDEN", "Task source verification is pending")
 	case err == nil:
 		if op.Input.SourceObjectID != "" && op.Input.SourceObjectID != existing {
 			return receipt, common.Err("CONFLICT", "Task binding changed")

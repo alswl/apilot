@@ -235,7 +235,7 @@ func (api uc01TestAPI) scenarios(config string) {
 	}
 
 	successPAY, successOPS := result["PAY"], result["OPS"]
-	writeUC01JSON(t, config, map[string]any{"empty_scope": "PAY", "unverified_scope": "PAY", "fail_second_page": "OPS"})
+	writeUC01JSON(t, config, map[string]any{"resolve_temporary": "PAY", "empty_scope": "PAY", "fail_second_page": "OPS"})
 	api.call(http.MethodPost, "/connector-connections/"+saved.ConnectionID+"/sync?mode=full", nil, nil)
 	result = api.done(saved.ConnectionID, func(scopes map[string]common.WorkbenchConnectorScopeOverview) bool {
 		return scopes["PAY"].LastRun.FailedStage == "resolve" && scopes["OPS"].LastRun.FailedStage == "read"
@@ -400,7 +400,7 @@ func TestThirdPartyReadOnlyFullSync(t *testing.T) {
 	taskID := page.Items[0].ID
 	api.call(http.MethodPut, "/tasks/"+taskID+"/annotations/note", map[string]string{"body": "Local note"}, nil)
 	lastSuccess := *overview.Scopes[0].LastSuccess
-	for _, failure := range []map[string]any{{"fail_second_page": "PAY"}, {"empty_scope": "PAY", "unverified_scope": "PAY"}} {
+	for _, failure := range []map[string]any{{"fail_second_page": "PAY"}} {
 		writeUC01JSON(t, config, failure)
 		runID = overview.Scopes[0].LastRun.ID
 		api.call(http.MethodPost, "/connector-connections/"+saved.ConnectionID+"/sync", nil, nil)
@@ -417,6 +417,18 @@ func TestThirdPartyReadOnlyFullSync(t *testing.T) {
 		if page.Total != 2 || !overview.Scopes[0].LastSuccess.Equal(lastSuccess) {
 			t.Fatalf("failed sync changed snapshot: %+v %+v", page, overview.Scopes[0])
 		}
+	}
+
+	writeUC01JSON(t, config, map[string]any{"empty_scope": "PAY", "unverified_scope": "PAY"})
+	runID = overview.Scopes[0].LastRun.ID
+	api.call(http.MethodPost, "/connector-connections/"+saved.ConnectionID+"/sync", nil, nil)
+	uc01Wait(t, func() bool {
+		api.call(http.MethodGet, "/connector-connections/"+saved.ConnectionID, nil, &overview)
+		run := overview.Scopes[0].LastRun
+		return run != nil && run.ID != runID && (run.Status == "success" || run.Status == "failed")
+	})
+	if run := overview.Scopes[0].LastRun; run.Status != "success" || run.Changed != 0 {
+		t.Fatalf("complete scan with pending members: %+v", run)
 	}
 
 	writeUC01JSON(t, config, map[string]any{})
@@ -456,5 +468,339 @@ func TestThirdPartyRejectsInvalidPackage(t *testing.T) {
 				t.Fatalf("invalid %s accepted", tc.name)
 			}
 		})
+	}
+}
+
+func (api uc01TestAPI) verificationRun(parent string, scope common.WorkbenchConnectorScopeOverview) common.WorkbenchSyncRun {
+	api.t.Helper()
+	api.call(http.MethodPost, "/connector-connections/"+parent+"/sync?mode=full", nil, nil)
+	scopes := api.done(parent, func(items map[string]common.WorkbenchConnectorScopeOverview) bool {
+		return items[scope.ScopeRef].LastRun.ID != scope.LastRun.ID
+	})
+	var run common.WorkbenchSyncRun
+	api.call(http.MethodGet, "/sync-runs/"+scopes[scope.ScopeRef].LastRun.ID, nil, &run)
+	return run
+}
+
+func requireVerificationRun(t *testing.T, run common.WorkbenchSyncRun, changed, count int) {
+	t.Helper()
+	if run.Status != "success" || run.Changed != changed || run.PendingVerificationCount == nil || *run.PendingVerificationCount != count {
+		t.Fatalf("wanted changed=%d pending=%d, got %+v", changed, count, run)
+	}
+}
+
+func (api uc01TestAPI) verificationError(method, path string, input any, code int) {
+	api.t.Helper()
+	raw, err := json.Marshal(input)
+	if err != nil {
+		api.t.Fatal(err)
+	}
+	req := httptest.NewRequest(method, workbenchPath+path, bytes.NewReader(raw))
+	req.Header.Set(common.WorkbenchAPIVersionHeader, common.WorkbenchAPIVersion)
+	req.Header.Set("Content-Type", "application/json")
+	out := httptest.NewRecorder()
+	api.handler.ServeHTTP(out, req)
+	if out.Code != code {
+		api.t.Fatalf("%s %s: want %d, got %d %s", method, path, code, out.Code, out.Body.String())
+	}
+}
+
+func TestConnectorVerificationSelectivePublication(t *testing.T) {
+	api, config, parent, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"]
+	b := api.scopeTasks(scope.ScopeID).Items[1]
+	api.call(http.MethodPut, "/tasks/"+b.ID+"/annotations/note", map[string]string{"body": "Keep B"}, nil)
+	writeUC01JSON(t, config, map[string]any{"verification_case": "selective"})
+	run := api.verificationRun(parent, scope)
+	requireVerificationRun(t, run, 2, 1)
+	page := api.scopeTasks(scope.ScopeID)
+	if page.Total != 3 {
+		t.Fatalf("selective publication: %+v", page)
+	}
+	titles := map[string]bool{}
+	for _, item := range page.Items {
+		titles[item.Title] = true
+	}
+	if !titles["A updated"] || !titles["PAY task 3"] || !titles["PAY task 2"] {
+		t.Fatalf("published titles: %v", titles)
+	}
+	assertPending := func() {
+		t.Helper()
+		task := api.task(b.ID)
+		if !task.SourceVerificationPending || task.NativeID != "" || task.Locator != "" || task.TargetVersion != "" || task.Title != b.Title {
+			t.Fatalf("pending projection: %+v", task)
+		}
+		var notes workbenchItems[common.WorkbenchAnnotation]
+		api.call(http.MethodGet, "/tasks/"+b.ID+"/annotations", nil, &notes)
+		if len(notes.Items) != 1 || notes.Items[0].ID != "note" || notes.Items[0].Body != "Keep B" {
+			t.Fatalf("annotation: %+v", notes)
+		}
+	}
+	assertPending()
+	api.verificationError(http.MethodGet, "/tasks/"+b.ID+"/detail?segment=description", nil, http.StatusForbidden)
+	api.verificationError(http.MethodGet, "/tasks/"+b.ID+"/edit-metadata", nil, http.StatusForbidden)
+	api.verificationError(http.MethodPost, "/task-operations", common.WorkbenchTaskWrite{
+		RequestID: "blocked", ConnectionID: scope.ScopeID, ConnectionVersion: b.ConnectionVersion, SourceObjectID: b.ID, TargetVersion: b.TargetVersion,
+		Fields: map[string]protocol.FieldValue{"title": protocol.Value(protocol.FieldText, "Blocked")},
+	}, http.StatusForbidden)
+	var filtered common.WorkbenchPage
+	api.call(http.MethodGet, "/tasks?scope_id="+scope.ScopeID+"&priority=2", nil, &filtered)
+	for _, item := range filtered.Items {
+		if item.ID == b.ID {
+			t.Fatal("pending source priority selected B")
+		}
+	}
+	for _, failure := range []struct {
+		config              map[string]any
+		stage, kind, status string
+	}{
+		{map[string]any{"fail_second_page": "PAY"}, "read", "temporary", "failed"},
+		{map[string]any{"verification_case": "invalid"}, "resolve", "protocol_failure", "failed"},
+		{map[string]any{"account": "expired"}, "read", "auth_required", "auth_required"},
+	} {
+		scope.LastRun = &run
+		writeUC01JSON(t, config, failure.config)
+		run = api.verificationRun(parent, scope)
+		if run.Status != failure.status || run.FailedStage != failure.stage || run.ErrorKind != failure.kind || run.PendingVerificationCount != nil {
+			t.Fatalf("failure boundary: %+v", run)
+		}
+		if run.Status != "auth_required" {
+			assertPending()
+			after := api.scopeTasks(scope.ScopeID)
+			if after.Revision != page.Revision || after.Total != page.Total {
+				t.Fatalf("failure changed task snapshot: %+v", after)
+			}
+		}
+	}
+}
+
+func TestConnectorVerificationOnlyPagination(t *testing.T) {
+	api, config, parent, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"]
+	b := api.scopeTasks(scope.ScopeID).Items[1]
+	api.call(http.MethodPut, "/tasks/"+b.ID+"/annotations/note", map[string]string{"body": "Identical B"}, nil)
+	var first common.WorkbenchSyncRun
+	api.call(http.MethodGet, "/sync-runs/"+scope.LastRun.ID, nil, &first)
+	requireVerificationRun(t, first, 2, 0)
+	query := common.WorkbenchTaskQuery{Timezone: "UTC", SourceIDs: []string{scope.ScopeID}, Limit: 1}
+	for _, transition := range []struct {
+		fixture string
+		count   int
+	}{{"pending", 1}, {"present", 0}} {
+		var before, after common.WorkbenchTaskQueryResult
+		api.call(http.MethodPost, "/task-query", query, &before)
+		writeUC01JSON(t, config, map[string]any{"verification_case": transition.fixture})
+		run := api.verificationRun(parent, scope)
+		requireVerificationRun(t, run, 0, transition.count)
+		scope.LastRun = &run
+		old := query
+		old.Offset, old.PageToken, old.RequiredRevision, old.AsOfDate = 1, before.PageToken, before.Revision, before.AsOfDate
+		api.verificationError(http.MethodPost, "/task-query", old, http.StatusConflict)
+		api.call(http.MethodPost, "/task-query", query, &after)
+		task := api.task(b.ID)
+		var notes workbenchItems[common.WorkbenchAnnotation]
+		api.call(http.MethodGet, "/tasks/"+b.ID+"/annotations", nil, &notes)
+		if after.Revision <= before.Revision || task.SourceVerificationPending != (transition.count == 1) ||
+			task.Title != b.Title || len(notes.Items) != 1 || notes.Items[0].ID != "note" || notes.Items[0].Body != "Identical B" {
+			t.Fatalf("verification-only transition: task=%+v notes=%+v revisions=%d,%d", task, notes, before.Revision, after.Revision)
+		}
+	}
+	var metadata protocol.EditMetadataResult
+	api.call(http.MethodGet, "/tasks/"+b.ID+"/edit-metadata", nil, &metadata)
+	if len(metadata.Fields) == 0 {
+		t.Fatal("eligible source operations did not recover")
+	}
+}
+
+func TestConnectorVerificationReceiptBoundary(t *testing.T) {
+	api, config, parent, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"]
+	b := api.scopeTasks(scope.ScopeID).Items[1]
+	input := func(id string) common.WorkbenchTaskWrite {
+		return common.WorkbenchTaskWrite{RequestID: id, ConnectionID: scope.ScopeID, ConnectionVersion: b.ConnectionVersion,
+			SourceObjectID: b.ID, TargetVersion: b.TargetVersion,
+			Fields: map[string]protocol.FieldValue{"title": protocol.Value(protocol.FieldText, "Proposed B")}}
+	}
+	setup := func(result string) {
+		writeUC01JSON(t, config, map[string]any{"verification_case": "baseline", "write_result": result})
+	}
+	setup("conflict")
+	history := api.submit(input("verification-history"), "conflict")
+	if history.Conflict == nil || history.Reason == "" {
+		t.Fatalf("historical control missing guarded fields: %+v", history)
+	}
+	setup("unconfirmed")
+	api.submit(input("verification-uncertain"), "needs_review")
+	setup("late_conflict")
+	const late, queued = "verification-late", "verification-queued"
+	trace := filepath.Join(filepath.Dir(config), "requests.jsonl")
+	rpc := func() []byte {
+		t.Helper()
+		data, err := os.ReadFile(trace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	api.call(http.MethodPost, "/task-operations", input(late), nil)
+	uc01Wait(t, func() bool {
+		for _, line := range bytes.Split(rpc(), []byte("\n")) {
+			if bytes.Contains(line, []byte(`"method":"tasks.mutate"`)) && bytes.Contains(line, []byte(late)) {
+				return true
+			}
+		}
+		return false
+	})
+	api.call(http.MethodPost, "/task-operations", input(queued), nil)
+	writeUC01JSON(t, config, map[string]any{"verification_case": "pending"})
+	pendingRun := api.verificationRun(parent, scope)
+	requireVerificationRun(t, pendingRun, 0, 1)
+	var aggregate struct {
+		PendingWrites []map[string]any `json:"pending_writes"`
+	}
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID+"/sync", nil, &aggregate)
+	foundHistory := false
+	for _, item := range aggregate.PendingWrites {
+		if item["request_id"] == history.RequestID {
+			foundHistory = true
+			if len(item) != 4 || item["source_object_id"] != b.ID || item["sync_state"] != "conflict" {
+				t.Errorf("sync aggregate returned a non-minimal historical receipt: %+v", item)
+			}
+		}
+	}
+	if !foundHistory {
+		t.Error("sync aggregate omitted visible B's historical operation")
+	}
+	before := rpc()
+	check := func(method, suffix, id, state string, body any) bool {
+		t.Helper()
+		var view map[string]any
+		api.call(method, "/task-operations"+suffix, body, &view)
+		delete(view, "$schema")
+		if len(view) != 4 || view["request_id"] != id || view["connection_id"] != scope.ScopeID || view["source_object_id"] != b.ID || view["sync_state"] == nil {
+			t.Fatalf("receipt disclosed fields or lost identity: %+v", view)
+		}
+		return view["sync_state"] == state
+	}
+	if !check(http.MethodGet, "/"+history.RequestID, history.RequestID, "conflict", nil) ||
+		!check(http.MethodPost, "", history.RequestID, "conflict", input(history.RequestID)) ||
+		!check(http.MethodPost, "/verification-uncertain/reconcile", "verification-uncertain", "needs_review", nil) {
+		t.Fatal("pending history, replay or reconcile changed the stored state")
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(config), "verification-release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	uc01Wait(t, func() bool { return check(http.MethodGet, "/"+late, late, "conflict", nil) })
+	uc01Wait(t, func() bool { return check(http.MethodGet, "/"+queued, queued, "not_executed", nil) })
+	if after := rpc(); !bytes.Equal(before, after) {
+		t.Fatalf("unexpected Connector calls after pending publication: %s", after[len(before):])
+	}
+	if task := api.task(b.ID); !task.SourceVerificationPending || task.Title != b.Title {
+		t.Fatalf("late response changed B: %+v", task)
+	}
+	var connection common.WorkbenchSnapshot
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID, nil, &connection)
+	if len(connection.PendingWrites) != 0 {
+		t.Fatalf("connection view disclosed receipts: %+v", connection.PendingWrites)
+	}
+	var connections workbenchItems[common.WorkbenchSnapshot]
+	api.call(http.MethodGet, "/connections", nil, &connections)
+	for _, item := range connections.Items {
+		if len(item.PendingWrites) != 0 {
+			t.Fatalf("connection list disclosed receipts: %+v", item.PendingWrites)
+		}
+	}
+	scope.LastRun = &pendingRun
+	writeUC01JSON(t, config, map[string]any{"verification_case": "access_denied"})
+	requireVerificationRun(t, api.verificationRun(parent, scope), 1, 0)
+	aggregate.PendingWrites = nil
+	api.call(http.MethodGet, "/connections/"+scope.ScopeID+"/sync", nil, &aggregate)
+	for _, item := range aggregate.PendingWrites {
+		if item["source_object_id"] == b.ID {
+			t.Fatalf("sync aggregate disclosed a hidden member receipt: %+v", item)
+		}
+	}
+}
+
+func TestConnectorVerificationDefinitiveOutcomes(t *testing.T) {
+	for _, outcome := range []string{"deleted", "out_of_scope", "access_denied", "auth_resolve"} {
+		t.Run(outcome, func(t *testing.T) {
+			api, config, parent, scopes := prepareRemainingMVP(t)
+			scope := scopes["PAY"]
+			b := api.scopeTasks(scope.ScopeID).Items[1]
+			api.call(http.MethodPut, "/tasks/"+b.ID+"/annotations/note", map[string]string{"body": "Keep locally"}, nil)
+			writeUC01JSON(t, config, map[string]any{"verification_case": "pending"})
+			pending := api.verificationRun(parent, scope)
+			requireVerificationRun(t, pending, 0, 1)
+			scope.LastRun = &pending
+			writeUC01JSON(t, config, map[string]any{"verification_case": outcome})
+			run := api.verificationRun(parent, scope)
+			if outcome == "auth_resolve" {
+				if run.Status != "auth_required" || run.FailedStage != "resolve" || run.PendingVerificationCount != nil {
+					t.Fatalf("authorization failure became publishable: %+v", run)
+				}
+			} else {
+				requireVerificationRun(t, run, 1, 0)
+			}
+			api.verificationError(http.MethodGet, "/tasks/"+b.ID+"/detail?segment=description", nil, http.StatusNotFound)
+			api.verificationError(http.MethodGet, "/tasks/"+b.ID+"/edit-metadata", nil, http.StatusNotFound)
+
+			writeUC01JSON(t, config, map[string]any{})
+			if outcome == "auth_resolve" {
+				relogin := api.status(api.start(parent), func(a common.WorkbenchConnectorAuthorization) bool { return a.Status != "waiting" })
+				if relogin.Status != "authorized" {
+					t.Fatalf("relogin: %+v", relogin)
+				}
+				api.done(parent, func(items map[string]common.WorkbenchConnectorScopeOverview) bool {
+					return items["PAY"].LastRun.Trigger == "relogin" && items["PAY"].LastRun.Status == "success"
+				})
+			} else {
+				scope.LastRun = &run
+				requireVerificationRun(t, api.verificationRun(parent, scope), 1, 0)
+			}
+			var notes workbenchItems[common.WorkbenchAnnotation]
+			api.call(http.MethodGet, "/tasks/"+b.ID+"/annotations", nil, &notes)
+			if len(notes.Items) != 1 || notes.Items[0].Body != "Keep locally" || api.task(b.ID).SourceVerificationPending {
+				t.Fatalf("recovery lost local record: %+v", notes)
+			}
+		})
+	}
+}
+
+func TestConnectorVerificationInFlightDetail(t *testing.T) {
+	api, config, parent, scopes := prepareRemainingMVP(t)
+	scope := scopes["PAY"]
+	b := api.scopeTasks(scope.ScopeID).Items[1]
+	writeUC01JSON(t, config, map[string]any{"inventory_barrier": true})
+	req := httptest.NewRequest(http.MethodGet, workbenchPath+"/tasks/"+b.ID+"/detail?segment=fields", nil)
+	req.Header.Set(common.WorkbenchAPIVersionHeader, common.WorkbenchAPIVersion)
+	out := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		api.handler.ServeHTTP(out, req)
+	}()
+	dir := filepath.Dir(config)
+	release := filepath.Join(dir, "inventory-release")
+	t.Cleanup(func() {
+		_ = os.WriteFile(release, nil, 0600)
+		<-done
+	})
+	uc01Wait(t, func() bool {
+		_, err := os.Stat(filepath.Join(dir, "inventory-entered"))
+		return err == nil
+	})
+	writeUC01JSON(t, config, map[string]any{"verification_case": "pending"})
+	requireVerificationRun(t, api.verificationRun(parent, scope), 0, 1)
+	if err := os.WriteFile(release, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old detail request did not return")
+	}
+	if out.Code != http.StatusForbidden || bytes.Contains(out.Body.Bytes(), []byte("Fixture task")) {
+		t.Fatalf("previously issued detail returned protected content: %d %s", out.Code, out.Body.Bytes())
 	}
 }

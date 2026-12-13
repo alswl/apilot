@@ -36,6 +36,8 @@ type WorkbenchTask struct {
 	Related           []WorkbenchTaskResource `json:"related"`
 	Activity          []WorkbenchTaskEvent    `json:"activity"`
 	NativeFields      map[string]string       `json:"native_fields"`
+
+	SourceVerificationPending bool `json:"source_verification_pending,omitempty"`
 }
 
 type WorkbenchTaskResource struct {

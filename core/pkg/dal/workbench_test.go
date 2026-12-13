@@ -368,8 +368,8 @@ func TestWorkbenchObsidianTaskFieldsMigration(t *testing.T) {
 	if err := legacy.RecordWorkbench(common.WorkbenchConnection{ID: local.ConnectionID, Kind: local.Kind, Version: 1}, nil, nil, []common.WorkbenchTask{local}, &now); err != nil {
 		t.Fatal(err)
 	}
-	before, err := legacy.WorkbenchPage(common.WorkbenchQuery{Limit: 10})
-	if err != nil {
+	var beforeRevision int64
+	if err := legacy.db.QueryRow("SELECT revision FROM workbench_revision").Scan(&beforeRevision); err != nil {
 		t.Fatal(err)
 	}
 	if err := legacy.Close(); err != nil {
@@ -381,7 +381,7 @@ func TestWorkbenchObsidianTaskFieldsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	if _, err := store.WorkbenchPage(common.WorkbenchQuery{Limit: 1, Revision: before.Revision}); err == nil || common.ProtocolError(err).Code != "STALE_REVISION" {
+	if _, err := store.WorkbenchPage(common.WorkbenchQuery{Limit: 1, Revision: beforeRevision}); err == nil || common.ProtocolError(err).Code != "STALE_REVISION" {
 		t.Fatalf("old revision should be stale after migration: %v", err)
 	}
 	got, err := store.WorkbenchObject(obsidian.ID)
@@ -403,7 +403,7 @@ func TestWorkbenchObsidianTaskFieldsMigration(t *testing.T) {
 	} {
 		for offset, id := range order.ids {
 			page, err := store.WorkbenchPage(common.WorkbenchQuery{
-				Sort: order.field, Limit: 1, Offset: offset, Revision: before.Revision + 1,
+				Sort: order.field, Limit: 1, Offset: offset, Revision: beforeRevision + 1,
 			})
 			if err != nil || page.Total != len(order.ids) || len(page.Items) != 1 || page.Items[0].ID != id {
 				t.Fatalf("sort %s offset %d: want %s, got %+v, %v", order.field, offset, id, page, err)

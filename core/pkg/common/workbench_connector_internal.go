@@ -30,6 +30,7 @@ type WorkbenchConnectorSyncCommit struct {
 	Records    map[string]WorkbenchTask
 	Removed    map[string]bool
 	Hidden     map[string]bool
+	Pending    map[string]bool
 }
 
 type WorkbenchConnectorOperationBinding struct {

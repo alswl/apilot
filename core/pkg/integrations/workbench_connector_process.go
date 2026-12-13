@@ -101,6 +101,12 @@ func validConnectorSchema(schema protocol.ConfigSchema) bool {
 // Call delivers notifications synchronously. Callers should enqueue any work
 // from the notification callback without blocking the protocol reader.
 func (p *WorkbenchConnectorProcess) Call(ctx context.Context, request protocol.Request, notify func(protocol.Message) error) (json.RawMessage, error) {
+	return p.CallWithSendGuard(ctx, request, notify, nil)
+}
+
+// CallWithSendGuard lets the host serialize handing a request to the child
+// with a local access change, without holding that boundary for the reply.
+func (p *WorkbenchConnectorProcess) CallWithSendGuard(ctx context.Context, request protocol.Request, notify func(protocol.Message) error, guard func(func() error) error) (json.RawMessage, error) {
 	timeout := 30 * time.Second
 	switch request.Method {
 	case "auth.login":
@@ -154,7 +160,17 @@ func (p *WorkbenchConnectorProcess) Call(ctx context.Context, request protocol.R
 			}
 		}
 	}
-	cmd.Stdin = &input
+	var stdin io.WriteCloser
+	if guard == nil {
+		cmd.Stdin = &input
+	} else {
+		stdin, err = cmd.StdinPipe()
+		if err != nil {
+			childOutput.Close()
+			return nil, ErrWorkbenchConnectorProcess
+		}
+		defer stdin.Close()
+	}
 	cmd.Stdout = childOutput
 	// Discard diagnostics at the host boundary to avoid persisting secrets.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -174,6 +190,20 @@ func (p *WorkbenchConnectorProcess) Call(ctx context.Context, request protocol.R
 			return nil, ctx.Err()
 		}
 		return nil, ErrWorkbenchConnectorProcess
+	}
+	if guard != nil {
+		sendErr := guard(func() error {
+			if _, err := input.WriteTo(stdin); err != nil {
+				return ErrWorkbenchConnectorProcess
+			}
+			return stdin.Close()
+		})
+		if sendErr != nil {
+			_ = stdin.Close()
+			_ = kill()
+			_ = cmd.Wait()
+			return nil, sendErr
+		}
 	}
 	unblock := context.AfterFunc(ctx, func() { stdout.Close() })
 	defer unblock()

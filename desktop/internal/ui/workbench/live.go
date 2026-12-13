@@ -581,7 +581,9 @@ func (m *mockup) applyLive(snapshots []common.WorkbenchSnapshot, tasks []sourceO
 		}
 		for i, task := range tasks {
 			if previous, ok := current[task.ID]; ok {
-				tasks[i] = previous
+				if !task.SourceVerificationPending {
+					tasks[i] = previous
+				}
 				delete(current, task.ID)
 			}
 		}
@@ -813,6 +815,11 @@ func (m *mockup) replaceLiveTasks(tasks []sourceObject) {
 	}
 	if m.inspector && m.selected >= 0 && m.selected < len(m.objects) {
 		selectedID = m.objects[m.selected].ID
+	}
+	for _, task := range tasks {
+		if task.SourceVerificationPending {
+			m.clearPendingTaskSource(task.ID, task.ConnectionID)
+		}
 	}
 	m.objects = tasks
 	m.customQuery.objectIndex = make(map[string]int, len(tasks))

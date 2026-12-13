@@ -266,9 +266,9 @@ func (s *Store) WorkbenchPage(q common.WorkbenchQuery) (common.WorkbenchPage, er
 		scope = q.ScopeID
 	}
 	filter := ` WHERE ` + workbenchObjectVisible + ` AND (?='' OR connection_id=?) AND (?='' OR state=?)
-		AND (?='' OR source_kind=?) AND (? IS NULL OR priority=?)
-		AND (?='' OR due_date>=?) AND (?='' OR due_date<=?)
-		AND (?='' OR EXISTS(SELECT 1 FROM json_each(payload,'$.assignees') a WHERE a.value=? COLLATE NOCASE))
+		AND (?='' OR source_kind=?) AND (? IS NULL OR (verification_pending=0 AND priority=?))
+		AND (?='' OR (verification_pending=0 AND due_date>=?)) AND (?='' OR (verification_pending=0 AND due_date<=?))
+		AND (?='' OR (verification_pending=0 AND EXISTS(SELECT 1 FROM json_each(payload,'$.assignees') a WHERE a.value=? COLLATE NOCASE)))
 		AND (?='' OR EXISTS (SELECT 1 FROM workbench_task_labels WHERE task_id=workbench_objects.id AND label_id=?))`
 	args := []any{scope, scope, q.State, q.State, q.Source, q.Source, q.Priority, q.Priority,
 		q.DueAfter, q.DueAfter, q.DueBefore, q.DueBefore, q.Assignee, q.Assignee, q.LabelID, q.LabelID}
@@ -278,25 +278,25 @@ func (s *Store) WorkbenchPage(q common.WorkbenchQuery) (common.WorkbenchPage, er
 	column := "title COLLATE NOCASE"
 	switch q.Sort {
 	case "priority":
-		column = "priority"
+		column = "CASE WHEN verification_pending=0 THEN priority END"
 	case "due_date":
-		column = "due_date"
+		column = "CASE WHEN verification_pending=0 THEN due_date END"
 	case "state":
 		column = "state"
 	case "assignee":
-		column = "json_extract(payload,'$.assignees[0]') COLLATE NOCASE"
+		column = "CASE WHEN verification_pending=0 THEN json_extract(payload,'$.assignees[0]') END COLLATE NOCASE"
 	}
 	direction := " ASC"
 	if q.Descending {
 		direction = " DESC"
 	}
-	rows, err := tx.Query("SELECT source_key,payload FROM workbench_objects"+filter+" ORDER BY ("+column+") IS NULL,"+column+direction+",id LIMIT ? OFFSET ?", append(args, q.Limit, q.Offset)...)
+	rows, err := tx.Query("SELECT source_key,payload,verification_pending FROM workbench_objects"+filter+" ORDER BY ("+column+") IS NULL,"+column+direction+",id LIMIT ? OFFSET ?", append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return page, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		task, err := scanWorkbench(rows)
+		task, err := scanVisibleWorkbench(rows)
 		if err != nil {
 			return page, err
 		}
@@ -323,9 +323,23 @@ func (s *Store) WorkbenchPage(q common.WorkbenchQuery) (common.WorkbenchPage, er
 }
 
 func (s *Store) WorkbenchObject(id string) (common.WorkbenchTask, error) {
-	task, err := scanWorkbench(s.db.QueryRow("SELECT source_key,payload FROM workbench_objects WHERE id=? AND "+workbenchObjectVisible, id))
+	task, err := scanVisibleWorkbench(s.db.QueryRow("SELECT source_key,payload,verification_pending FROM workbench_objects WHERE id=? AND "+workbenchObjectVisible, id))
 	if err == sql.ErrNoRows {
 		return task, common.Err("NOT_FOUND", "Unknown workbench task")
+	}
+	return task, err
+}
+
+func scanVisibleWorkbench(row interface{ Scan(...any) error }) (common.WorkbenchTask, error) {
+	var key, payload string
+	var pending bool
+	if err := row.Scan(&key, &payload, &pending); err != nil {
+		return common.WorkbenchTask{}, err
+	}
+	task, err := decodeWorkbench(key, payload)
+	if pending && err == nil {
+		task = common.WorkbenchTask{ID: task.ID, ConnectionID: task.ConnectionID, Kind: task.Kind, Mode: task.Mode,
+			Title: task.Title, State: task.State, SourceVerificationPending: true}
 	}
 	return task, err
 }
@@ -336,6 +350,11 @@ func scanWorkbench(row interface{ Scan(...any) error }) (common.WorkbenchTask, e
 	if err := row.Scan(&key, &payload); err != nil {
 		return task, err
 	}
+	return decodeWorkbench(key, payload)
+}
+
+func decodeWorkbench(key, payload string) (common.WorkbenchTask, error) {
+	var task common.WorkbenchTask
 	err := json.Unmarshal([]byte(payload), &task)
 	task.SourceKey = key
 	return task, err

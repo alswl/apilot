@@ -59,7 +59,7 @@ func workbenchQuerySources(ctx context.Context, tx *sql.Tx) ([]common.WorkbenchQ
 }
 
 func workbenchQueryTasks(ctx context.Context, tx *sql.Tx) ([]common.WorkbenchTask, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT source_key,payload FROM workbench_objects WHERE "+workbenchObjectVisible+" ORDER BY id")
+	rows, err := tx.QueryContext(ctx, "SELECT source_key,payload,verification_pending FROM workbench_objects WHERE "+workbenchObjectVisible+" ORDER BY id")
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func workbenchQueryTasks(ctx context.Context, tx *sql.Tx) ([]common.WorkbenchTas
 	var tasks []common.WorkbenchTask
 	var ids []string
 	for rows.Next() {
-		task, err := scanWorkbench(rows)
+		task, err := scanVisibleWorkbench(rows)
 		if err != nil {
 			return nil, err
 		}

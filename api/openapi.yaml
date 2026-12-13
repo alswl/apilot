@@ -1896,6 +1896,10 @@ components:
         pages:
           format: int64
           type: integer
+        pending_verification_count:
+          format: int64
+          minimum: 0
+          type: integer
         rate_limit_bucket:
           type: string
         rate_limits:
@@ -2064,6 +2068,8 @@ components:
             - "null"
         source_object_id:
           type: string
+        source_verification_pending:
+          type: boolean
         state:
           type: string
         summary:

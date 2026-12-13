@@ -28,6 +28,9 @@ func workbenchFingerprint(value any) string {
 // workbenchTaskTargetVersion excludes mutable location details when a native ID
 // identifies an Obsidian task. Source fields and the checkbox remain guarded.
 func workbenchTaskTargetVersion(task common.WorkbenchTask) string {
+	if task.SourceVerificationPending {
+		return ""
+	}
 	task.WorkbenchLabels = nil
 	if task.Kind == common.WorkbenchObsidianTasks {
 		// These projections duplicate native fields already covered by the edit guard.
