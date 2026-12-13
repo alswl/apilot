@@ -39,9 +39,9 @@ func readConnectorRun(tx *sql.Tx, id string) (*common.WorkbenchSyncRun, error) {
 
 func finishConnectorRun(tx *sql.Tx, run common.WorkbenchSyncRun) error {
 	res, err := tx.Exec(`UPDATE workbench_sync_runs SET status=?,finished_at=?,duration_ms=?,failed_stage=?,error_kind=?,diagnostic=NULLIF(?,''),
-		retry_at=?,rate_limit_bucket=?,requests=?,pages=?,fetched=?,changed=?,rate_limits=?,usage_complete=? WHERE id=? AND status='running'`,
+		retry_at=?,rate_limit_bucket=?,requests=?,pages=?,fetched=?,changed=?,rate_limits=?,usage_complete=?,pending_verification_count=? WHERE id=? AND status='running'`,
 		run.Status, formatWorkbenchTime(run.FinishedAt), run.DurationMS, run.FailedStage, run.ErrorKind, run.Diagnostic,
-		formatWorkbenchTime(run.RetryAt), run.RateLimitBucket, run.Requests, run.Pages, run.Fetched, run.Changed, run.RateLimits, run.UsageComplete, run.ID)
+		formatWorkbenchTime(run.RetryAt), run.RateLimitBucket, run.Requests, run.Pages, run.Fetched, run.Changed, run.RateLimits, run.UsageComplete, run.PendingVerificationCount, run.ID)
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func connectorSyncCurrent(tx *sql.Tx, c common.WorkbenchConnectorSyncCommit) (bo
 		JOIN workbench_connector_connections p ON p.id=s.connector_connection_id
 		JOIN workbench_plugin_settings v ON v.id=?
 		WHERE s.id=? AND s.config_revision=? AND s.mapping_revision=? AND s.snapshot_version=?
-		AND p.auth_generation=? AND v.enabled=1 AND v.release_version=? AND v.protocol_version=? AND v.package_digest=?
+		AND p.auth_generation=? AND p.auth_state='authorized' AND v.enabled=1 AND v.release_version=? AND v.protocol_version=? AND v.package_digest=?
 		AND COALESCE(json_extract(s.config,'$.paused'),0)=0)`,
 		c.PluginID, c.Scope.ScopeID, c.Scope.ConfigRevision, c.Scope.MappingRevision, c.Scope.SnapshotVersion, c.Scope.AuthGeneration,
 		c.Release.ReleaseVersion, c.Release.ProtocolVersion, c.Release.PackageDigest).Scan(&valid)
@@ -114,11 +114,22 @@ func (s *Store) CommitWorkbenchConnectorSync(c common.WorkbenchConnectorSyncComm
 	if !current {
 		return common.Err("STALE_REVISION", "Connector scope changed during sync")
 	}
+	verificationChanged := false
 	for key, task := range c.Records {
 		var existingID, payload, state string
-		err := tx.QueryRow("SELECT id,payload,state FROM workbench_objects WHERE connection_id=? AND source_key=?", c.Scope.ScopeID, key).Scan(&existingID, &payload, &state)
+		var pending bool
+		err := tx.QueryRow("SELECT id,payload,state,verification_pending FROM workbench_objects WHERE connection_id=? AND source_key=?", c.Scope.ScopeID, key).Scan(&existingID, &payload, &state, &pending)
 		switch {
 		case err == nil:
+			if pending {
+				if c.Run.Mode != "full" {
+					continue
+				}
+				if _, err := tx.Exec("UPDATE workbench_objects SET verification_pending=0 WHERE id=?", existingID); err != nil {
+					return err
+				}
+				verificationChanged = true
+			}
 			task.ID = existingID
 			if state == task.State && payload == encode(task) {
 				continue
@@ -138,8 +149,29 @@ func (s *Store) CommitWorkbenchConnectorSync(c common.WorkbenchConnectorSyncComm
 		}
 		c.Run.Changed++
 	}
+	for key := range c.Pending {
+		result, err := tx.Exec("UPDATE workbench_objects SET verification_pending=1 WHERE connection_id=? AND source_key=? AND state<>? AND verification_pending=0", c.Scope.ScopeID, key, connectorHidden)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		verificationChanged = verificationChanged || n > 0
+		if n > 0 {
+			if _, err := tx.Exec(`UPDATE workbench_task_writes
+				SET phase='not_executed', receipt=json_set(receipt,'$.sync_state','not_executed')
+				WHERE connection_id=? AND phase='accepted'
+				AND json_extract(receipt,'$.source_object_id')=(
+					SELECT id FROM workbench_objects WHERE connection_id=? AND source_key=?
+				)`, c.Scope.ScopeID, c.Scope.ScopeID, key); err != nil {
+				return err
+			}
+		}
+	}
 	for key := range c.Removed {
-		res, err := tx.Exec("UPDATE workbench_objects SET state=? WHERE connection_id=? AND source_key=? AND state<>?", connectorHidden, c.Scope.ScopeID, key, connectorHidden)
+		res, err := tx.Exec("UPDATE workbench_objects SET state=?,verification_pending=0 WHERE connection_id=? AND source_key=? AND state<>?", connectorHidden, c.Scope.ScopeID, key, connectorHidden)
 		if err != nil {
 			return err
 		}
@@ -157,7 +189,12 @@ func (s *Store) CommitWorkbenchConnectorSync(c common.WorkbenchConnectorSyncComm
 		access_state='available',snapshot_version=snapshot_version+1 WHERE id=?`, c.Checkpoint, formatWorkbenchTime(c.Run.FinishedAt), full, c.Scope.ScopeID); err != nil {
 		return err
 	}
-	if c.Run.Changed > 0 || c.Scope.AccessState != "available" {
+	var pendingCount int
+	if err := tx.QueryRow("SELECT COUNT(*) FROM workbench_objects WHERE connection_id=? AND state<>? AND verification_pending=1", c.Scope.ScopeID, connectorHidden).Scan(&pendingCount); err != nil {
+		return err
+	}
+	c.Run.PendingVerificationCount = &pendingCount
+	if c.Run.Changed > 0 || verificationChanged || c.Scope.AccessState != "available" {
 		if _, err := tx.Exec("UPDATE workbench_revision SET revision=revision+1"); err != nil {
 			return err
 		}

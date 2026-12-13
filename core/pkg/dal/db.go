@@ -69,7 +69,10 @@ var workbenchObsidianTaskFieldsSchema string
 //go:embed migrations/019_workbench_sync_run_diagnostics.sql
 var workbenchSyncRunDiagnosticsSchema string
 
-var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema}
+//go:embed migrations/020_workbench_connector_verification.sql
+var workbenchConnectorVerificationSchema string
+
+var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema, workbenchConnectorVerificationSchema}
 
 type Store struct{ db *sql.DB }
 

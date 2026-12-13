@@ -126,7 +126,7 @@ func (s *Service) startWorkbenchConnectorRunLocked(store workbenchManagedConnect
 	ctx, cancel := context.WithTimeout(s.ctx, 10*time.Minute)
 	s.workbenchActive[id] = cancel
 	commit := common.WorkbenchConnectorSyncCommit{Scope: scope, Run: run, PluginID: s.managedPluginID(scope.ConnectorID), Release: connector.release,
-		Records: make(map[string]common.WorkbenchTask), Removed: make(map[string]bool), Hidden: make(map[string]bool)}
+		Records: make(map[string]common.WorkbenchTask), Removed: make(map[string]bool), Hidden: make(map[string]bool), Pending: make(map[string]bool)}
 	s.volatileRevision.Add(1)
 	s.wg.Add(1)
 	go s.runWorkbenchConnector(ctx, cancel, store, process, commit)
@@ -312,12 +312,14 @@ func resolveWorkbenchConnectorMissing(ctx context.Context, store workbenchManage
 			return integrations.ErrWorkbenchConnectorProtocol
 		}
 		connectorUsage(&c.Run, result.Usage)
-		unverified := false
 		for _, item := range result.Items {
 			if _, ok := request.KnownNumbers[item.SourceID]; !ok {
 				return integrations.ErrWorkbenchConnectorProtocol
 			}
 			delete(request.KnownNumbers, item.SourceID)
+			if item.Status != "present" && item.Record != nil {
+				return integrations.ErrWorkbenchConnectorProtocol
+			}
 			switch item.Status {
 			case "present":
 				if item.Record == nil || item.Record.SourceID != item.SourceID {
@@ -334,16 +336,16 @@ func resolveWorkbenchConnectorMissing(ctx context.Context, store workbenchManage
 				c.Hidden[item.SourceID] = true
 				c.Removed[item.SourceID] = true
 			case "unverified":
-				unverified = true
+				if c.Pending == nil {
+					c.Pending = make(map[string]bool)
+				}
+				c.Pending[item.SourceID] = true
 			default:
 				return integrations.ErrWorkbenchConnectorProtocol
 			}
 		}
 		if len(request.KnownNumbers) != 0 {
 			return integrations.ErrWorkbenchConnectorProtocol
-		}
-		if unverified {
-			return protocol.Problem(protocol.Temporary, "scope", "Scope membership could not be verified")
 		}
 	}
 	return nil

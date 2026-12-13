@@ -1307,24 +1307,25 @@ type WorkbenchSyncRun struct {
 	ConnectorVersion *string `json:"connector_version,omitempty"`
 
 	// Diagnostic Redacted diagnostic code supplied by the Connector, when available
-	Diagnostic      *string    `json:"diagnostic,omitempty"`
-	DurationMs      *int64     `json:"duration_ms,omitempty"`
-	ErrorKind       *string    `json:"error_kind,omitempty"`
-	FailedStage     *string    `json:"failed_stage,omitempty"`
-	Fetched         int64      `json:"fetched"`
-	FinishedAt      *time.Time `json:"finished_at,omitempty"`
-	Mode            string     `json:"mode"`
-	Pages           int64      `json:"pages"`
-	RateLimitBucket *string    `json:"rate_limit_bucket,omitempty"`
-	RateLimits      int64      `json:"rate_limits"`
-	Requests        int64      `json:"requests"`
-	RetryAt         *time.Time `json:"retry_at,omitempty"`
-	ScopeId         string     `json:"scope_id"`
-	StartedAt       time.Time  `json:"started_at"`
-	Status          string     `json:"status"`
-	SyncRunId       string     `json:"sync_run_id"`
-	Trigger         string     `json:"trigger"`
-	UsageComplete   bool       `json:"usage_complete"`
+	Diagnostic               *string    `json:"diagnostic,omitempty"`
+	DurationMs               *int64     `json:"duration_ms,omitempty"`
+	ErrorKind                *string    `json:"error_kind,omitempty"`
+	FailedStage              *string    `json:"failed_stage,omitempty"`
+	Fetched                  int64      `json:"fetched"`
+	FinishedAt               *time.Time `json:"finished_at,omitempty"`
+	Mode                     string     `json:"mode"`
+	Pages                    int64      `json:"pages"`
+	PendingVerificationCount *int64     `json:"pending_verification_count,omitempty"`
+	RateLimitBucket          *string    `json:"rate_limit_bucket,omitempty"`
+	RateLimits               int64      `json:"rate_limits"`
+	Requests                 int64      `json:"requests"`
+	RetryAt                  *time.Time `json:"retry_at,omitempty"`
+	ScopeId                  string     `json:"scope_id"`
+	StartedAt                time.Time  `json:"started_at"`
+	Status                   string     `json:"status"`
+	SyncRunId                string     `json:"sync_run_id"`
+	Trigger                  string     `json:"trigger"`
+	UsageComplete            bool       `json:"usage_complete"`
 }
 
 // WorkbenchSyncUsage defines model for WorkbenchSyncUsage.
@@ -1353,27 +1354,28 @@ type WorkbenchTask struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchTask.json
-	Schema            *string                  `json:"$schema,omitempty"`
-	Activity          *[]WorkbenchTaskEvent    `json:"activity"`
-	Assignees         *[]string                `json:"assignees"`
-	ConnectionId      string                   `json:"connection_id"`
-	ConnectionVersion *int64                   `json:"connection_version,omitempty"`
-	DueDate           *string                  `json:"due_date,omitempty"`
-	Kind              string                   `json:"kind"`
-	LabelValues       map[string]string        `json:"label_values"`
-	Labels            *[]string                `json:"labels"`
-	Locator           string                   `json:"locator"`
-	Mode              *string                  `json:"mode,omitempty"`
-	NativeFields      map[string]string        `json:"native_fields"`
-	NativeId          string                   `json:"native_id"`
-	Priority          *int64                   `json:"priority,omitempty"`
-	Related           *[]WorkbenchTaskResource `json:"related"`
-	SourceObjectId    string                   `json:"source_object_id"`
-	State             *string                  `json:"state,omitempty"`
-	Summary           string                   `json:"summary"`
-	TargetVersion     *string                  `json:"target_version,omitempty"`
-	Title             string                   `json:"title"`
-	WorkbenchLabels   *[]WorkbenchLabel        `json:"workbench_labels,omitempty"`
+	Schema                    *string                  `json:"$schema,omitempty"`
+	Activity                  *[]WorkbenchTaskEvent    `json:"activity"`
+	Assignees                 *[]string                `json:"assignees"`
+	ConnectionId              string                   `json:"connection_id"`
+	ConnectionVersion         *int64                   `json:"connection_version,omitempty"`
+	DueDate                   *string                  `json:"due_date,omitempty"`
+	Kind                      string                   `json:"kind"`
+	LabelValues               map[string]string        `json:"label_values"`
+	Labels                    *[]string                `json:"labels"`
+	Locator                   string                   `json:"locator"`
+	Mode                      *string                  `json:"mode,omitempty"`
+	NativeFields              map[string]string        `json:"native_fields"`
+	NativeId                  string                   `json:"native_id"`
+	Priority                  *int64                   `json:"priority,omitempty"`
+	Related                   *[]WorkbenchTaskResource `json:"related"`
+	SourceObjectId            string                   `json:"source_object_id"`
+	SourceVerificationPending *bool                    `json:"source_verification_pending,omitempty"`
+	State                     *string                  `json:"state,omitempty"`
+	Summary                   string                   `json:"summary"`
+	TargetVersion             *string                  `json:"target_version,omitempty"`
+	Title                     string                   `json:"title"`
+	WorkbenchLabels           *[]WorkbenchLabel        `json:"workbench_labels,omitempty"`
 }
 
 // WorkbenchTaskDetail defines model for WorkbenchTaskDetail.

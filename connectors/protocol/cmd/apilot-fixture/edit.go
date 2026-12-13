@@ -67,6 +67,23 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	if c.ReadOnlyTask == p.ScopeRef+"-"+p.SourceID {
 		return protocol.MutationResult{Status: "not_executed"}, nil
 	}
+	if c.WriteResult == "unconfirmed" {
+		return protocol.MutationResult{Status: "pending_confirmation"}, nil
+	}
+	if c.WriteResult == "late_conflict" {
+		release := filepath.Join(os.Getenv("APILOT_CONNECTOR_DATA_DIR"), "verification-release")
+		for {
+			if _, err := os.Stat(release); err == nil {
+				break
+			}
+			select {
+			case <-ctx.Done():
+				return nil, protocol.Problem(protocol.Temporary, "object", "Fixture write interrupted")
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+		return protocol.MutationResult{Status: "conflict", Current: current.Fields}, nil
+	}
 	if c.WriteResult == "conflict" || (p.Action != "" && p.ExpectedVersion != current.SourceVersion) {
 		if p.Action != "" {
 			current.Fields["state"] = protocol.Value(protocol.FieldText, current.StateLabel)

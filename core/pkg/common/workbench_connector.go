@@ -71,6 +71,8 @@ type WorkbenchSyncRun struct {
 
 	ConnectorVersion string `json:"connector_version,omitempty" doc:"Connector release used for this run, when recorded"`
 	Diagnostic       string `json:"diagnostic,omitempty" doc:"Redacted diagnostic code supplied by the Connector, when available"`
+
+	PendingVerificationCount *int `json:"pending_verification_count,omitempty" minimum:"0"`
 }
 
 type WorkbenchConnectorRelease struct {

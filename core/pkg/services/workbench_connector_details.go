@@ -27,6 +27,42 @@ type workbenchDetailStore interface {
 	RevokeWorkbenchTaskDetail(common.WorkbenchConnectorStoredScope, string, string, string) error
 }
 
+func connectorTaskCallError(err error) error {
+	if _, ok := errors.AsType[*common.Error](err); ok {
+		return err
+	}
+	return publicConnectorError(err)
+}
+
+func pendingConnectorAccess() error {
+	return common.Err("FORBIDDEN", "Task source verification is pending")
+}
+
+func (s *Service) connectorTaskSendGuard(scope common.WorkbenchConnectorStoredScope, process *integrations.WorkbenchConnectorProcess, id string) func(func() error) error {
+	return func(send func() error) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		current, currentProcess, err := s.readableConnectorScope(scope.ScopeID)
+		if err != nil {
+			return err
+		}
+		if id != "" {
+			task, err := s.WorkbenchTask(id)
+			if err != nil {
+				return err
+			}
+			if task.SourceVerificationPending {
+				return pendingConnectorAccess()
+			}
+		}
+		if currentProcess != process || current.SnapshotVersion != scope.SnapshotVersion ||
+			current.AuthGeneration != scope.AuthGeneration || current.ConfigRevision != scope.ConfigRevision || current.MappingRevision != scope.MappingRevision {
+			return common.Err("STALE_REVISION", "Connector availability changed")
+		}
+		return send()
+	}
+}
+
 func (s *Service) readableConnectorScope(id string) (common.WorkbenchConnectorStoredScope, *integrations.WorkbenchConnectorProcess, error) {
 	store, err := s.managedConnectorStore()
 	if err != nil {
@@ -61,6 +97,9 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	task, err := s.WorkbenchTask(id)
 	if err != nil {
 		return result, err
+	}
+	if task.SourceVerificationPending {
+		return result, pendingConnectorAccess()
 	}
 	if len(expectedScope) != 0 && expectedScope[0] != "" && expectedScope[0] != task.ConnectionID {
 		return result, common.Err("FORBIDDEN", "Task belongs to a different scope")
@@ -119,11 +158,12 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	if cursorErr != nil {
 		return result, cursorErr
 	}
+	guard := s.connectorTaskSendGuard(scope, process, id)
 	var catalog protocol.FieldCatalog
 	switch segment {
 	case "field_inventory", "fields", "top_fields", "description":
 		if segment != "top_fields" || len(connector.description.TaskTopFields) != 0 {
-			catalog, err = callWorkbenchConnector[protocol.FieldCatalog](ctx, process, common.ID(), protocol.FieldsDescribe, scope.Context, nil)
+			catalog, err = callWorkbenchConnectorGuarded[protocol.FieldCatalog](ctx, process, common.ID(), protocol.FieldsDescribe, scope.Context, nil, guard)
 		}
 	}
 	mappedDescription := ""
@@ -132,7 +172,7 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	}
 	params := protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID, Segment: segment}
 	read := func(params protocol.DetailParams) (protocol.DetailPage, error) {
-		return callWorkbenchConnector[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail, params, nil)
+		return callWorkbenchConnectorGuarded[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail, params, nil, guard)
 	}
 	var body protocol.DetailPage
 	var inventory *common.WorkbenchTaskFieldInventory
@@ -193,6 +233,9 @@ func (s *Service) WorkbenchConnectorTaskDetail(ctx context.Context, id, segment,
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if currentTask, taskErr := s.WorkbenchTask(id); taskErr == nil && currentTask.SourceVerificationPending {
+		return common.WorkbenchTaskDetail{}, pendingConnectorAccess()
+	}
 	if current, currentProcess, currentErr := s.readableConnectorScope(task.ConnectionID); currentErr != nil ||
 		currentProcess != process || current.ConnectionID != scope.ConnectionID ||
 		current.AuthGeneration != scope.AuthGeneration || current.ConfigRevision != scope.ConfigRevision ||

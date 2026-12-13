@@ -34,7 +34,17 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if r.URL.Path == "/v1/workbench/task-operations" {
+		switch r.URL.Path {
+		case "/v1/workbench/sync-runs/item":
+			fmt.Fprint(w, `{"sync_run_id":"item","status":"success","changed":0,"pending_verification_count":0}`)
+			return
+		case "/v1/workbench/tasks/item/annotations":
+			fmt.Fprint(w, `{"items":[{"id":"note","task_id":"item","body":"Work left on B"}]}`)
+			return
+		case "/v1/workbench/task-operations/item", "/v1/workbench/task-operations/item/reconcile":
+			fmt.Fprint(w, `{"request_id":"item","connection_id":"scope","source_object_id":"task","sync_state":"conflict"}`)
+			return
+		case "/v1/workbench/task-operations":
 			fmt.Fprint(w, `{"request_id":"item","sync_state":"conflict","conflict":{"action":"close","current":{"state":{"type":"text","value":"closed"}}}}`)
 			return
 		}
@@ -126,7 +136,23 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 			if code := execute(args, &out, &errs); code != 0 || !bytes.Contains(out.Bytes(), []byte(`"data"`)) {
 				t.Fatalf("success: exit=%d out=%s err=%s", code, &out, &errs)
 			}
-			if tc.operation == "submitWorkbenchTaskOperation" {
+			switch tc.operation {
+			case "getWorkbenchSyncRun":
+				if !bytes.Contains(out.Bytes(), []byte(`"pending_verification_count":0`)) {
+					t.Fatalf("CLI omitted explicit zero count: %s", &out)
+				}
+			case "listWorkbenchAnnotations":
+				if !bytes.Contains(out.Bytes(), []byte(`"id":"note"`)) || !bytes.Contains(out.Bytes(), []byte(`"body":"Work left on B"`)) {
+					t.Fatalf("CLI omitted annotation ID or body: %s", &out)
+				}
+			case "getWorkbenchTaskOperation", "reconcileWorkbenchTaskOperation":
+				if !bytes.Contains(out.Bytes(), []byte(`"sync_state":"conflict"`)) ||
+					bytes.Contains(out.Bytes(), []byte(`"conflict":`)) || bytes.Contains(out.Bytes(), []byte(`"evidence":`)) ||
+					bytes.Contains(out.Bytes(), []byte(`"reason":`)) {
+					t.Fatalf("CLI did not preserve the restricted receipt: %s", &out)
+				}
+			case "submitWorkbenchTaskOperation":
+
 				for _, field := range []string{`"sync_state":"conflict"`, `"action":"close"`, `"value":"closed"`} {
 					if !bytes.Contains(out.Bytes(), []byte(field)) {
 						t.Fatalf("CLI omitted conflict field %s: %s", field, &out)

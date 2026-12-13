@@ -31,6 +31,9 @@ func (s *Service) SubmitWorkbenchTaskOperation(input common.WorkbenchTaskWrite) 
 		if err := s.workbenchOperationVisible(connection, existing); err != nil {
 			return common.WorkbenchTaskReceipt{}, err
 		}
+		if connection.ParentConnectionID != "" && s.connectorReceiptPending(existing.Receipt) {
+			return restrictedConnectorReceipt(existing.Receipt), nil
+		}
 		if existing.Phase == "legacy" && existing.Receipt.SyncState == common.WorkbenchOperationNeedsReview && connection.Kind == common.WorkbenchObsidianTasks {
 			restorer, ok := s.store.(interface {
 				RestoreLegacyWorkbenchTaskOperation(common.WorkbenchTaskWrite, string) (common.WorkbenchTaskOperation, error)
@@ -56,6 +59,9 @@ func (s *Service) SubmitWorkbenchTaskOperation(input common.WorkbenchTaskWrite) 
 				return existing.Receipt, nil
 			}
 			s.scheduleWorkbenchReconciliation(input.RequestID)
+			return s.WorkbenchTaskOperationReceipt(input.RequestID)
+		}
+		if connection.ParentConnectionID != "" {
 			return s.WorkbenchTaskOperationReceipt(input.RequestID)
 		}
 		return existing.Receipt, nil
@@ -118,9 +124,9 @@ func (s *Service) WriteWorkbenchTask(input common.WorkbenchTaskWrite) (common.Wo
 	for {
 		select {
 		case <-s.ctx.Done():
-			return receipt, nil
+			return s.WorkbenchTaskOperationReceipt(input.RequestID)
 		case <-timer.C:
-			return receipt, nil
+			return s.WorkbenchTaskOperationReceipt(input.RequestID)
 		case <-ticker.C:
 			receipt, err = s.WorkbenchTaskOperationReceipt(input.RequestID)
 			if err != nil {
@@ -144,6 +150,19 @@ func (s *Service) WriteWorkbenchTask(input common.WorkbenchTaskWrite) (common.Wo
 	}
 }
 
+func (s *Service) connectorReceiptPending(receipt common.WorkbenchTaskReceipt) bool {
+	if receipt.SourceObjectID == "" {
+		return false
+	}
+	task, err := s.WorkbenchTask(receipt.SourceObjectID)
+	return err == nil && task.SourceVerificationPending
+}
+
+func restrictedConnectorReceipt(receipt common.WorkbenchTaskReceipt) common.WorkbenchTaskReceipt {
+	return common.WorkbenchTaskReceipt{RequestID: receipt.RequestID, ConnectionID: receipt.ConnectionID,
+		SourceObjectID: receipt.SourceObjectID, SyncState: receipt.SyncState}
+}
+
 // WorkbenchTaskOperationReceipt returns a receipt for a currently visible connection.
 func (s *Service) WorkbenchTaskOperationReceipt(requestID string) (common.WorkbenchTaskReceipt, error) {
 	store, ok := s.store.(workbenchTaskOperationStore)
@@ -154,6 +173,8 @@ func (s *Service) WorkbenchTaskOperationReceipt(requestID string) (common.Workbe
 	if err != nil {
 		return common.WorkbenchTaskReceipt{}, err
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	connection, err := s.WorkbenchSnapshot(op.Receipt.ConnectionID)
 	if err != nil {
 		return common.WorkbenchTaskReceipt{}, err
@@ -161,9 +182,10 @@ func (s *Service) WorkbenchTaskOperationReceipt(requestID string) (common.Workbe
 	if err := s.workbenchOperationVisible(connection, op); err != nil {
 		return common.WorkbenchTaskReceipt{}, err
 	}
-	s.mu.Lock()
+	if connection.ParentConnectionID != "" && s.connectorReceiptPending(op.Receipt) {
+		return restrictedConnectorReceipt(op.Receipt), nil
+	}
 	running := s.operationRunning[requestID]
-	s.mu.Unlock()
 	if running && op.Receipt.SyncState == common.WorkbenchOperationNeedsReview {
 		op.Receipt.SyncState = common.WorkbenchOperationDispatching
 	}
@@ -211,10 +233,25 @@ func (s *Service) ReconcileWorkbenchTaskOperation(ctx context.Context, requestID
 	defer cancel()
 	stop := context.AfterFunc(s.ctx, cancel)
 	defer stop()
-	if _, err := s.WorkbenchTaskOperationReceipt(requestID); err != nil {
+	receipt, err := s.WorkbenchTaskOperationReceipt(requestID)
+	if err != nil {
 		return common.WorkbenchTaskReceipt{}, err
 	}
-	return s.reconcileWorkbenchOperationWithRetry(ctx, requestID)
+	if s.connectorReceiptPending(receipt) {
+		return restrictedConnectorReceipt(receipt), nil
+	}
+	result, err := s.reconcileWorkbenchOperationWithRetry(ctx, requestID)
+	if result.ConnectionID != "" {
+		connection, lookupErr := s.WorkbenchSnapshot(result.ConnectionID)
+		if lookupErr == nil && connection.ParentConnectionID != "" {
+			visible, viewErr := s.WorkbenchTaskOperationReceipt(requestID)
+			if viewErr != nil {
+				return common.WorkbenchTaskReceipt{}, viewErr
+			}
+			return visible, err
+		}
+	}
+	return result, err
 }
 
 type workbenchTaskOperationStore interface {

@@ -244,6 +244,9 @@ func (s *Store) WorkbenchConnectorOverviews(id string) ([]common.WorkbenchConnec
 			if err != nil {
 				return nil, err
 			}
+			if run != nil {
+				run.PendingVerificationCount = nil
+			}
 			scope.LastRun = run
 		}
 	}

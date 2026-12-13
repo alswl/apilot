@@ -520,12 +520,16 @@ func (s *Service) RemoveWorkbenchConnectorConnection(id string) error {
 }
 
 func callWorkbenchConnector[T any](ctx context.Context, process *integrations.WorkbenchConnectorProcess, id, method string, params any, notify func(protocol.Message) error) (T, error) {
+	return callWorkbenchConnectorGuarded[T](ctx, process, id, method, params, notify, nil)
+}
+
+func callWorkbenchConnectorGuarded[T any](ctx context.Context, process *integrations.WorkbenchConnectorProcess, id, method string, params any, notify func(protocol.Message) error, guard func(func() error) error) (T, error) {
 	var result T
 	raw, err := json.Marshal(params)
 	if err != nil {
 		return result, integrations.ErrWorkbenchConnectorProtocol
 	}
-	response, err := process.Call(ctx, protocol.Request{ID: id, Method: method, Params: raw}, notify)
+	response, err := process.CallWithSendGuard(ctx, protocol.Request{ID: id, Method: method, Params: raw}, notify, guard)
 	if err != nil {
 		return result, err
 	}

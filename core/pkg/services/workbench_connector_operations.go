@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"strings"
@@ -32,6 +33,9 @@ func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID str
 		task, err = s.WorkbenchTask(taskID)
 		if err != nil {
 			return result, err
+		}
+		if task.SourceVerificationPending {
+			return result, pendingConnectorAccess()
 		}
 		if scopeID != "" && scopeID != task.ConnectionID {
 			return result, common.Err("FORBIDDEN", "Task belongs to a different scope")
@@ -66,14 +70,15 @@ func (s *Service) workbenchEditMetadata(ctx context.Context, taskID, scopeID str
 	if err != nil {
 		return result, err
 	}
-	meta, err := callWorkbenchConnector[protocol.ConnectorEditMetadataResult](ctx, process, common.ID(), protocol.EditMetadata,
-		protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID}, nil)
+	guard := s.connectorTaskSendGuard(scope, process, taskID)
+	meta, err := callWorkbenchConnectorGuarded[protocol.ConnectorEditMetadataResult](ctx, process, common.ID(), protocol.EditMetadata,
+		protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID}, nil, guard)
 	if err != nil {
-		return result, publicConnectorError(err)
+		return result, connectorTaskCallError(err)
 	}
-	catalog, err := s.WorkbenchConnectorFields(ctx, scopeID)
+	catalog, err := callWorkbenchConnectorGuarded[protocol.FieldCatalog](ctx, process, common.ID(), protocol.FieldsDescribe, scope.Context, nil, guard)
 	if err != nil {
-		return result, err
+		return result, connectorTaskCallError(err)
 	}
 	rules := effectiveConnectorRules(catalog, scope)
 	issues := connectorMappingIssues(catalog, rules)
@@ -173,6 +178,9 @@ func (s *Service) submitConnectorOperation(input common.WorkbenchTaskWrite, conn
 		if err != nil {
 			return empty, err
 		}
+		if task.SourceVerificationPending {
+			return empty, pendingConnectorAccess()
+		}
 		if task.ConnectionID != connection.ID {
 			return empty, common.Err("INVALID_ARGUMENT", "Task belongs to another scope")
 		}
@@ -231,9 +239,9 @@ func (s *Service) submitConnectorOperation(input common.WorkbenchTaskWrite, conn
 					fields["description"] = protocol.Value(protocol.FieldRichText, input.Body)
 				}
 			}
-			catalog, err := s.WorkbenchConnectorFields(ctx, scope.ScopeID)
+			catalog, err := callWorkbenchConnectorGuarded[protocol.FieldCatalog](ctx, process, common.ID(), protocol.FieldsDescribe, scope.Context, nil, s.connectorTaskSendGuard(scope, process, input.SourceObjectID))
 			if err != nil {
-				return empty, err
+				return empty, connectorTaskCallError(err)
 			}
 			rules := effectiveConnectorRules(catalog, scope)
 			patch := make(map[string]protocol.FieldValue)
@@ -259,10 +267,10 @@ func (s *Service) submitConnectorOperation(input common.WorkbenchTaskWrite, conn
 			} else {
 				mutation.Patch = patch
 				if staleTask || len(baseline) != len(patch) {
-					page, err := callWorkbenchConnector[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail,
-						protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID, Segment: "fields"}, nil)
+					page, err := callWorkbenchConnectorGuarded[protocol.DetailPage](ctx, process, common.ID(), protocol.TaskDetail,
+						protocol.DetailParams{ScopeContext: scope.Context, SourceID: task.SourceKey, Number: task.NativeID, Segment: "fields"}, nil, s.connectorTaskSendGuard(scope, process, task.ID))
 					if err != nil {
-						return empty, publicConnectorError(err)
+						return empty, connectorTaskCallError(err)
 					}
 					if page.Version == "" {
 						return empty, publicConnectorError(integrations.ErrWorkbenchConnectorProtocol)
@@ -310,6 +318,9 @@ func (s *Service) submitConnectorOperation(input common.WorkbenchTaskWrite, conn
 	s.mu.Unlock()
 	if err == nil && op.Phase == common.WorkbenchOperationAccepted {
 		s.scheduleWorkbenchOperation(input.RequestID)
+	}
+	if err == nil {
+		return s.WorkbenchTaskOperationReceipt(input.RequestID)
 	}
 	return op.Receipt, err
 }
@@ -363,12 +374,16 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	scope, process, err := s.readableConnectorScope(receipt.ConnectionID)
 	valid := err == nil && scope.ConfigRevision == binding.ConfigRevision && scope.MappingRevision == binding.MappingRevision &&
 		scope.AuthGeneration == binding.AuthGeneration && s.registeredConnector(scope.ConnectorID).release.PackageDigest == binding.PackageDigest
-	if !valid || (!reconcile && (!scope.Config.WriteEnabled || scope.Config.Paused || s.stopping || !s.registeredConnector(scope.ConnectorID).supportsWrite())) {
+	pending := s.connectorReceiptPending(receipt)
+	if pending || !valid || (!reconcile && (!scope.Config.WriteEnabled || scope.Config.Paused || s.stopping || !s.registeredConnector(scope.ConnectorID).supportsWrite())) {
 		if !reconcile {
 			receipt.SyncState, receipt.Reason = common.WorkbenchOperationNotExecuted, "Scope access or mapping changed before dispatch"
 			err = ops.AdvanceWorkbenchTaskOperation(receipt.RequestID, from, receipt.SyncState, receipt)
 		}
 		s.mu.Unlock()
+		if pending {
+			receipt = restrictedConnectorReceipt(receipt)
+		}
 		if reconcile {
 			return receipt, nil
 		}
@@ -394,7 +409,8 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	if reconcile {
 		method = protocol.Reconcile
 	}
-	result, err := callWorkbenchConnector[protocol.MutationResult](ctx, process, common.ID(), method, request, func(msg protocol.Message) error {
+	guard := s.connectorTaskSendGuard(scope, process, receipt.SourceObjectID)
+	result, err := callWorkbenchConnectorGuarded[protocol.MutationResult](ctx, process, common.ID(), method, request, func(msg protocol.Message) error {
 		if msg.Method != "operation.evidence" || reconcile || len(request.Create) == 0 {
 			return nil
 		}
@@ -407,7 +423,7 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 		}
 		receipt.Evidence = &evidence
 		return nil
-	})
+	}, guard)
 	if result.Evidence != nil && len(request.Create) > 0 && result.Evidence.SourceID != "" && result.Evidence.Number != "" {
 		receipt.Evidence = result.Evidence
 	}
@@ -416,7 +432,8 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	if current, currentErr := s.managedConnector(scope.ConnectorID); currentErr != nil || current != process {
 		err = context.Canceled
 	}
-	if err == nil && result.Status == "confirmed" && result.Record != nil {
+	pending = s.connectorReceiptPending(receipt)
+	if !pending && err == nil && result.Status == "confirmed" && result.Record != nil {
 		match := request.SourceID == result.Record.SourceID
 		if request.SourceID == "" && receipt.Evidence != nil {
 			match = receipt.Evidence.SourceID == result.Record.SourceID
@@ -433,7 +450,12 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 			}
 		}
 	}
+	_, rejectedBeforeSend := errors.AsType[*common.Error](err)
 	switch {
+	case pending && err == nil && result.Status == "confirmed":
+		receipt.SyncState = common.WorkbenchOperationConfirmed
+	case rejectedBeforeSend && !reconcile:
+		receipt.SyncState, receipt.Reason = common.WorkbenchOperationNotExecuted, "Scope or task access changed before dispatch"
 	case err == nil && result.Status == "conflict":
 		receipt.SyncState, receipt.Reason = common.WorkbenchOperationConflict, "Source changed since the operation was prepared"
 		receipt.Conflict = connectorOperationConflict(request, result.Current, op.Binding.Baseline)
@@ -442,11 +464,17 @@ func (s *Service) runConnectorOperation(ctx context.Context, op common.Workbench
 	default:
 		receipt.SyncState, receipt.Reason = common.WorkbenchOperationNeedsReview, "Source confirmation is unavailable"
 		if reconcile {
+			if pending {
+				receipt = restrictedConnectorReceipt(receipt)
+			}
 			return receipt, nil
 		}
 	}
+	if pending {
+		receipt = restrictedConnectorReceipt(receipt)
+	}
 	if err := ops.AdvanceWorkbenchTaskOperation(receipt.RequestID, from, receipt.SyncState, receipt); err != nil {
-		return op.Receipt, err
+		return receipt, err
 	}
 	s.volatileRevision.Add(1)
 	return receipt, nil

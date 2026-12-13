@@ -11,7 +11,7 @@ import (
 const detailsCurrent = `SELECT EXISTS(SELECT 1 FROM workbench_objects o
 	JOIN workbench_connections c ON c.id=o.connection_id
 	JOIN workbench_connector_connections p ON p.id=c.connector_connection_id
-	WHERE o.id=? AND o.state<>'connector_hidden' AND c.access_state='available'
+	WHERE o.id=? AND o.state<>'connector_hidden' AND o.verification_pending=0 AND c.access_state='available'
 	AND p.auth_state='authorized' AND p.auth_generation=? AND c.config_revision=? AND c.mapping_revision=?
 	AND json_extract(o.payload,'$.native_fields.source_version')=?)`
 
