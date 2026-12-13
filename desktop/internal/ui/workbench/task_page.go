@@ -75,6 +75,10 @@ func (m *mockup) taskPreview(c *ui.Context) {
 	}, func() { m.taskSelection = ""; m.restoreTaskFocus = true }, func() {
 		components.Title(c, m.sourceText(o.Title))
 		components.Muted(c, displayTaskID(o)+" · "+tr(m.connectionName(o.ConnectionID)))
+		if o.SourceVerificationPending {
+			components.PropertyRow(c.Key("state"), tr("状态"), m.taskStateLabel(o))
+			return
+		}
 		if m.live == nil {
 			components.PropertyRow(c.Key("state"), tr("状态"), m.taskStateLabel(o))
 		} else if m.prepareTaskSource(&o) {
@@ -178,6 +182,10 @@ func (m *mockup) taskPageTitle(c *ui.Context, o *sourceObject) {
 }
 
 func (m *mockup) taskDescription(c *ui.Context, o *sourceObject) {
+	if o.SourceVerificationPending {
+		components.Muted(c.Key("verification"), tr("来源详情和编辑已暂停，等待全量同步核验。"))
+		return
+	}
 	if m.live != nil {
 		detail := m.taskDetailUI(o.ID)
 		if m.isManagedConnector(o.Kind) {
@@ -220,7 +228,7 @@ func (m *mockup) taskLinks(c *ui.Context, o *sourceObject) {
 						if index >= 0 {
 							m.followRelatedTask(index)
 						} else {
-							m.taskResource, m.taskResourceOpen = ref, true
+							m.taskResource, m.taskResourceOwner, m.taskResourceOpen = ref, o.ID, true
 						}
 					}
 				})

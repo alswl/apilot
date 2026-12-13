@@ -30,7 +30,7 @@ type connectorTaskEditor struct {
 }
 
 func (m *mockup) supportsConnectorEditor(task sourceObject) bool {
-	if m.live == nil {
+	if m.live == nil || task.SourceVerificationPending || m.taskVerificationPending(task.ID) {
 		return false
 	}
 	conn := m.taskConnection(task)
@@ -97,7 +97,7 @@ func (m *mockup) connectorEditorCurrent(p *connectorTaskEditor) bool {
 		return false
 	}
 	return slices.ContainsFunc(m.objects, func(task sourceObject) bool {
-		return task.ID == p.task.ID && task.ConnectionID == p.task.ConnectionID &&
+		return !task.SourceVerificationPending && task.ID == p.task.ID && task.ConnectionID == p.task.ConnectionID &&
 			task.TargetVersion == p.task.TargetVersion && task.ConnectionVersion == p.task.ConnectionVersion
 	})
 }

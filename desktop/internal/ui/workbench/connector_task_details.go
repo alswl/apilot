@@ -27,7 +27,7 @@ type connectorTaskDetailState struct {
 }
 
 func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDetailState, page string) {
-	if state.loading || m.taskSourceUnconfirmed() {
+	if state.loading || m.taskSourceUnconfirmed() || m.taskVerificationPending(taskID) {
 		return
 	}
 	state.loading = true
@@ -45,7 +45,7 @@ func (m *mockup) loadConnectorTaskSegment(taskID string, state *connectorTaskDet
 
 func (m *mockup) finishConnectorTaskSegment(taskID string, state *connectorTaskDetailState, cursor string, value common.WorkbenchTaskDetail, err error) {
 	detail := m.taskDetails[taskID]
-	if m.taskSourceUnconfirmed() || detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.fieldInventory != state && detail.sourceSegments[state.segment] != state {
+	if m.taskSourceUnconfirmed() || m.taskVerificationPending(taskID) || detail == nil || detail.connectorDetail != state && detail.connectorHeader != state && detail.fieldInventory != state && detail.sourceSegments[state.segment] != state {
 		return
 	}
 	state.loading, state.loaded = false, true
@@ -261,7 +261,7 @@ func optionCaption(option protocol.Option) string {
 }
 
 func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScope bool) {
-	if m.live == nil || m.taskSourceUnconfirmed() || !m.isManagedConnector(task.Kind) || m.taskDetailUI(task.ID).sourceDenied {
+	if task.SourceVerificationPending || m.live == nil || m.taskSourceUnconfirmed() || !m.isManagedConnector(task.Kind) || m.taskDetailUI(task.ID).sourceDenied {
 		return
 	}
 	state := m.taskHeaderState(task)
@@ -427,7 +427,7 @@ func (m *mockup) sourceSegmentMore(c *ui.Context, taskID string, state *connecto
 }
 
 func (m *mockup) sourceInformationToggle(c *ui.Context, task *sourceObject) {
-	if m.live == nil || task.Kind == common.WorkbenchLocal {
+	if task.SourceVerificationPending || m.live == nil || task.Kind == common.WorkbenchLocal {
 		return
 	}
 	detail := m.taskDetailUI(task.ID)
@@ -457,7 +457,7 @@ func (detail *taskDetailUI) toggleSourceInformation(managed bool) {
 
 func (m *mockup) sourceInformation(c *ui.Context, task *sourceObject) {
 	detail := m.taskDetailUI(task.ID)
-	if !detail.sourceOpen || m.taskSourceUnconfirmed() {
+	if task.SourceVerificationPending || !detail.sourceOpen || m.taskSourceUnconfirmed() {
 		return
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {

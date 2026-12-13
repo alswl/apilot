@@ -141,6 +141,9 @@ func (m *mockup) prepareTaskSource(task *sourceObject) bool {
 	}
 	m.taskSourceDetailID = task.ID
 	detail := m.taskDetailUI(task.ID)
+	if task.SourceVerificationPending {
+		return true
+	}
 	id := detail.sourceIdentity
 	revision := m.connectorMappingRevision(task.ConnectionID)
 	access := taskScopeAccess(m.connectorParents, task.ConnectionID)

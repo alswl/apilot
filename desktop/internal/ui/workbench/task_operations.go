@@ -35,6 +35,9 @@ func (m *mockup) taskConnection(o sourceObject) *connection {
 }
 
 func (m *mockup) editableSource(o sourceObject) bool {
+	if o.SourceVerificationPending {
+		return false
+	}
 	if m.live != nil {
 		return m.supportsConnectorEditor(o)
 	}
@@ -97,6 +100,9 @@ func (m *mockup) taskSourceActions(c *ui.Context, o *sourceObject) {
 }
 
 func (m *mockup) taskSourceFeedback(c *ui.Context, o *sourceObject) {
+	if o.SourceVerificationPending {
+		return
+	}
 	conflict := m.connectorConflicts[o.ID]
 	pending, problem := m.sourceWritePending(o.ID), m.liveTaskProblems[o.ID]
 	review := m.serverTaskOperations[o.ID]
@@ -179,6 +185,9 @@ func (m *mockup) sourceToggleLabel(o sourceObject) string {
 }
 
 func (m *mockup) canToggleSourceTask(o sourceObject) bool {
+	if o.SourceVerificationPending {
+		return false
+	}
 	if m.live != nil && m.isManagedConnector(o.Kind) {
 		return m.supportsConnectorEditor(o) && o.TargetVersion != ""
 	}
@@ -193,6 +202,9 @@ func (m *mockup) canToggleSourceTask(o sourceObject) bool {
 }
 
 func (m *mockup) toggleSourceTask(o sourceObject) {
+	if o.SourceVerificationPending {
+		return
+	}
 	if m.live != nil && m.isManagedConnector(o.Kind) {
 		m.openConnectorTaskEditor(o, true)
 		return
@@ -237,7 +249,7 @@ func (m *mockup) submitLiveTaskState(o sourceObject, state string) {
 }
 
 func (m *mockup) reconcileLiveTask(taskID, requestID string) {
-	if m.live == nil || requestID == "" || m.sourceWritePending(taskID) {
+	if m.live == nil || requestID == "" || m.sourceWritePending(taskID) || m.taskVerificationPending(taskID) {
 		return
 	}
 	if m.liveTaskProblems == nil {
@@ -248,7 +260,7 @@ func (m *mockup) reconcileLiveTask(taskID, requestID string) {
 	go func() {
 		receipt, err := remote.ReconcileWorkbenchTaskOperation(requestID)
 		mygo.RunOnMain(func() {
-			if m.pendingTaskEdits[taskID] {
+			if m.pendingTaskEdits[taskID] && m.serverTaskOperations[taskID].RequestID == requestID {
 				m.finishLiveTaskToggle(taskID, receipt, err)
 			}
 			m.liveGeneration++
@@ -261,6 +273,9 @@ func (m *mockup) reconcileLiveTask(taskID, requestID string) {
 }
 
 func (m *mockup) finishLiveTaskToggle(id string, receipt common.WorkbenchTaskReceipt, err error) {
+	if m.taskVerificationPending(id) {
+		return
+	}
 	if err == nil && workbenchOperationInProgress(receipt.SyncState) {
 		return
 	}
@@ -570,6 +585,9 @@ func taskClosed(o sourceObject) bool {
 }
 
 func displayTaskID(o sourceObject) string {
+	if o.SourceVerificationPending {
+		return tr("待核验")
+	}
 	if o.NativeFields["repo"] != "" || o.Kind == common.WorkbenchGitHubRepository || o.Kind == managedGitHub {
 		return "#" + o.NativeID
 	}

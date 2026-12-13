@@ -590,7 +590,7 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 			icons[4] = "calendar"
 		}
 		group.Rows = append(group.Rows, components.TableRow{
-			ID: o.ID, Title: m.sourceText(o.Title), Cells: cellsAt(m.taskValues(o), indexes), Icons: cellsAt(icons, indexes),
+			ID: o.ID, Title: m.taskListTitle(o), Cells: cellsAt(m.taskValues(o), indexes), Icons: cellsAt(icons, indexes),
 			Leading: func(c *ui.Context) { m.taskStatusCheckbox(c, o) },
 			RenderCell: func(c *ui.Context, column string) bool {
 				if column != "source" || discovery {

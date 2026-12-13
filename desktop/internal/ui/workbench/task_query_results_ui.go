@@ -220,6 +220,7 @@ func queryInfo(fields []common.WorkbenchQueryFieldInfo, id string) common.Workbe
 func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, fields []string, view taskQueryView, board bool) {
 	index, available := m.customQuery.objectIndex[item.Task.ID]
 	selected := m.taskSelection == item.Task.ID
+	titleText := m.taskListTitle(item.Task)
 	theme := c.Theme()
 	row := ui.Row(c).Gap(8).AlignItems(ui.Center)
 	if board {
@@ -230,7 +231,7 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 		row.Wrap().FillWidth().Padding(8).Gap(5).Radius(6).Border(1, theme.Border).Background(background)
 	}
 	row.Children(func() {
-		title := ui.ButtonBase(c.Key("title")).Label(item.Task.Title).Tooltip(item.Task.Title).
+		title := ui.ButtonBase(c.Key("title")).Label(titleText).Tooltip(titleText).
 			Justify(ui.Start).MinWidth(0).MinHeight(24).Selected(selected).Disabled(!available)
 		if board {
 			title.FillWidth()
@@ -247,10 +248,10 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 				source := taskListScopeLabelForIssue(item.Task, "", m.sourceText(m.connectionName(item.Task.ConnectionID)))
 				ui.Column(c.Key("card-summary")).FillWidth().MinWidth(0).Gap(3).Children(func() {
 					components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).FillWidth()
-					components.DataText(c.Key("title"), item.Task.Title).FontWeight(600).FillWidth()
+					components.DataText(c.Key("title"), titleText).FontWeight(600).FillWidth()
 				})
 			} else {
-				label := components.DataText(c, item.Task.Title).MinWidth(0).SingleLine().Ellipsis("…")
+				label := components.DataText(c, titleText).MinWidth(0).SingleLine().Ellipsis("…")
 				if board {
 					label.FontWeight(600)
 				}
