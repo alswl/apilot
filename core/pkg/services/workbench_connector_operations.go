@@ -487,10 +487,13 @@ func (s *Service) runConnectorOperationWithCall(ctx context.Context, op common.W
 			return receipt, nil
 		}
 	}
+	// A create can be linked to a pending task only by its native evidence.
+	// Keep that link in the stored operation so later reconciliation is gated.
+	err = ops.AdvanceWorkbenchTaskOperation(receipt.RequestID, from, receipt.SyncState, receipt)
 	if pending {
 		receipt = restrictedConnectorReceipt(receipt)
 	}
-	if err := ops.AdvanceWorkbenchTaskOperation(receipt.RequestID, from, receipt.SyncState, receipt); err != nil {
+	if err != nil {
 		return receipt, err
 	}
 	s.volatileRevision.Add(1)

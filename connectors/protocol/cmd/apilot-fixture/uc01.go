@@ -187,6 +187,11 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		if err := config.checkScope(p.ScopeContext); err != nil {
 			return nil, err
 		}
+		if p.SourceID == "" && config.WriteResult == "late_create" {
+			meta := fixtureEditMetadata(fixtureRecord(p.ScopeRef, "2", nil))
+			meta.Create = true
+			return meta, nil
+		}
 		if p.SourceID == "" {
 			return protocol.EditMetadataResult{Fields: []protocol.FieldDefinition{}, Actions: []protocol.StateAction{}}, nil
 		}
@@ -209,6 +214,9 @@ func fixtureHandler(ctx context.Context, req protocol.Request, notify protocol.N
 		var p protocol.MutationParams
 		if err := protocol.DecodeParams(req, &p); err != nil {
 			return nil, err
+		}
+		if req.Method == protocol.Mutate && config.WriteResult == "late_create" && len(p.Create) != 0 {
+			return config.lateCreate(ctx, p, notify)
 		}
 		return config.mutation(ctx, p, req.Method == protocol.Reconcile)
 	case protocol.FieldsDescribe:
