@@ -628,6 +628,8 @@ type WorkbenchAgentControlProposal struct {
 	Impact           string                       `json:"impact"`
 	Items            *[]WorkbenchAgentControlItem `json:"items"`
 	Reason           *string                      `json:"reason,omitempty"`
+	ReviewScope      *string                      `json:"review_scope,omitempty"`
+	ReviewStale      *bool                        `json:"review_stale,omitempty"`
 	Revision         int64                        `json:"revision"`
 	Status           string                       `json:"status"`
 }

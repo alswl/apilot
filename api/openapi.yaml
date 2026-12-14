@@ -385,6 +385,10 @@ components:
             - "null"
         reason:
           type: string
+        review_scope:
+          type: string
+        review_stale:
+          type: boolean
         revision:
           format: int64
           type: integer

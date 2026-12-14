@@ -287,4 +287,50 @@ func TestWorkbenchAgentControlVault(t *testing.T) {
 	assertNote(wantWrites, "- [x] Renamed first")
 	t.Log("changed source produced a new recovery review and no additional write")
 
+	t.Run("StaleCumulativeReview", func(t *testing.T) {
+		agent, err := s.WorkbenchAgentAccess(delegation)
+		if err != nil {
+			t.Fatal(err)
+		}
+		task, err := s.WorkbenchTask(second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		next := "done"
+		if task.State == "done" {
+			next = "open"
+		}
+		before := writes.Load()
+		old, err := agent.Propose(ctx, "early-review", actions(first, "open"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		later, err := agent.Propose(ctx, "later-review", actions(second, next))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = s.DecideWorkbenchAgentProposal(ctx, delegation, "later-review", later.Proposal.Digest, true); err != nil {
+			t.Fatal(err)
+		}
+		result("later-review", "succeeded")
+		stale, err := s.WorkbenchAgentProposal(delegation, "early-review")
+		if err != nil || !stale.Proposal.ReviewStale || stale.Proposal.Digest != old.Proposal.Digest {
+			t.Fatalf("stale review must be visible and revisable: %+v %v", stale, err)
+		}
+		if _, err = s.DecideWorkbenchAgentProposal(ctx, delegation, "early-review", old.Proposal.Digest, true); err == nil || common.ProtocolError(err).Code != "STALE_REVISION" {
+			t.Fatalf("stale cumulative scope must be rejected after grant: %v", err)
+		}
+		assertNote(before+1, "- [x] Renamed first")
+		fresh, err := s.ReviseWorkbenchAgentProposal(ctx, delegation, "early-review", old.Proposal.Digest, actions(first, "open"))
+		if err != nil || fresh.Proposal.CumulativeWrites <= old.Proposal.CumulativeWrites || fresh.Proposal.Digest == old.Proposal.Digest {
+			t.Fatalf("revision: %+v %v", fresh, err)
+		}
+		assertNote(before+1, "- [x] Renamed first")
+		if _, err = s.DecideWorkbenchAgentProposal(ctx, delegation, "early-review", fresh.Proposal.Digest, true); err != nil {
+			t.Fatal(err)
+		}
+		result("early-review", "succeeded")
+		assertNote(before+2, "- [ ] Renamed first")
+	})
+
 }

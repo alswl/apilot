@@ -197,6 +197,29 @@ func agentControlWrite(item common.WorkbenchAgentControlItem) common.WorkbenchTa
 	return input
 }
 
+// Keep authorization changes distinct from completion progress. A grant and
+// the submitted operation it becomes represent the same cumulative scope.
+func agentControlReviewScope(d common.WorkbenchAgentControlDelegation, id string, ownItems int) (int, string) {
+	type scopeEntry struct {
+		ID       string
+		Revision int
+		Granted  bool
+	}
+	entries := make([]scopeEntry, 0, len(d.Proposals))
+	for _, p := range d.Proposals {
+		if p.ID != id && p.Status != agentCancelled {
+			ownItems += len(p.Items)
+			entries = append(entries, scopeEntry{p.ID, p.Revision, p.Decision == "host_confirmed" || p.Decision == "low_impact_policy"})
+		}
+	}
+	return ownItems, workbenchFingerprint(entries)
+}
+
+func agentControlReviewStale(d common.WorkbenchAgentControlDelegation, p common.WorkbenchAgentControlProposal) bool {
+	count, scope := agentControlReviewScope(d, p.ID, len(p.Items))
+	return p.Status == agentReview && (p.CumulativeWrites != count || p.ReviewScope != scope)
+}
+
 func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, id string, actions []common.WorkbenchAgentStateAction, replaceDigest string, forceReview bool, reason string) (common.WorkbenchAgentControlResult, error) {
 	var empty common.WorkbenchAgentControlResult
 	if id == "" || len(id) > 128 || len(actions) == 0 || len(actions) > agentMaxItems {
@@ -212,17 +235,8 @@ func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, 
 	if err != nil {
 		return empty, err
 	}
-	index := -1
-	cumulative := len(actions)
-	for i, p := range d.Proposals {
-		if p.ID == id {
-			index = i
-			continue
-		}
-		if p.Status != agentCancelled {
-			cumulative += len(p.Items)
-		}
-	}
+	index := findAgentControlProposal(d, id)
+	cumulative, scope := agentControlReviewScope(d, id, len(actions))
 	revision := 1
 	if index >= 0 {
 		p := d.Proposals[index]
@@ -247,7 +261,7 @@ func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, 
 		return empty, common.Err("NOT_FOUND", "Proposal not found")
 	}
 	p := common.WorkbenchAgentControlProposal{ID: id, Revision: revision, Status: agentReview, Impact: "high",
-		CumulativeWrites: cumulative, ExpiresAt: time.Now().UTC().Add(agentApprovalWindow), Reason: reason}
+		CumulativeWrites: cumulative, ReviewScope: scope, ExpiresAt: time.Now().UTC().Add(agentApprovalWindow), Reason: reason}
 	seen := map[string]bool{}
 	for i, action := range actions {
 		if seen[action.ObjectID] {
@@ -440,7 +454,9 @@ func (s *Service) WorkbenchAgentProposal(delegation, id string) (common.Workbenc
 	if i < 0 {
 		return common.WorkbenchAgentControlResult{}, common.Err("NOT_FOUND", "Proposal not found")
 	}
-	return s.agentControlResult(d.Proposals[i])
+	p := d.Proposals[i]
+	p.ReviewStale = agentControlReviewStale(d, p)
+	return s.agentControlResult(p)
 }
 
 // DecideWorkbenchAgentProposal belongs to the trusted host surface, never WorkbenchAgentAccess.
@@ -469,6 +485,9 @@ func (s *Service) DecideWorkbenchAgentProposal(ctx context.Context, delegation, 
 	}
 	if p.Status != agentReview {
 		return empty, common.Err("CONFLICT", "Proposal is no longer reviewable")
+	}
+	if approve && agentControlReviewStale(d, *p) {
+		return empty, common.Err("STALE_REVISION", "Delegation scope changed. Use the proposal revision endpoint, then confirm the new digest.")
 	}
 	now := time.Now().UTC()
 	if approve && !now.Before(p.ExpiresAt) {

@@ -28,6 +28,8 @@ type WorkbenchAgentControlItem struct {
 }
 
 type WorkbenchAgentControlProposal struct {
+	ReviewScope      string                      `json:"review_scope,omitempty"`
+	ReviewStale      bool                        `json:"review_stale,omitempty"`
 	ID               string                      `json:"id"`
 	Revision         int                         `json:"revision"`
 	Digest           string                      `json:"digest"`

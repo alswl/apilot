@@ -54,3 +54,7 @@ make GOTOOLCHAIN=local test-connectors
 ```
 
 真实验收只涉及隔离 Obsidian 格式笔记与回环测试桥。确认前提案可查但不会进入原操作队列。结果使用 `succeeded`、`failed`、`pending_verification`，未开始项显示 `not_started`。恢复比对已读回版本与当前版本，展示版本漂移及拟改状态。Connector 夹具验证一个拒绝、一个成功回读和一个写入成功但响应丢失的结果，按原操作 ID 读回后结算。实际远端、前台、Pi 和短意图超出本批。
+
+## 累计范围确认修复
+
+GET 提案的 `review_stale` 表示冻结范围已和当前委托账本不一致。旧摘要仍可提交到提案的 `POST /revision`，由响应返回新的累计范围和摘要。确认使用新摘要。宿主在锁内重新核验账本，旧范围的确认返回 HTTP 409 / `STALE_REVISION`。同一授权从派发权转为已提交时保持同一范围，已有回执和取消可继续查询。
