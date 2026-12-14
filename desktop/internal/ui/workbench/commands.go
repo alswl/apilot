@@ -25,6 +25,7 @@ func (m *mockup) navigate(page int) {
 		m.nowLibraryOpen = false
 	}
 	if m.page != page {
+		m.stopLiveAssistant()
 		if m.page == tasksPage {
 			m.taskList.leave()
 		}
@@ -139,6 +140,9 @@ func (m *mockup) moveSelection(delta int) {
 func (m *mockup) selectTask(index int) {
 	m.taskBackStack = nil
 	if m.taskSelection != m.objects[index].ID {
+		if active := m.liveAssistantRun; active != nil && active.entry.taskID != "" && !active.entry.dialog {
+			m.stopLiveAssistant()
+		}
 		m.collapseTaskSourceInformation(m.objects[index].ID)
 	}
 	if m.taskBoard && m.inspector {

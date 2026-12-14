@@ -23,6 +23,7 @@ func (m *mockup) startLiveEvents() {
 	ctx, cancel := context.WithCancel(context.Background())
 	window.OnClosed(func() {
 		cancel()
+		m.stopLiveAssistant()
 		m.endTaskSourceVisit()
 		m.invalidateTaskQuery()
 		m.stopPermissionRetry()

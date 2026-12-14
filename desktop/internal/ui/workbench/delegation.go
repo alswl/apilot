@@ -15,6 +15,8 @@ type delegationCaller interface {
 }
 
 type delegationWorkspace struct {
+	settingsAssistantEntry                                    assistantEntry
+	settingsInPreferences                                     bool
 	tasks                                                     map[string]*taskDelegation
 	active, returnFocus                                       string
 	focusInput                                                bool
@@ -71,7 +73,13 @@ func delegationRequest[T any](m *mockup, work func(delegationCaller) (T, error),
 	}
 	go func() {
 		value, err := work(caller)
-		mygo.RunOnMain(func() { done(value, err); m.invalidateLiveWindow() })
+		mygo.RunOnMain(func() {
+			done(value, err)
+			m.invalidateLiveWindow()
+			if m.delegation.settingsInPreferences && m.preferences != nil && !m.preferences.IsDestroyed() {
+				m.preferences.Invalidate()
+			}
+		})
 	}()
 }
 

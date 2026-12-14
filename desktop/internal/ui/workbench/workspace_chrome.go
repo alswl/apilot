@@ -199,7 +199,20 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 					m.assistantOpen = false
 				}
 			})
-			if m.assistantContext >= 0 {
+			if m.liveAssistantEnabled() && m.assistantTaskID != "" {
+				index := slices.IndexFunc(m.objects, func(o sourceObject) bool { return o.ID == m.assistantTaskID })
+				if index < 0 {
+					components.Muted(c, tr("当前任务已不可用。"))
+					return
+				}
+				object := &m.objects[index]
+				thread := m.assistantThreadFor(index)
+				components.Title(c.Key("context-title"), m.sourceText(object.Title))
+				ui.Scroll(c.Key(object.ID)).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.assistantScroll).Children(func() {
+					ui.Column(c).FillWidth().Gap(16).Children(func() { m.liveAssistantMessages(c, &thread.live) })
+				})
+				m.taskAssistantComposer(c.Key("composer"), object, thread, false)
+			} else if !m.liveAssistantEnabled() && m.assistantContext >= 0 {
 				m.assistantView(c.Key("context"))
 			} else {
 				m.nowConversation(c.Key("conversation"), &m.assistantScroll, m.assistantNeedsFocus, false)

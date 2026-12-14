@@ -3,6 +3,7 @@ package workbench
 import (
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/services"
@@ -73,7 +74,17 @@ func (m *mockup) openSettings() {
 		Content: ui.View(func(c *ui.Context) {
 			components.ApplyTheme(c)
 			ui.Column(c).Fill().Padding(16).Gap(16).Background(c.Theme().Surface).Children(func() { m.settings(c) })
+			if m.delegation.settingsInPreferences {
+				m.providerDialog(c.Key("provider-dialog"))
+			}
 		}),
+	})
+	m.preferences.OnClosed(func() {
+		m.assistantPrompt.loaded = false
+		m.assistantPrompt.problem = ""
+		if m.delegation.settingsInPreferences {
+			m.delegation.settingsOpen, m.delegation.settingsInPreferences = false, false
+		}
 	})
 	m.preferences.Show()
 }
@@ -108,6 +119,10 @@ func (m *mockup) settings(c *ui.Context) {
 					}
 				})
 			case 1:
+				if m.liveAssistantEnabled() {
+					m.assistantPromptSettings(c)
+					return
+				}
 				m.changeTag(c, "provider-settings", tr("推理配置与助理使用的资料集中管理。"))
 				if m.framework {
 					components.Muted(c, tr("助理尚未接入"))
@@ -266,4 +281,102 @@ func (m *mockup) applyPluginResult(plugin services.WorkbenchPlugin) {
 	m.liveGeneration++
 	m.refreshLive()
 	m.invalidateLiveWindow()
+}
+
+type assistantPromptEditor struct {
+	draft, saved, problem string
+	revision              int64
+	loaded, busy          bool
+}
+
+func (m *mockup) assistantPromptSettings(c *ui.Context) {
+	editor := &m.assistantPrompt
+	provider := ui.Button(c.Key("provider"), tr("提供商设置"))
+	if m.delegation.settingsInPreferences && !m.delegation.settingsOpen && m.delegation.settingsFocus {
+		provider.Focus()
+		m.delegation.settingsFocus = false
+	}
+	if provider.Clicked() {
+		m.openProviderSettings()
+		m.delegation.settingsInPreferences = true
+	}
+	if !editor.loaded && !editor.busy && editor.problem == "" {
+		m.loadAssistantPrompt()
+	}
+	if editor.loaded {
+		label := tr("助理系统提示")
+		ui.Field(c.Key("prompt"), label, func() {
+			ui.TextArea(c.Key("input"), &editor.draft).Label(label).FillWidth().Height(108).Disabled(editor.busy)
+		})
+		components.Muted(c.Key("default"), tr("留空将使用默认提示。更改在下一次发送时生效。"))
+		ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
+			if ui.PrimaryButton(c.Key("save"), tr("保存提示")).Disabled(editor.busy || editor.draft == editor.saved).Clicked() {
+				m.saveAssistantPrompt(editor.draft)
+			}
+			if ui.Button(c.Key("clear"), tr("清空提示")).Disabled(editor.busy || (editor.draft == "" && editor.saved == "")).Clicked() {
+				m.saveAssistantPrompt("")
+			}
+		})
+	}
+	if editor.busy {
+		components.Muted(c.Key("busy"), tr("正在更新设置…"))
+	}
+	if editor.problem != "" {
+		components.Muted(c.Key("problem"), tr(editor.problem))
+		if !editor.loaded || editor.problem == "设置已变化，请重新读取提示。" {
+			if ui.Button(c.Key("reload"), tr("重新读取提示")).Clicked() {
+				m.loadAssistantPrompt()
+			}
+		}
+	}
+}
+
+func (m *mockup) loadAssistantPrompt() {
+	m.updateAssistantPrompt(func(c delegationCaller) (common.Settings, error) {
+		return delegationCall[common.Settings](c, "settings.get", nil)
+	})
+}
+
+func (m *mockup) saveAssistantPrompt(value string) {
+	if len(value) > common.AssistantPromptMaxBytes || !utf8.ValidString(value) {
+		m.assistantPrompt.problem = "提示必须是有效文本，且不能超过 4 KiB。"
+		return
+	}
+	revision := m.assistantPrompt.revision
+	m.updateAssistantPrompt(func(c delegationCaller) (common.Settings, error) {
+		return saveAssistantPrompt(c, revision, value)
+	})
+}
+
+func saveAssistantPrompt(c delegationCaller, revision int64, value string) (common.Settings, error) {
+	return delegationCall[common.Settings](c, "settings.update", map[string]any{
+		"expected_revision": revision,
+		"patch":             map[string]string{"assistant_system_prompt": value},
+	})
+}
+
+func (m *mockup) updateAssistantPrompt(work func(delegationCaller) (common.Settings, error)) {
+	editor := &m.assistantPrompt
+	window := m.preferences
+	editor.busy, editor.problem = true, ""
+	delegationRequest(m, work, func(settings common.Settings, err error) {
+		editor.busy = false
+		if window != nil && (window != m.preferences || window.IsDestroyed()) {
+			if m.preferences != nil && !m.preferences.IsDestroyed() {
+				m.preferences.Invalidate()
+			}
+			return
+		}
+		if err == nil {
+			editor.loaded = true
+			editor.draft, editor.saved, editor.revision = settings.AssistantSystemPrompt, settings.AssistantSystemPrompt, settings.Revision
+		} else if common.ProtocolError(err).Code == "STALE_REVISION" {
+			editor.problem = "设置已变化，请重新读取提示。"
+		} else {
+			editor.problem = "无法更新助理设置，请重试。"
+		}
+		if window != nil {
+			window.Invalidate()
+		}
+	})
 }

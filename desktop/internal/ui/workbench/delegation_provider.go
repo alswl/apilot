@@ -27,7 +27,8 @@ func providerDiagnostic(code string) string {
 func (m *mockup) openProviderSettings() {
 	d := &m.delegation
 	d.providerID, d.endpoint, d.model, d.tokenField = d.provider.Provider, d.provider.Endpoint, d.provider.Model, d.provider.TokenLimitField
-	d.settingsOpen, d.confirmRemoval = true, false
+	d.settingsOpen, d.confirmRemoval, d.settingsInPreferences = true, false, false
+	d.settingsAssistantEntry = assistantEntry{}
 	m.refreshDelegation()
 }
 
@@ -63,7 +64,7 @@ func (m *mockup) providerStatus(c *ui.Context) {
 	}
 	button := ui.ButtonBase(c).Label(label).Tooltip(label).Padding(4, 6).MinWidth(30).MaxWidth(156)
 	button.Children(func() { ui.Text(c, label).FontSize(12).SingleLine().Ellipsis("…").MinWidth(0) })
-	if d.settingsFocus {
+	if d.settingsFocus && !d.settingsInPreferences && d.settingsAssistantEntry.thread == nil {
 		button.Focus()
 		d.settingsFocus = false
 	}
@@ -169,6 +170,9 @@ func (m *mockup) finishProviderChange(err error) {
 	d.settingsBusy, d.providerError = false, delegationError(err)
 	d.revision++
 	m.invalidateLiveWindow()
+	if d.settingsInPreferences && m.preferences != nil && !m.preferences.IsDestroyed() {
+		m.preferences.Invalidate()
+	}
 }
 
 func (m *mockup) changeProvider(method string, input any) {

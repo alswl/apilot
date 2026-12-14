@@ -66,6 +66,9 @@ func (m *mockup) collapseTaskSourceInformation(id string) {
 }
 
 func (m *mockup) endTaskSourceVisit() {
+	if active := m.liveAssistantRun; active != nil && active.entry.taskID != "" && !active.entry.dialog {
+		m.stopLiveAssistant()
+	}
 	if editor := m.connectorTaskEditor; editor != nil && editor.detail != nil && editor.task.ID == m.taskSourceDetailID {
 		m.connectorTaskEditor = nil
 	}
@@ -259,6 +262,10 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 			components.Muted(c.Key("empty"), tr("暂无活动"))
 		}
 	case taskAssistantTab:
+		if m.liveAssistantEnabled() {
+			m.liveAssistantMessages(c, &thread.live)
+			return
+		}
 		for i, turn := range thread.turns {
 			components.ConversationTurn(c.Key(i), turn.question, turn.reply, nil)
 		}

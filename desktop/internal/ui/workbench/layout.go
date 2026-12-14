@@ -282,7 +282,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		}
 		if detail.tab == taskCommentsTab {
 			m.taskCommentComposer(c.Key("comment"), object, detail, &thread.scroll)
-		} else {
+		} else if !m.liveAssistantEnabled() || detail.tab == taskAssistantTab {
 			m.taskAssistantComposer(c.Key("composer"), object, thread, true)
 		}
 	})
