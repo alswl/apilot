@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -25,6 +26,25 @@ func TestAttachedWorkbenchAutomation(t *testing.T) {
 	settings.MaxConcurrent++
 	if saved, err := remote.SaveSettings(settings); err != nil || saved.MaxConcurrent != settings.MaxConcurrent {
 		t.Fatalf("%+v %v", saved, err)
+	}
+	prompt := strings.Repeat("界", 1365) + "a"
+	settings.Revision++
+	settings.AssistantSystemPrompt = prompt + "b"
+	if _, err := remote.SaveSettings(settings); err == nil {
+		t.Fatal("oversized prompt accepted")
+	}
+	settings.AssistantSystemPrompt = prompt
+	saved, err := remote.SaveSettings(settings)
+	if err != nil || saved.AssistantSystemPrompt != prompt {
+		t.Fatalf("prompt save: %v", err)
+	}
+	state, err := remote.AutomationSnapshot()
+	if err != nil || state.Settings.AssistantSystemPrompt != prompt {
+		t.Fatalf("prompt read: %v", err)
+	}
+	saved.AssistantSystemPrompt = ""
+	if cleared, err := remote.SaveSettings(saved); err != nil || cleared.AssistantSystemPrompt != "" {
+		t.Fatalf("prompt clear: %v", err)
 	}
 	task, err := remote.SaveTask("", common.TaskInput{Name: "Native task", Executable: "/bin/echo", Args: []string{"demo log"}, Cwd: dir, TimeoutMS: 3000, Schedule: &common.Schedule{Type: "interval", Expression: "1h", Enabled: false}}, 0)
 	if err != nil {

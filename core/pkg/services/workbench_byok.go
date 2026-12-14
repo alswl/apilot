@@ -198,6 +198,8 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 
 type workbenchBYOKIntent struct {
 	input              common.WorkbenchBYOKRunInput
+	assistant          integrations.WorkbenchBYOKRequest
+	assistantFields    []string
 	facts              workbenchBYOKTaskFacts
 	question           *common.WorkbenchIntentQuestion
 	shortIntentState   string
@@ -247,7 +249,16 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 		return empty, common.Err("FORBIDDEN", "Explicit approval is required to send data to the Provider")
 	}
 	intent := workbenchBYOKIntent{input: input}
+	if input.Purpose != "assistant_chat" && input.Messages != nil {
+		return empty, common.Err("INVALID_ARGUMENT", "Messages require assistant_chat")
+	}
 	switch input.Purpose {
+	case "assistant_chat":
+		var err error
+		intent, err = s.prepareWorkbenchAssistant(input)
+		if err != nil {
+			return empty, err
+		}
 	case "connection_check":
 		if input.DelegationID != "" || input.ObjectID != "" || (input.DesiredState != "" || input.Intent != "") {
 			return empty, common.Err("INVALID_ARGUMENT", "Connection checks use a fixed synthetic prompt")
@@ -378,7 +389,17 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 			}
 			s.volatileRevision.Add(1)
 		}
-		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, approved)
+		if intent.input.Purpose == "assistant_chat" {
+			output, err = integrations.RunWorkbenchAssistant(ctx, s.byok.dependencies.Transport, target, key, approved, func(provider, host string, fields []string) {
+				run.AssistantAudit = &common.WorkbenchAssistantAudit{Provider: provider, Host: host, Fields: append(fields, intent.assistantFields...)}
+				s.byok.mu.Lock()
+				s.byok.run.AssistantAudit = run.AssistantAudit
+				s.volatileRevision.Add(1)
+				s.byok.mu.Unlock()
+			})
+		} else {
+			output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, approved)
+		}
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
@@ -388,6 +409,9 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 }
 
 func (s *Service) workbenchBYOKPrompt(intent workbenchBYOKIntent) integrations.WorkbenchBYOKRequest {
+	if intent.input.Purpose == "assistant_chat" {
+		return intent.assistant
+	}
 	system, user := "Reply with plain text. Do not use tools.", "Briefly acknowledge this connection check."
 	var check func(context.Context) bool
 	if intent.input.Purpose == "task_state" {
@@ -426,6 +450,10 @@ func (s *Service) finishWorkbenchBYOK(ctx context.Context, run *common.Workbench
 			code = integrations.BYOKRuntimeUnavailable
 		}
 		run.Code = string(code)
+		return
+	}
+	if intent.input.Purpose == "assistant_chat" {
+		run.Status, run.Reply = "succeeded", output
 		return
 	}
 	if intent.input.Purpose == "connection_check" {

@@ -2,6 +2,8 @@ package services
 
 import (
 	"github.com/alswl/apilot/core/pkg/common"
+	"strings"
+	"unicode/utf8"
 )
 
 func (s *Service) Settings() common.Settings { s.mu.Lock(); defer s.mu.Unlock(); return s.settings }
@@ -20,6 +22,12 @@ func (s *Service) SaveSettings(v common.Settings) (common.Settings, error) {
 	}
 	if v.Revision != s.settings.Revision {
 		return v, common.Err("STALE_REVISION", "Settings changed")
+	}
+	if !utf8.ValidString(v.AssistantSystemPrompt) || len(v.AssistantSystemPrompt) > common.AssistantPromptMaxBytes {
+		return v, common.Err("INVALID_ARGUMENT", "Assistant system prompt must be UTF-8 and at most 4096 bytes")
+	}
+	if strings.TrimSpace(v.AssistantSystemPrompt) == "" {
+		v.AssistantSystemPrompt = ""
 	}
 	v.Revision++
 	if e := s.store.SaveSettings(v); e != nil {

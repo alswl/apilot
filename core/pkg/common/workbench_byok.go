@@ -28,13 +28,19 @@ type WorkbenchBYOKStatus struct {
 	LatestRun       *WorkbenchBYOKRun `json:"latest_run,omitempty"`
 }
 
+type AssistantMessage struct {
+	Role    string `json:"role" enum:"user,assistant"`
+	Content string `json:"content"`
+}
+
 type WorkbenchBYOKRunInput struct {
-	Purpose      string `json:"purpose" enum:"connection_check,task_state,short_intent"`
-	AllowEgress  bool   `json:"allow_egress"`
-	DelegationID string `json:"delegation_id,omitempty" maxLength:"128"`
-	ObjectID     string `json:"object_id,omitempty" maxLength:"128"`
-	Intent       string `json:"intent,omitempty"`
-	DesiredState string `json:"desired_state,omitempty" enum:"open,done"`
+	Messages     []AssistantMessage `json:"messages,omitempty" maxItems:"24"`
+	Purpose      string             `json:"purpose" enum:"connection_check,task_state,short_intent,assistant_chat"`
+	AllowEgress  bool               `json:"allow_egress"`
+	DelegationID string             `json:"delegation_id,omitempty" maxLength:"128"`
+	ObjectID     string             `json:"object_id,omitempty" maxLength:"128"`
+	Intent       string             `json:"intent,omitempty"`
+	DesiredState string             `json:"desired_state,omitempty" enum:"open,done"`
 }
 
 type WorkbenchIntentQuestion struct {
@@ -51,11 +57,19 @@ type WorkbenchIntentAudit struct {
 	ApprovedProviderFields []string `json:"approved_provider_fields"`
 }
 
+type WorkbenchAssistantAudit struct {
+	Provider string   `json:"provider"`
+	Host     string   `json:"host"`
+	Fields   []string `json:"fields"`
+}
+
 type WorkbenchBYOKRun struct {
-	Question   *WorkbenchIntentQuestion `json:"question,omitempty"`
-	Audit      *WorkbenchIntentAudit    `json:"audit,omitempty"`
-	ID         string                   `json:"id"`
-	Status     string                   `json:"status"`
-	Code       string                   `json:"code,omitempty"`
-	ProposalID string                   `json:"proposal_id,omitempty"`
+	Reply          string                   `json:"reply,omitempty"`
+	AssistantAudit *WorkbenchAssistantAudit `json:"assistant_audit,omitempty"`
+	Question       *WorkbenchIntentQuestion `json:"question,omitempty"`
+	Audit          *WorkbenchIntentAudit    `json:"audit,omitempty"`
+	ID             string                   `json:"id"`
+	Status         string                   `json:"status"`
+	Code           string                   `json:"code,omitempty"`
+	ProposalID     string                   `json:"proposal_id,omitempty"`
 }

@@ -74,7 +74,10 @@ func (r AutomationRemote) AckEvent(id string) (common.AttentionEvent, error) {
 }
 
 func (r AutomationRemote) SaveSettings(value common.Settings) (common.Settings, error) {
-	return remoteResult[common.Settings](r.Remote, "settings.update", map[string]any{"patch": value, "expected_revision": value.Revision})
+	return remoteResult[common.Settings](r.Remote, "settings.update", map[string]any{"patch": struct {
+		common.Settings
+		AssistantSystemPrompt string `json:"assistant_system_prompt"`
+	}{value, value.AssistantSystemPrompt}, "expected_revision": value.Revision})
 }
 
 func (r AutomationRemote) AllowNotification(key string) (bool, error) {

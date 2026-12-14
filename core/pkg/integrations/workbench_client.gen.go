@@ -17,6 +17,24 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for AssistantMessageRole.
+const (
+	Assistant AssistantMessageRole = "assistant"
+	User      AssistantMessageRole = "user"
+)
+
+// Valid indicates whether the value is a known member of the AssistantMessageRole enum.
+func (e AssistantMessageRole) Valid() bool {
+	switch e {
+	case Assistant:
+		return true
+	case User:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FieldCatalogCatalogStatus.
 const (
 	FieldCatalogCatalogStatusComplete    FieldCatalogCatalogStatus = "complete"
@@ -130,6 +148,7 @@ func (e WorkbenchBYOKRunInputDesiredState) Valid() bool {
 
 // Defines values for WorkbenchBYOKRunInputPurpose.
 const (
+	AssistantChat   WorkbenchBYOKRunInputPurpose = "assistant_chat"
 	ConnectionCheck WorkbenchBYOKRunInputPurpose = "connection_check"
 	ShortIntent     WorkbenchBYOKRunInputPurpose = "short_intent"
 	TaskState       WorkbenchBYOKRunInputPurpose = "task_state"
@@ -138,6 +157,8 @@ const (
 // Valid indicates whether the value is a known member of the WorkbenchBYOKRunInputPurpose enum.
 func (e WorkbenchBYOKRunInputPurpose) Valid() bool {
 	switch e {
+	case AssistantChat:
+		return true
 	case ConnectionCheck:
 		return true
 	case ShortIntent:
@@ -488,6 +509,15 @@ func (e GetWorkbenchTaskDetailParamsSegment) Valid() bool {
 	}
 }
 
+// AssistantMessage defines model for AssistantMessage.
+type AssistantMessage struct {
+	Content string               `json:"content"`
+	Role    AssistantMessageRole `json:"role"`
+}
+
+// AssistantMessageRole defines model for AssistantMessage.Role.
+type AssistantMessageRole string
+
 // ConfigField defines model for ConfigField.
 type ConfigField struct {
 	Control        string    `json:"control"`
@@ -777,6 +807,13 @@ type WorkbenchAnnotationInputBody struct {
 	Body   string  `json:"body"`
 }
 
+// WorkbenchAssistantAudit defines model for WorkbenchAssistantAudit.
+type WorkbenchAssistantAudit struct {
+	Fields   *[]string `json:"fields"`
+	Host     string    `json:"host"`
+	Provider string    `json:"provider"`
+}
+
 // WorkbenchAttempt defines model for WorkbenchAttempt.
 type WorkbenchAttempt struct {
 	Added             int64                     `json:"added"`
@@ -827,13 +864,15 @@ type WorkbenchBYOKRun struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKRun.json
-	Schema     *string                  `json:"$schema,omitempty"`
-	Audit      *WorkbenchIntentAudit    `json:"audit,omitempty"`
-	Code       *string                  `json:"code,omitempty"`
-	Id         string                   `json:"id"`
-	ProposalId *string                  `json:"proposal_id,omitempty"`
-	Question   *WorkbenchIntentQuestion `json:"question,omitempty"`
-	Status     string                   `json:"status"`
+	Schema         *string                  `json:"$schema,omitempty"`
+	AssistantAudit *WorkbenchAssistantAudit `json:"assistant_audit,omitempty"`
+	Audit          *WorkbenchIntentAudit    `json:"audit,omitempty"`
+	Code           *string                  `json:"code,omitempty"`
+	Id             string                   `json:"id"`
+	ProposalId     *string                  `json:"proposal_id,omitempty"`
+	Question       *WorkbenchIntentQuestion `json:"question,omitempty"`
+	Reply          *string                  `json:"reply,omitempty"`
+	Status         string                   `json:"status"`
 }
 
 // WorkbenchBYOKRunInput defines model for WorkbenchBYOKRunInput.
@@ -846,6 +885,7 @@ type WorkbenchBYOKRunInput struct {
 	DelegationId *string                            `json:"delegation_id,omitempty"`
 	DesiredState *WorkbenchBYOKRunInputDesiredState `json:"desired_state,omitempty"`
 	Intent       *string                            `json:"intent,omitempty"`
+	Messages     *[]AssistantMessage                `json:"messages,omitempty"`
 	ObjectId     *string                            `json:"object_id,omitempty"`
 	Purpose      WorkbenchBYOKRunInputPurpose       `json:"purpose"`
 }

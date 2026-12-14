@@ -295,7 +295,9 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	}
 	finish := func(run common.WorkbenchBYOKRun, state, code string) common.WorkbenchBYOKRun {
 		for {
-			request(http.MethodGet, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, &run)
+			var current common.WorkbenchBYOKRun
+			request(http.MethodGet, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, &current)
+			run = current
 			if run.Status != "running" && run.Status != "cancelling" {
 				break
 			}
@@ -678,4 +680,207 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 		t.Fatal("synthetic credential survived profile cleanup")
 	}
 	t.Log("real Pi plus loopback TLS Provider fixture: setup, invalid credential and repair, redirect block, cancellation, timeout, events, allowlist, redaction and review-only proposal")
+}
+
+func TestWorkbenchAssistantUnixAPI(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "apilot-assistant-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	credentialsDir := filepath.Join(dir, "credentials")
+	if err := os.Mkdir(credentialsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	type capture struct {
+		Fields   map[string]json.RawMessage
+		Messages []common.AssistantMessage
+	}
+	outbound := make(chan capture, 8)
+	transport := byokTestTransport(func(req *http.Request) (*http.Response, error) {
+		if req.URL.String() != "https://inference.example/private/v1/chat/completions" || req.Header.Get("Authorization") != "Bearer synthetic-key" {
+			return nil, errors.New("unexpected fixture target")
+		}
+		var payload capture
+		if err := json.NewDecoder(req.Body).Decode(&payload.Fields); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(payload.Fields["messages"], &payload.Messages); err != nil {
+			return nil, err
+		}
+		outbound <- payload
+		delta := `data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}`
+		switch payload.Messages[len(payload.Messages)-1].Content {
+		case "tool":
+			delta = `data: {"choices":[{"delta":{"content":"partial","tool_calls":[{"id":"fixture"}]},"finish_reason":"stop"}]}`
+		case "truncated":
+			delta = strings.Replace(delta, `"stop"`, "null", 1)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(delta + "\n\n"))}, nil
+	})
+	profile := filepath.Join(dir, "profile")
+	var store *dal.Store
+	openStore := func(path string) (services.Store, error) {
+		var err error
+		store, err = dal.Open(path)
+		return store, err
+	}
+	service, err := services.NewWithWorkbenchBYOKDependencies(profile, openStore, services.BuiltinWorkbenchPluginRegistry(),
+		services.ObsidianSyncOptions{}, services.WorkbenchGitHubDependencies{}, services.WorkbenchBYOKDependencies{
+			Credentials: integrations.NewWorkbenchCredentialFiles(credentialsDir), Transport: transport,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer service.Close()
+	obsidian := common.WorkbenchConnection{ID: "obsidian", Kind: common.WorkbenchObsidianTasks, Scope: "notes", Version: 1}
+	local := common.WorkbenchConnection{ID: "local-fixture", Kind: common.WorkbenchLocal, Version: 1}
+	for _, c := range []common.WorkbenchConnection{obsidian, local} {
+		if err := store.SaveWorkbench(c, false); err != nil {
+			t.Fatal(err)
+		}
+		task := common.WorkbenchTask{ID: c.ID + "-task", ConnectionID: c.ID, Kind: c.Kind, SourceKey: "fixture", Title: "Synthetic task",
+			State: "open", Summary: "PRIVATE_BODY", NativeFields: map[string]string{"path": "notes/private-folder/fixture.md", "line": "3"}}
+		tasks := []common.WorkbenchTask{task}
+		if c.ID == obsidian.ID {
+			outside := task
+			outside.ID, outside.SourceKey = "outside-task", "outside"
+			outside.NativeFields = map[string]string{"path": "other/fixture.md", "line": "3"}
+			tasks = append(tasks, outside)
+		}
+		now := time.Now()
+		if err := store.RecordWorkbench(c, nil, nil, tasks, &now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	socket := config.HTTPSocketPath(profile)
+	listener, err := listenWorkbenchHTTP(service, socket, profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.close()
+	client := agentControlSocketClient(t, socket)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	request := func(method, path string, body []byte, want int, out any) {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, method, "http://apilot"+path, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if res.StatusCode != want {
+			data, _ := io.ReadAll(res.Body)
+			t.Fatalf("%s %s got %d want %d: %s", method, path, res.StatusCode, want, data)
+		}
+		if out != nil {
+			if err := json.NewDecoder(res.Body).Decode(out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	request(http.MethodPut, workbenchBYOKConfigPath, []byte(`{"endpoint":"https://inference.example/private/v1","model":"fixture-model","token_limit_field":"max_completion_tokens","credential":"synthetic-key"}`), 200, nil)
+	initial := service.Settings()
+	if initial.AssistantSystemPrompt != "" {
+		t.Fatal("unexpected default prompt")
+	}
+	initial.AssistantSystemPrompt = "Custom fixture"
+	if _, err := service.SaveSettings(initial); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := store.Settings(); err != nil || saved.AssistantSystemPrompt != "Custom fixture" {
+		t.Fatalf("settings readback error: %v", err)
+	}
+	request(http.MethodPost, workbenchBYOKRunsPath, []byte("{\"purpose\":\"assistant_chat\",\"allow_egress\":true,\"messages\":[{\"role\":\"user\",\"content\":\"\xff\"}]}"), 400, nil)
+	request(http.MethodPost, workbenchBYOKRunsPath, []byte(`{"purpose":"assistant_chat","allow_egress":true,"object_id":"missing","messages":[{"role":"user","content":"fixture"}]}`), 404, nil)
+	request(http.MethodPost, workbenchBYOKRunsPath, []byte(`{"purpose":"assistant_chat","allow_egress":true,"object_id":"outside-task","messages":[{"role":"user","content":"fixture"}]}`), 403, nil)
+	for _, tc := range []struct {
+		id, user string
+		history  bool
+		context  bool
+		fails    bool
+	}{
+		{"", "first", false, false, false},
+		{"", "second", true, false, false},
+		{"obsidian-task", "detail", false, true, false},
+		{"local-fixture-task", "detail", false, false, false},
+		{"", "tool", false, false, true},
+		{"", "truncated", false, false, true},
+	} {
+		input := common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", AllowEgress: true, ObjectID: tc.id}
+		if tc.history {
+			input.Messages = []common.AssistantMessage{{Role: "user", Content: "first"}, {Role: "assistant", Content: "合成回复"}}
+			settings := service.Settings()
+			settings.AssistantSystemPrompt = "　"
+			if _, err := service.SaveSettings(settings); err != nil {
+				t.Fatal(err)
+			}
+			if saved, err := store.Settings(); err != nil || saved.AssistantSystemPrompt != "" {
+				t.Fatalf("clear readback error: %v", err)
+			}
+		}
+		input.Messages = append(input.Messages, common.AssistantMessage{Role: "user", Content: tc.user})
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var run common.WorkbenchBYOKRun
+		request(http.MethodPost, workbenchBYOKRunsPath, body, 200, &run)
+		if run.Status != "running" {
+			t.Fatalf("initial status: %s", run.Status)
+		}
+		var sent capture
+		select {
+		case sent = <-outbound:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		for run.Status == "running" {
+			select {
+			case <-time.After(10 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			var current common.WorkbenchBYOKRun
+			request(http.MethodGet, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, &current)
+			run = current
+		}
+		expectedFields := []string{"max_completion_tokens", "messages", "model", "stream"}
+		if len(sent.Fields) != len(expectedFields) || string(sent.Fields["max_completion_tokens"]) != "1024" || len(sent.Messages) != 1+len(input.Messages) {
+			t.Fatal("unexpected provider payload")
+		}
+		for i, message := range input.Messages {
+			if sent.Messages[i+1] != message {
+				t.Fatal("history changed")
+			}
+		}
+		prompt := sent.Messages[0].Content
+		if strings.Contains(prompt, "Custom fixture") != (tc.user == "first") ||
+			strings.Contains(prompt, "fixture.md:3") != tc.context || strings.Contains(prompt, "Synthetic task") != tc.context ||
+			strings.Contains(prompt, "private-folder") || strings.Contains(prompt, "PRIVATE_BODY") || (tc.id != "" && strings.Contains(prompt, tc.id)) {
+			t.Fatal("provider prompt has unexpected context")
+		}
+		expectedFields = append(expectedFields, "messages[].role", "messages[].content")
+		if tc.context {
+			expectedFields = append(expectedFields, "source_location", "state", "title")
+		}
+		if run.AssistantAudit == nil || run.AssistantAudit.Host != "inference.example" ||
+			strings.Join(run.AssistantAudit.Fields, ",") != strings.Join(expectedFields, ",") || run.ProposalID != "" {
+			t.Fatal("missing or unexpected assistant audit")
+		}
+		if tc.fails {
+			if run.Status != "failed" || run.Code != "invalid_response" || run.Reply != "" {
+				t.Fatal("invalid output accepted")
+			}
+		} else if run.Status != "succeeded" || run.Reply != "合成回复" {
+			t.Fatal("valid output rejected")
+		}
+	}
 }

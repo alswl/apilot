@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/services"
@@ -11,6 +12,11 @@ import (
 
 const workbenchBYOKConfigPath = workbenchPath + "/byok/config"
 const workbenchBYOKRunsPath = workbenchPath + "/byok/runs"
+
+type workbenchBYOKStartBody struct {
+	Body    common.WorkbenchBYOKRunInput
+	RawBody []byte
+}
 
 func registerWorkbenchBYOK(api huma.API, s *services.Service) {
 	const tag = "BYOK"
@@ -25,7 +31,10 @@ func registerWorkbenchBYOK(api huma.API, s *services.Service) {
 			return s.ClearWorkbenchBYOK(ctx)
 		})
 	registerWorkbench(api, http.MethodPost, workbenchBYOKRunsPath, "startWorkbenchBYOKRun", "Explicitly start an approved Provider inference", tag, []int{400, 403, 404, 409, 503},
-		func(in *workbenchBody[common.WorkbenchBYOKRunInput]) (common.WorkbenchBYOKRun, error) {
+		func(in *workbenchBYOKStartBody) (common.WorkbenchBYOKRun, error) {
+			if in.Body.Purpose == "assistant_chat" && !utf8.Valid(in.RawBody) {
+				return common.WorkbenchBYOKRun{}, common.Err("INVALID_ARGUMENT", "Assistant request must be UTF-8")
+			}
 			return s.StartWorkbenchBYOK(in.Body)
 		})
 	registerWorkbench(api, http.MethodGet, workbenchBYOKRunsPath+"/{id}", "getWorkbenchBYOKRun", "Read bounded inference status", tag, []int{404},
