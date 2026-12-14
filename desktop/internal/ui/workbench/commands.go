@@ -169,6 +169,9 @@ func (m *mockup) activeCommands() []command {
 		{"settings.open", tr("打开设置"), m.openSettings},
 		{"tasks.search", tr("搜索任务"), m.openSearch},
 	}
+	if m.delegationCaller() != nil {
+		items = append(items, command{"provider.configure", tr("提供商设置"), m.openProviderSettings})
+	}
 	if len(m.writableConnections()) > 0 {
 		items = append(items, command{"task.new", tr("新建任务"), m.openNewTask})
 	}
@@ -222,6 +225,9 @@ func (m *mockup) activeCommands() []command {
 		return items
 	}
 	object := m.objects[index]
+	if m.page == tasksPage && (m.canDelegateTask(object) || m.delegation.tasks[object.ID] != nil) {
+		items = append(items, command{"task.delegate", tr("委托任务"), func() { m.openTask(index); m.showDelegation(object) }})
+	}
 	if m.editableSource(object) && !m.sourceWritePending(object.ID) {
 		items = append(items,
 			command{"task.edit", tr("编辑任务"), func() { m.openSourceEdit(object) }},
@@ -267,7 +273,7 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 		k.prefix = keystroke{}
 		return
 	}
-	if m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
+	if m.connectorLogin != nil || m.connectorMapping != nil || m.connectorRuns != nil || m.connectorTaskEditor != nil || k.palette || m.delegation.settingsOpen || m.assistantOpen || m.connectorEditor != nil || m.syncLogID != "" || m.newTaskOpen || m.debugOpen || m.saveTaskViewOpen || m.taskResourceOpen || m.sourceEditor != nil || m.labelEditor != nil ||
 		(m.usesProjectView() && m.taskDisplayOpen) || (m.compactTaskList() && (m.taskDisplayOpen || m.searchExpanded)) || (m.taskBoard && m.searchExpanded) {
 		k.prefix = keystroke{}
 		return
@@ -278,6 +284,11 @@ func (m *mockup) dispatchKeyboard(c *ui.Context, commands []command) {
 			c.Invalidate()
 		}
 		k.prefix = keystroke{}
+		return
+	}
+	if idx := m.currentTaskIndex(); m.page == tasksPage && m.inspector && idx >= 0 && idx < len(m.objects) && m.delegation.active == m.objects[idx].ID && c.Shortcut(0, ui.KeyEscape) {
+		m.hideDelegation()
+		c.Invalidate()
 		return
 	}
 	if m.page == connectionsPage && m.connectionReturnToTasks && c.Shortcut(0, ui.KeyEscape) {

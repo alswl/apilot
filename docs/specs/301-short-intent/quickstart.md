@@ -1,22 +1,22 @@
-# #301 短意图组合验收
+# #301 Short-intent integration verification
 
-Core/API 将用户主动发起的短意图接入 #300 Pi 推理和 #302 统一操作入口。组合版本以本文件所在的 Git 提交为准。本包起点为 #300 候选 `d94475517955a5a9f4a9e3ff31a4f80c53553737`，#302 审查阻塞修复先独立提交为 `f1a8bc9b986e9f0f744459f5fe58107d2a76070a`。
+Core/API connects a user-triggered short intent to #300 Pi inference and the #302 operation control entry point. Verify the commit containing this guide. The original integration started from BYOK candidate `d94475517955a5a9f4a9e3ff31a4f80c53553737` and the separate #302 stale-approval fix `f1a8bc9b986e9f0f744459f5fe58107d2a76070a`.
 
-## 契约
+## Contract
 
-在已配置的 BYOK profile 中，向 `POST /v1/workbench/byok/runs` 提交 `purpose: short_intent`、`allow_egress: true`、`delegation_id`、`object_id` 和 `intent`。首批支持一个用户选定的、授权可写的 Obsidian 任务。可使用日常中英文短语表达完成或重开。
+In a BYOK-configured profile, submit `purpose: short_intent`, `allow_egress: true`, `delegation_id`, `object_id`, and `intent` to `POST /v1/workbench/byok/runs`. The first scope supports one selected, authorized, writable Obsidian task. Common short English and Chinese expressions can complete or reopen it.
 
-- 完成，例如 `Could you mark this task as done?`、`请把这项任务标记为已完成。`。
-- 重开，例如 `Please reopen this task.`、`请重新打开这个任务。`。
-- 上一候选文档中的两条合成英文短语仍然可用。
+- Complete, for example `Could you mark this task as done?` or `请把这项任务标记为已完成。`.
+- Reopen, for example `Please reopen this task.` or `请重新打开这个任务。`.
+- The two synthetic English examples from the previous candidate remain supported.
 
-宿主只接受能完整匹配受控动作句式的短表达，将它转换为固定的语义句，与当前 `open`／`done` 状态一并交给 Pi。Pi 返回 `complete`、`reopen` 或 `clarify`。外发请求不含原句、目标状态字段、任务标题、正文、路径或对象 ID。宿主校验模型回传动作与已识别的语义、当前授权及来源版本一致。没有唯一目标、关键事实不明、语义歧义、冲突、复合请求或附加内容时，返回 `needs_input`、问题和动作选项，来源写入为零。中文动作澄清可返回「完成选中的任务」「重开选中的任务」和「取消」。明确越权返回 403。
+The host accepts only a complete match for a bounded action phrase. It normalizes the phrase and sends that meaning with the current `open`/`done` state to Pi. Pi returns `complete`, `reopen`, or `clarify`. Outbound requests exclude the original phrasing, target-state field, title, body, path, and object ID. The host checks the returned action against the interpreted intent, authorization, and source revision. A missing target or key fact, ambiguity, contradiction, compound request, or extra content returns `needs_input`, a question and choices, and zero source writes. Localized choices include `完成选中的任务`, `重开选中的任务`, and `取消`. Explicit authorization violations return HTTP 403.
 
-轮询 `GET /v1/workbench/byok/runs/{id}`。成功的推理返回 `proposal_id`，审计段显示 Provider、endpoint、model、读取的 `state` 和批准的外发字段。推理成功只代表统一入口已经收到提案。使用 `GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}` 查阅持久化审计、动作、影响、摘要及逐项结果。
+Poll `GET /v1/workbench/byok/runs/{id}`. Successful inference returns `proposal_id`. The audit shows the provider, endpoint, model, state read, and approved outbound fields. Inference success means the operation control entry point received the proposal. Use `GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}` to see the durable audit, action, impact, digest, and item results.
 
-首次单对象可逆操作按 #302 低影响裁定执行。同一委托第二次写入先返回 `review`，宿主使用该提案的 `/decision` 确认。账本变化时用 `/revision` 取得新摘要再确认。逐项状态区分 `not_started`、`pending_verification`、`failed` 和 `succeeded`，其中 `succeeded` 表示来源已读回。现有 `/reconcile`、`/recovery` 和手工入口保持原语义。
+The first reversible, single-object action can execute under #302's low-impact rule. The second write in the same delegation enters `review` before a host decision via `/decision`. If the ledger changes, get a new digest via `/revision` before confirming. Item outcomes are `not_started`, `pending_verification`, `failed`, or `succeeded`. Success requires source readback. Existing `/reconcile`, `/recovery`, and manual entry points retain their semantics.
 
-## 独立合成验收
+## Independent synthetic acceptance
 
 ```sh
 export PATH=/opt/homebrew/opt/go/bin:$PATH GOTOOLCHAIN=local GOPROXY=off
@@ -25,20 +25,20 @@ APILOT_TEST_PI=1 go -C core test ./pkg/server -run '^TestWorkbenchBYOKUnixAPI$/^
 go -C core test -race ./pkg/services -run '^TestWorkbenchAgentControl(Vault|ConnectorPartial)$' -count=1 -v
 ```
 
-解析定向检查覆盖支持和拒绝句式。Unix API 定向检查使用真实 Pi、回环 TLS Provider 和隔离 Obsidian 笔记，验证中英文表达规范化后完成、重开及人工确认恢复，并独立读回原文件。缺目标、歧义、复合动作、附带私人正文和模型矛盾零写入。#302 定向检查覆盖过时审批、取消竞态、稳定请求 ID、重启恢复与部分成功读回。依赖 Go 1.27.4、Pi 0.84.1、Node 26.15.0，Pi 和 Node 使用 [BYOK 验收手册](../300-byok-core/quickstart.md)的固定路径。
+Grammar tests cover supported and refused phrases. The Unix API fixture uses real Pi, a loopback TLS provider, and an isolated Obsidian note. It checks normalized English and Chinese completion and reopening, reviewed recovery, and independent disk readback. Missing targets, ambiguity, compound actions, private text, and contradictory model results produce zero writes. #302 tests cover stale approval, cancellation races, stable request IDs, restart recovery, and partial success. Bare Go tests use the pinned Pi and Node described in the [BYOK guide](../300-byok-core/quickstart.md). The packaged arm64 App uses its bundled runtime.
 
-## Captain 无窗口 DeepSeek 路径
+## Windowless live DeepSeek verification
 
-1. 从组合候选构建并使用现有 `apilot-app --serve`，给 `APILOT_DATA_DIR` 一个新的私有 profile。沿用 [BYOK 验收手册](../300-byok-core/quickstart.md)的 Unix socket 定位和无回显凭据注入。真实 Provider 只在这一步由 Captain 授权配置。
-2. 另开终端执行 `python3 docs/specs/301-short-intent/obsidian_fixture.py`，只在新建临时目录生成一条合成 Markdown 任务和回环 TLS 桥接。需要系统 Python 3 和 `/usr/bin/openssl`。保持该进程运行。输出的 `connection_file` 只含合成桥接配置，`note` 是独立读回路径。
-3. 将 `apilot_http_socket`、`connection_file`、`note` 设为上述路径。注册并选中合成任务。
+1. Start the candidate executable with `--serve` and a new private `APILOT_DATA_DIR`. Use the [BYOK guide](../300-byok-core/quickstart.md) to locate the socket and enter the approved real-provider test credential without echo.
+2. Run `python3 docs/specs/301-short-intent/obsidian_fixture.py` in a separate terminal. It creates one synthetic Markdown task and a loopback TLS bridge in a new temporary directory. It needs Python 3 and `/usr/bin/openssl`. Keep it running. Its `connection_file` contains synthetic bridge configuration and `note` locates the independent source readback.
+3. Set `apilot_http_socket`, `connection_file`, and `note` to those paths. Register and select the synthetic task.
 
 ```sh
 api="http://apilot/v1/workbench"
 conn_id=$(curl -fsS --unix-socket "$apilot_http_socket" -X PUT \
   -H 'Content-Type: application/json' --data-binary "@$connection_file" "$api/connections" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
-# 等该连接同步完成并核对只有一条合成任务。
+# Wait until the connection has synced and exposes one synthetic task.
 object_id=
 for attempt in $(seq 1 30); do
   object_id=$(curl -fsS --unix-socket "$apilot_http_socket" "$api/tasks?connection=$conn_id" \
@@ -52,17 +52,38 @@ delegation_id=$(printf '{"object_ids":["%s"]}' "$object_id" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 ```
 
-4. 明确发送第一条合成意图。
+4. Explicitly send the first synthetic intent.
 
 ```sh
 run_id=$(printf '{"purpose":"short_intent","allow_egress":true,"delegation_id":"%s","object_id":"%s","intent":"Could you mark this task as done?"}' "$delegation_id" "$object_id" \
   | curl -fsS --unix-socket "$apilot_http_socket" -H 'Content-Type: application/json' --data-binary @- "$api/byok/runs" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 curl -fsS --unix-socket "$apilot_http_socket" "$api/byok/runs/$run_id"
-# 推理成功后，将响应中的 proposal_id 设为 proposal_id。
+# After inference succeeds, set proposal_id from the response.
 curl -fsS --unix-socket "$apilot_http_socket" "$api/agent-delegations/$delegation_id/proposals/$proposal_id"
 cat "$note"
 ```
 
-5. 如获准验证第二条，复用委托与对象，发送 `Please reopen this task.` 或 `请重新打开这个任务。`。检查待审提案和完成态笔记后，从宿主明确提交 `POST .../proposals/{id}/decision`，请求为 `{"digest":"<当前摘要>","approve":true}`。轮询回执并检查笔记重开。如需在合成 vault 内验证恢复，用该逐项回执的 `request_id` 和新的 `recovery_id` 调用 `/recovery`，再确认返回的恢复提案。遇到 `review_stale` 时先用 `/revision` 提交旧摘要及保留的 `actions`，再用新摘要确认。
-6. 保存脱敏审计和回执、候选提交及时间。清除隔离 profile 的 BYOK 配置后关闭宿主和夹具。夹具正常结束时移除临时 vault。
+5. If a second action is authorized, reuse the delegation and object and send `Please reopen this task.` or `请重新打开这个任务。`. Inspect the proposal and completed note before calling `POST .../proposals/{id}/decision` with `{"digest":"<current digest>","approve":true}`. Poll the receipt and check that the note reopened. To test recovery in the fixture vault, pass the item's `request_id` and a new `recovery_id` to `/recovery` and confirm the returned proposal. If `review_stale` is true, first send the old digest and retained `actions` to `/revision`, then confirm the new digest.
+6. Record redacted audit and receipts, the candidate commit, and the time. Clear the isolated profile's BYOK configuration before stopping both processes. A normal fixture shutdown removes the temporary vault.
+
+## macOS Workbench replay
+
+Run `make dev-test SCENE=workbench-delegation` in the candidate checkout. The selector is `^TestDevWorkbenchDelegation`. Use `make dev SCENE=workbench-delegation` interactively. Set `APILOT_DEV_LANGUAGE=en` or `zh-Hans` for the preferred language. This in-memory fixture simulates one authorized Obsidian task and redacted provider state. No credential is required.
+
+1. Open provider settings in the status bar. Enter `Fixture Provider`, `https://provider.example/v1`, and `fixture-model`, then save and test the connection.
+2. Select **Delegate task** using the sparkles button in the task detail or the command palette. Send `Update this task.` and observe the clarification choices and unchanged source state. **Complete task** fills the draft. Send it explicitly and check completion readback.
+3. In the same delegation, send `Please reopen this task.` or `请重开这项任务。`. Inspect the two-write cumulative scope and the still-complete source. Cancel and check the state again. Resend, confirm, and inspect reopening readback. **Propose recovery** opens a new review.
+4. Escape dismisses the active settings dialog or delegation panel. Hiding a panel keeps that window's delegation. **Cancel proposal** is a separate action. Use the settings delete action and its secondary confirmation to clear configuration.
+
+Build and verify the signature using the existing MyGo packaging chain and the configured Go module source or cache.
+
+```sh
+export PATH=/opt/homebrew/opt/go/bin:$PATH GOTOOLCHAIN=local
+make check-workbench dev-test SCENE=workbench-delegation
+make MYGO_BUILD_FLAGS='-skip-dmg -skip-notarize' app
+codesign --verify --deep --strict build/darwin-arm64/Apilot.app
+make VERIFY_SKIP_BUILD=1 verify-ui verify-lifecycle
+```
+
+For live desktop verification, use the same disposable profile and synthetic Obsidian fixture as above. Launch `build/darwin-arm64/Apilot.app/Contents/MacOS/Apilot --workbench --language en` with that profile and trigger each step in the UI. The authorized reviewer configures the test provider through the controlled path or reuses the isolated setup. Compare the UI outcome with the fixture note. Runtime diagnostics are available from the status bar. The signed arm64 App carries Pi 0.84.1 and does not depend on a separate Node or Pi installation.

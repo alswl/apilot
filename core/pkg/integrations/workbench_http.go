@@ -37,7 +37,8 @@ func CallWorkbenchHTTPContext(ctx context.Context, socket, method string, params
 		timeout = 20 * time.Second
 	case "workbench.github.repository.list", "workbench.github.review.list":
 		timeout = 35 * time.Second
-	case "workbench.operation.reconcile", "workbench.operation.submit", "workbench.task.detail", "workbench.task.edit-metadata", "workbench.scope.edit-metadata", "workbench.scope.fields", "workbench.scope.mapping", "workbench.scope.mapping.preview", "workbench.scope.mapping.save":
+	case "workbench.agent.decide", "workbench.agent.revise", "workbench.agent.reconcile", "workbench.agent.recover",
+		"workbench.operation.reconcile", "workbench.operation.submit", "workbench.task.detail", "workbench.task.edit-metadata", "workbench.scope.edit-metadata", "workbench.scope.fields", "workbench.scope.mapping", "workbench.scope.mapping.preview", "workbench.scope.mapping.save":
 		timeout = 35 * time.Second
 	case "workbench.task.create", "workbench.task.complete", "workbench.task.reopen":
 		timeout = 25 * time.Second
@@ -100,12 +101,44 @@ func requestWorkbenchHTTP(ctx context.Context, client *Client, method string, pa
 		return client.StartGitHubAuthorization(ctx)
 	case "workbench.github.review.list":
 		return client.ListGitHubReviewRequests(ctx)
+	case "workbench.byok.status":
+		return client.GetWorkbenchBYOKConfig(ctx)
+	case "workbench.byok.clear":
+		return client.ClearWorkbenchBYOKConfig(ctx)
 	}
 	input, err := json.Marshal(params)
 	if err != nil {
 		return nil, common.Err("INVALID_ARGUMENT", "Invalid workbench request")
 	}
 	switch method {
+	case "workbench.byok.save":
+		return client.SaveWorkbenchBYOKConfigWithBody(ctx, "application/json", bytes.NewReader(input))
+	case "workbench.byok.start":
+		return client.StartWorkbenchBYOKRunWithBody(ctx, "application/json", bytes.NewReader(input))
+	case "workbench.agent.create":
+		return client.CreateWorkbenchAgentDelegationWithBody(ctx, "application/json", bytes.NewReader(input))
+	case "workbench.agent.show", "workbench.agent.decide", "workbench.agent.revise", "workbench.agent.reconcile", "workbench.agent.recover":
+		var in struct {
+			Delegation string          `json:"delegation"`
+			Proposal   string          `json:"proposal"`
+			Body       json.RawMessage `json:"body"`
+		}
+		if json.Unmarshal(input, &in) != nil || in.Delegation == "" || in.Proposal == "" {
+			return nil, common.Err("INVALID_ARGUMENT", "Delegation and proposal IDs are required")
+		}
+		const contentType = "application/json"
+		switch method {
+		case "workbench.agent.show":
+			return client.GetWorkbenchAgentProposal(ctx, in.Delegation, in.Proposal)
+		case "workbench.agent.decide":
+			return client.DecideWorkbenchAgentProposalWithBody(ctx, in.Delegation, in.Proposal, contentType, bytes.NewReader(in.Body))
+		case "workbench.agent.revise":
+			return client.ReviseWorkbenchAgentProposalWithBody(ctx, in.Delegation, in.Proposal, contentType, bytes.NewReader(in.Body))
+		case "workbench.agent.recover":
+			return client.RecoverWorkbenchAgentItemWithBody(ctx, in.Delegation, in.Proposal, contentType, bytes.NewReader(in.Body))
+		default:
+			return client.ReconcileWorkbenchAgentProposal(ctx, in.Delegation, in.Proposal)
+		}
 	case "workbench.connector.login":
 		var in StartWorkbenchConnectorAuthorizationJSONRequestBody
 		if json.Unmarshal(input, &in) != nil || in.ConnectorId == "" {
@@ -290,6 +323,10 @@ func requestWorkbenchHTTP(ctx context.Context, client *Client, method string, pa
 		return nil, common.Err("INVALID_ARGUMENT", "A workbench ID is required")
 	}
 	switch method {
+	case "workbench.byok.run":
+		return client.GetWorkbenchBYOKRun(ctx, p.ID)
+	case "workbench.byok.cancel":
+		return client.CancelWorkbenchBYOKRun(ctx, p.ID)
 	case "workbench.operation.show":
 		return client.GetWorkbenchTaskOperation(ctx, p.ID)
 	case "workbench.operation.reconcile":
