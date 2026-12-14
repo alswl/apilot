@@ -117,13 +117,25 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Now uses a desktop-only route covered by the Workbench HTTP lifecycle test.
-	const desktopOperation = "operationId: listGitHubReviewRequests\n"
-	if !bytes.Contains(schema, []byte(desktopOperation)) {
-		t.Fatal("Now review requests route is missing from OpenAPI")
+	// These routes are used by the desktop or trusted host API. The agent
+	// control capability is in-process and does not use the CLI transport.
+	hostOperations := []string{
+		"listGitHubReviewRequests",
+		"createWorkbenchAgentDelegation",
+		"proposeWorkbenchAgentControl",
+		"getWorkbenchAgentProposal",
+		"decideWorkbenchAgentProposal",
+		"reviseWorkbenchAgentProposal",
+		"reconcileWorkbenchAgentProposal",
+		"recoverWorkbenchAgentItem",
 	}
-	if count := bytes.Count(schema, []byte("operationId: ")); count != len(cases)+1 {
-		t.Fatalf("OpenAPI lists %d operations; CLI suite covers %d plus the desktop route", count, len(cases))
+	for _, operation := range hostOperations {
+		if !bytes.Contains(schema, []byte("operationId: "+operation+"\n")) {
+			t.Fatalf("host operation missing from OpenAPI: %s", operation)
+		}
+	}
+	if count := bytes.Count(schema, []byte("operationId: ")); count != len(cases)+len(hostOperations) {
+		t.Fatalf("OpenAPI lists %d operations; expected %d CLI operations and %d host operations", count, len(cases), len(hostOperations))
 	}
 	for _, tc := range cases {
 		if !bytes.Contains(schema, []byte("operationId: "+tc.operation+"\n")) {

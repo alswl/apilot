@@ -35,6 +35,24 @@ func (e FieldCatalogCatalogStatus) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchAgentStateActionState.
+const (
+	WorkbenchAgentStateActionStateDone WorkbenchAgentStateActionState = "done"
+	WorkbenchAgentStateActionStateOpen WorkbenchAgentStateActionState = "open"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchAgentStateActionState enum.
+func (e WorkbenchAgentStateActionState) Valid() bool {
+	switch e {
+	case WorkbenchAgentStateActionStateDone:
+		return true
+	case WorkbenchAgentStateActionStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkbenchAttemptCoverage.
 const (
 	WorkbenchAttemptCoverageComplete   WorkbenchAttemptCoverage = "complete"
@@ -352,25 +370,25 @@ func (e ListWorkbenchTasksParamsSort) Valid() bool {
 
 // Defines values for ListWorkbenchTasksParamsState.
 const (
-	Cancelled  ListWorkbenchTasksParamsState = "cancelled"
-	Done       ListWorkbenchTasksParamsState = "done"
-	InProgress ListWorkbenchTasksParamsState = "in_progress"
-	Open       ListWorkbenchTasksParamsState = "open"
-	Unknown    ListWorkbenchTasksParamsState = "unknown"
+	ListWorkbenchTasksParamsStateCancelled  ListWorkbenchTasksParamsState = "cancelled"
+	ListWorkbenchTasksParamsStateDone       ListWorkbenchTasksParamsState = "done"
+	ListWorkbenchTasksParamsStateInProgress ListWorkbenchTasksParamsState = "in_progress"
+	ListWorkbenchTasksParamsStateOpen       ListWorkbenchTasksParamsState = "open"
+	ListWorkbenchTasksParamsStateUnknown    ListWorkbenchTasksParamsState = "unknown"
 )
 
 // Valid indicates whether the value is a known member of the ListWorkbenchTasksParamsState enum.
 func (e ListWorkbenchTasksParamsState) Valid() bool {
 	switch e {
-	case Cancelled:
+	case ListWorkbenchTasksParamsStateCancelled:
 		return true
-	case Done:
+	case ListWorkbenchTasksParamsStateDone:
 		return true
-	case InProgress:
+	case ListWorkbenchTasksParamsStateInProgress:
 		return true
-	case Open:
+	case ListWorkbenchTasksParamsStateOpen:
 		return true
-	case Unknown:
+	case ListWorkbenchTasksParamsStateUnknown:
 		return true
 	default:
 		return false
@@ -576,6 +594,112 @@ type StateAction struct {
 	Label    string             `json:"label"`
 	Required *[]FieldDefinition `json:"required,omitempty"`
 }
+
+// WorkbenchAgentControlItem defines model for WorkbenchAgentControlItem.
+type WorkbenchAgentControlItem struct {
+	Action               WorkbenchAgentStateAction `json:"action"`
+	AuthorizationVersion *string                   `json:"authorization_version,omitempty"`
+	Before               string                    `json:"before"`
+	ConnectionId         string                    `json:"connection_id"`
+	ConnectionVersion    int64                     `json:"connection_version"`
+	Failure              *string                   `json:"failure,omitempty"`
+	MappingRevision      *int64                    `json:"mapping_revision,omitempty"`
+	RequestId            string                    `json:"request_id"`
+	Reversible           bool                      `json:"reversible"`
+	SourceKind           string                    `json:"source_kind"`
+	TargetVersion        string                    `json:"target_version"`
+}
+
+// WorkbenchAgentControlOutcome defines model for WorkbenchAgentControlOutcome.
+type WorkbenchAgentControlOutcome struct {
+	Phase     *string `json:"phase,omitempty"`
+	RequestId string  `json:"request_id"`
+	Status    string  `json:"status"`
+}
+
+// WorkbenchAgentControlProposal defines model for WorkbenchAgentControlProposal.
+type WorkbenchAgentControlProposal struct {
+	CumulativeWrites int64                        `json:"cumulative_writes"`
+	DecidedAt        *time.Time                   `json:"decided_at,omitempty"`
+	Decision         *string                      `json:"decision,omitempty"`
+	Digest           string                       `json:"digest"`
+	ExpiresAt        time.Time                    `json:"expires_at"`
+	Id               string                       `json:"id"`
+	Impact           string                       `json:"impact"`
+	Items            *[]WorkbenchAgentControlItem `json:"items"`
+	Reason           *string                      `json:"reason,omitempty"`
+	ReviewScope      *string                      `json:"review_scope,omitempty"`
+	ReviewStale      *bool                        `json:"review_stale,omitempty"`
+	Revision         int64                        `json:"revision"`
+	Status           string                       `json:"status"`
+}
+
+// WorkbenchAgentControlResult defines model for WorkbenchAgentControlResult.
+type WorkbenchAgentControlResult struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentControlResult.json
+	Schema   *string                         `json:"$schema,omitempty"`
+	Outcomes *[]WorkbenchAgentControlOutcome `json:"outcomes"`
+	Proposal WorkbenchAgentControlProposal   `json:"proposal"`
+}
+
+// WorkbenchAgentDecisionInputBody defines model for WorkbenchAgentDecisionInputBody.
+type WorkbenchAgentDecisionInputBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentDecisionInputBody.json
+	Schema  *string `json:"$schema,omitempty"`
+	Approve bool    `json:"approve"`
+	Digest  string  `json:"digest"`
+}
+
+// WorkbenchAgentDelegationInput defines model for WorkbenchAgentDelegationInput.
+type WorkbenchAgentDelegationInput struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentDelegationInput.json
+	Schema    *string   `json:"$schema,omitempty"`
+	ObjectIds *[]string `json:"object_ids"`
+}
+
+// WorkbenchAgentProposalInputBody defines model for WorkbenchAgentProposalInputBody.
+type WorkbenchAgentProposalInputBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentProposalInputBody.json
+	Schema  *string                      `json:"$schema,omitempty"`
+	Actions *[]WorkbenchAgentStateAction `json:"actions"`
+}
+
+// WorkbenchAgentRecoveryInputBody defines model for WorkbenchAgentRecoveryInputBody.
+type WorkbenchAgentRecoveryInputBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentRecoveryInputBody.json
+	Schema     *string `json:"$schema,omitempty"`
+	RecoveryId string  `json:"recovery_id"`
+	RequestId  string  `json:"request_id"`
+}
+
+// WorkbenchAgentRevisionInputBody defines model for WorkbenchAgentRevisionInputBody.
+type WorkbenchAgentRevisionInputBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAgentRevisionInputBody.json
+	Schema  *string                      `json:"$schema,omitempty"`
+	Actions *[]WorkbenchAgentStateAction `json:"actions"`
+	Digest  string                       `json:"digest"`
+}
+
+// WorkbenchAgentStateAction defines model for WorkbenchAgentStateAction.
+type WorkbenchAgentStateAction struct {
+	ObjectId string                         `json:"object_id"`
+	State    WorkbenchAgentStateActionState `json:"state"`
+}
+
+// WorkbenchAgentStateActionState defines model for WorkbenchAgentStateAction.State.
+type WorkbenchAgentStateActionState string
 
 // WorkbenchAnnotation defines model for WorkbenchAnnotation.
 type WorkbenchAnnotation struct {
@@ -1531,14 +1655,15 @@ type WorkbenchTaskReceipt struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchTaskReceipt.json
-	Schema         *string                 `json:"$schema,omitempty"`
-	Conflict       *WorkbenchFieldConflict `json:"conflict,omitempty"`
-	ConnectionId   string                  `json:"connection_id"`
-	Evidence       *MutationEvidence       `json:"evidence,omitempty"`
-	Reason         *string                 `json:"reason,omitempty"`
-	RequestId      string                  `json:"request_id"`
-	SourceObjectId *string                 `json:"source_object_id,omitempty"`
-	SyncState      string                  `json:"sync_state"`
+	Schema                *string                 `json:"$schema,omitempty"`
+	Conflict              *WorkbenchFieldConflict `json:"conflict,omitempty"`
+	ConnectionId          string                  `json:"connection_id"`
+	Evidence              *MutationEvidence       `json:"evidence,omitempty"`
+	Reason                *string                 `json:"reason,omitempty"`
+	RequestId             string                  `json:"request_id"`
+	SourceObjectId        *string                 `json:"source_object_id,omitempty"`
+	SyncState             string                  `json:"sync_state"`
+	VerifiedTargetVersion *string                 `json:"verified_target_version,omitempty"`
 }
 
 // WorkbenchTaskResource defines model for WorkbenchTaskResource.
@@ -1689,6 +1814,21 @@ type GetWorkbenchTaskDetailParams struct {
 // GetWorkbenchTaskDetailParamsSegment defines parameters for GetWorkbenchTaskDetail.
 type GetWorkbenchTaskDetailParamsSegment string
 
+// CreateWorkbenchAgentDelegationJSONRequestBody defines body for CreateWorkbenchAgentDelegation for application/json ContentType.
+type CreateWorkbenchAgentDelegationJSONRequestBody = WorkbenchAgentDelegationInput
+
+// ProposeWorkbenchAgentControlJSONRequestBody defines body for ProposeWorkbenchAgentControl for application/json ContentType.
+type ProposeWorkbenchAgentControlJSONRequestBody = WorkbenchAgentProposalInputBody
+
+// DecideWorkbenchAgentProposalJSONRequestBody defines body for DecideWorkbenchAgentProposal for application/json ContentType.
+type DecideWorkbenchAgentProposalJSONRequestBody = WorkbenchAgentDecisionInputBody
+
+// RecoverWorkbenchAgentItemJSONRequestBody defines body for RecoverWorkbenchAgentItem for application/json ContentType.
+type RecoverWorkbenchAgentItemJSONRequestBody = WorkbenchAgentRecoveryInputBody
+
+// ReviseWorkbenchAgentProposalJSONRequestBody defines body for ReviseWorkbenchAgentProposal for application/json ContentType.
+type ReviseWorkbenchAgentProposalJSONRequestBody = WorkbenchAgentRevisionInputBody
+
 // SaveWorkbenchConnectionJSONRequestBody defines body for SaveWorkbenchConnection for application/json ContentType.
 type SaveWorkbenchConnectionJSONRequestBody = WorkbenchConnectionInput
 
@@ -1823,6 +1963,86 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /ready (the `Ready` operationId).
 	Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkbenchAgentDelegationWithBody Authorize a bounded task delegation
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+	CreateWorkbenchAgentDelegationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkbenchAgentDelegation Authorize a bounded task delegation
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+	CreateWorkbenchAgentDelegation(ctx context.Context, body CreateWorkbenchAgentDelegationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchAgentProposal Read a proposal and per-item outcomes
+	//
+	// Corresponds with GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `GetWorkbenchAgentProposal` operationId).
+	GetWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProposeWorkbenchAgentControlWithBody Submit a typed proposal in a delegation
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+	ProposeWorkbenchAgentControlWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ProposeWorkbenchAgentControl Submit a typed proposal in a delegation
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+	ProposeWorkbenchAgentControl(ctx context.Context, delegationId string, proposalId string, body ProposeWorkbenchAgentControlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideWorkbenchAgentProposalWithBody Confirm or cancel a reviewed proposal
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+	DecideWorkbenchAgentProposalWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DecideWorkbenchAgentProposal Confirm or cancel a reviewed proposal
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+	DecideWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body DecideWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReconcileWorkbenchAgentProposal Read back uncertain proposal items
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/reconcile (the `ReconcileWorkbenchAgentProposal` operationId).
+	ReconcileWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecoverWorkbenchAgentItemWithBody Draft a recovery proposal for a verified item
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+	RecoverWorkbenchAgentItemWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecoverWorkbenchAgentItem Draft a recovery proposal for a verified item
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+	RecoverWorkbenchAgentItem(ctx context.Context, delegationId string, proposalId string, body RecoverWorkbenchAgentItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReviseWorkbenchAgentProposalWithBody Refresh or narrow a proposal and require new review
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+	ReviseWorkbenchAgentProposalWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReviseWorkbenchAgentProposal Refresh or narrow a proposal and require new review
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+	ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkbenchConnections List connections and latest sync attempts
 	//
@@ -2283,6 +2503,206 @@ func (c *Client) Health(ctx context.Context, reqEditors ...RequestEditorFn) (*ht
 // Corresponds with GET /ready (the `Ready` operationId).
 func (c *Client) Ready(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReadyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkbenchAgentDelegationWithBody Authorize a bounded task delegation
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+func (c *Client) CreateWorkbenchAgentDelegationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkbenchAgentDelegationRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkbenchAgentDelegation Authorize a bounded task delegation
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+func (c *Client) CreateWorkbenchAgentDelegation(ctx context.Context, body CreateWorkbenchAgentDelegationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkbenchAgentDelegationRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchAgentProposal Read a proposal and per-item outcomes
+//
+// Corresponds with GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `GetWorkbenchAgentProposal` operationId).
+func (c *Client) GetWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProposeWorkbenchAgentControlWithBody Submit a typed proposal in a delegation
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+func (c *Client) ProposeWorkbenchAgentControlWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProposeWorkbenchAgentControlRequestWithBody(c.Server, delegationId, proposalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ProposeWorkbenchAgentControl Submit a typed proposal in a delegation
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+func (c *Client) ProposeWorkbenchAgentControl(ctx context.Context, delegationId string, proposalId string, body ProposeWorkbenchAgentControlJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewProposeWorkbenchAgentControlRequest(c.Server, delegationId, proposalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideWorkbenchAgentProposalWithBody Confirm or cancel a reviewed proposal
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+func (c *Client) DecideWorkbenchAgentProposalWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideWorkbenchAgentProposalRequestWithBody(c.Server, delegationId, proposalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DecideWorkbenchAgentProposal Confirm or cancel a reviewed proposal
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+func (c *Client) DecideWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body DecideWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDecideWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReconcileWorkbenchAgentProposal Read back uncertain proposal items
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/reconcile (the `ReconcileWorkbenchAgentProposal` operationId).
+func (c *Client) ReconcileWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReconcileWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecoverWorkbenchAgentItemWithBody Draft a recovery proposal for a verified item
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+func (c *Client) RecoverWorkbenchAgentItemWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecoverWorkbenchAgentItemRequestWithBody(c.Server, delegationId, proposalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecoverWorkbenchAgentItem Draft a recovery proposal for a verified item
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+func (c *Client) RecoverWorkbenchAgentItem(ctx context.Context, delegationId string, proposalId string, body RecoverWorkbenchAgentItemJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecoverWorkbenchAgentItemRequest(c.Server, delegationId, proposalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReviseWorkbenchAgentProposalWithBody Refresh or narrow a proposal and require new review
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+func (c *Client) ReviseWorkbenchAgentProposalWithBody(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReviseWorkbenchAgentProposalRequestWithBody(c.Server, delegationId, proposalId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReviseWorkbenchAgentProposal Refresh or narrow a proposal and require new review
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+func (c *Client) ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReviseWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3521,6 +3941,344 @@ func NewReadyRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewCreateWorkbenchAgentDelegationRequest calls the generic CreateWorkbenchAgentDelegation builder with application/json body
+func NewCreateWorkbenchAgentDelegationRequest(server string, body CreateWorkbenchAgentDelegationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkbenchAgentDelegationRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateWorkbenchAgentDelegationRequestWithBody constructs an http.Request for the CreateWorkbenchAgentDelegation method, with any body, and a specified content type
+func NewCreateWorkbenchAgentDelegationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetWorkbenchAgentProposalRequest constructs an http.Request for the GetWorkbenchAgentProposal method
+func NewGetWorkbenchAgentProposalRequest(server string, delegationId string, proposalId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewProposeWorkbenchAgentControlRequest calls the generic ProposeWorkbenchAgentControl builder with application/json body
+func NewProposeWorkbenchAgentControlRequest(server string, delegationId string, proposalId string, body ProposeWorkbenchAgentControlJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewProposeWorkbenchAgentControlRequestWithBody(server, delegationId, proposalId, "application/json", bodyReader)
+}
+
+// NewProposeWorkbenchAgentControlRequestWithBody constructs an http.Request for the ProposeWorkbenchAgentControl method, with any body, and a specified content type
+func NewProposeWorkbenchAgentControlRequestWithBody(server string, delegationId string, proposalId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDecideWorkbenchAgentProposalRequest calls the generic DecideWorkbenchAgentProposal builder with application/json body
+func NewDecideWorkbenchAgentProposalRequest(server string, delegationId string, proposalId string, body DecideWorkbenchAgentProposalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewDecideWorkbenchAgentProposalRequestWithBody(server, delegationId, proposalId, "application/json", bodyReader)
+}
+
+// NewDecideWorkbenchAgentProposalRequestWithBody constructs an http.Request for the DecideWorkbenchAgentProposal method, with any body, and a specified content type
+func NewDecideWorkbenchAgentProposalRequestWithBody(server string, delegationId string, proposalId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s/decision", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReconcileWorkbenchAgentProposalRequest constructs an http.Request for the ReconcileWorkbenchAgentProposal method
+func NewReconcileWorkbenchAgentProposalRequest(server string, delegationId string, proposalId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s/reconcile", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRecoverWorkbenchAgentItemRequest calls the generic RecoverWorkbenchAgentItem builder with application/json body
+func NewRecoverWorkbenchAgentItemRequest(server string, delegationId string, proposalId string, body RecoverWorkbenchAgentItemJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRecoverWorkbenchAgentItemRequestWithBody(server, delegationId, proposalId, "application/json", bodyReader)
+}
+
+// NewRecoverWorkbenchAgentItemRequestWithBody constructs an http.Request for the RecoverWorkbenchAgentItem method, with any body, and a specified content type
+func NewRecoverWorkbenchAgentItemRequestWithBody(server string, delegationId string, proposalId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s/recovery", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReviseWorkbenchAgentProposalRequest calls the generic ReviseWorkbenchAgentProposal builder with application/json body
+func NewReviseWorkbenchAgentProposalRequest(server string, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReviseWorkbenchAgentProposalRequestWithBody(server, delegationId, proposalId, "application/json", bodyReader)
+}
+
+// NewReviseWorkbenchAgentProposalRequestWithBody constructs an http.Request for the ReviseWorkbenchAgentProposal method, with any body, and a specified content type
+func NewReviseWorkbenchAgentProposalRequestWithBody(server string, delegationId string, proposalId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "delegation_id", delegationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "proposal_id", proposalId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/agent-delegations/%s/proposals/%s/revision", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -6374,6 +7132,90 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /ready (the `Ready` operationId).
 	ReadyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ReadyResponse, error)
 
+	// CreateWorkbenchAgentDelegationWithBodyWithResponse Authorize a bounded task delegation
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+	CreateWorkbenchAgentDelegationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkbenchAgentDelegationResponse, error)
+
+	// CreateWorkbenchAgentDelegationWithResponse Authorize a bounded task delegation
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+	CreateWorkbenchAgentDelegationWithResponse(ctx context.Context, body CreateWorkbenchAgentDelegationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkbenchAgentDelegationResponse, error)
+
+	// GetWorkbenchAgentProposalWithResponse Read a proposal and per-item outcomes
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `GetWorkbenchAgentProposal` operationId).
+	GetWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*GetWorkbenchAgentProposalResponse, error)
+
+	// ProposeWorkbenchAgentControlWithBodyWithResponse Submit a typed proposal in a delegation
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+	ProposeWorkbenchAgentControlWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProposeWorkbenchAgentControlResponse, error)
+
+	// ProposeWorkbenchAgentControlWithResponse Submit a typed proposal in a delegation
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+	ProposeWorkbenchAgentControlWithResponse(ctx context.Context, delegationId string, proposalId string, body ProposeWorkbenchAgentControlJSONRequestBody, reqEditors ...RequestEditorFn) (*ProposeWorkbenchAgentControlResponse, error)
+
+	// DecideWorkbenchAgentProposalWithBodyWithResponse Confirm or cancel a reviewed proposal
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+	DecideWorkbenchAgentProposalWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideWorkbenchAgentProposalResponse, error)
+
+	// DecideWorkbenchAgentProposalWithResponse Confirm or cancel a reviewed proposal
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+	DecideWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body DecideWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideWorkbenchAgentProposalResponse, error)
+
+	// ReconcileWorkbenchAgentProposalWithResponse Read back uncertain proposal items
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/reconcile (the `ReconcileWorkbenchAgentProposal` operationId).
+	ReconcileWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*ReconcileWorkbenchAgentProposalResponse, error)
+
+	// RecoverWorkbenchAgentItemWithBodyWithResponse Draft a recovery proposal for a verified item
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+	RecoverWorkbenchAgentItemWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecoverWorkbenchAgentItemResponse, error)
+
+	// RecoverWorkbenchAgentItemWithResponse Draft a recovery proposal for a verified item
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+	RecoverWorkbenchAgentItemWithResponse(ctx context.Context, delegationId string, proposalId string, body RecoverWorkbenchAgentItemJSONRequestBody, reqEditors ...RequestEditorFn) (*RecoverWorkbenchAgentItemResponse, error)
+
+	// ReviseWorkbenchAgentProposalWithBodyWithResponse Refresh or narrow a proposal and require new review
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+	ReviseWorkbenchAgentProposalWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error)
+
+	// ReviseWorkbenchAgentProposalWithResponse Refresh or narrow a proposal and require new review
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+	ReviseWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error)
+
 	// ListWorkbenchConnectionsWithResponse List connections and latest sync attempts
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -6990,6 +7832,587 @@ func (r ReadyResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReadyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWorkbenchAgentDelegationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchResultID
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetJSON200() *WorkbenchResultID {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CreateWorkbenchAgentDelegationResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkbenchAgentDelegationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkbenchAgentDelegationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkbenchAgentDelegationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkbenchAgentDelegationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchAgentProposalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchAgentProposalResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchAgentProposalResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchAgentProposalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchAgentProposalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchAgentProposalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchAgentProposalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ProposeWorkbenchAgentControlResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ProposeWorkbenchAgentControlResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ProposeWorkbenchAgentControlResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ProposeWorkbenchAgentControlResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ProposeWorkbenchAgentControlResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ProposeWorkbenchAgentControlResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ProposeWorkbenchAgentControlResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DecideWorkbenchAgentProposalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DecideWorkbenchAgentProposalResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DecideWorkbenchAgentProposalResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DecideWorkbenchAgentProposalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DecideWorkbenchAgentProposalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DecideWorkbenchAgentProposalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DecideWorkbenchAgentProposalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReconcileWorkbenchAgentProposalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ReconcileWorkbenchAgentProposalResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ReconcileWorkbenchAgentProposalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReconcileWorkbenchAgentProposalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReconcileWorkbenchAgentProposalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReconcileWorkbenchAgentProposalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RecoverWorkbenchAgentItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RecoverWorkbenchAgentItemResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RecoverWorkbenchAgentItemResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r RecoverWorkbenchAgentItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RecoverWorkbenchAgentItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RecoverWorkbenchAgentItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RecoverWorkbenchAgentItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReviseWorkbenchAgentProposalResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAgentControlResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetJSON200() *WorkbenchAgentControlResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ReviseWorkbenchAgentProposalResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ReviseWorkbenchAgentProposalResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReviseWorkbenchAgentProposalResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReviseWorkbenchAgentProposalResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReviseWorkbenchAgentProposalResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11235,6 +12658,162 @@ func (c *ClientWithResponses) ReadyWithResponse(ctx context.Context, reqEditors 
 	return ParseReadyResponse(rsp)
 }
 
+// CreateWorkbenchAgentDelegationWithBodyWithResponse Authorize a bounded task delegation
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+func (c *ClientWithResponses) CreateWorkbenchAgentDelegationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkbenchAgentDelegationResponse, error) {
+	rsp, err := c.CreateWorkbenchAgentDelegationWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkbenchAgentDelegationResponse(rsp)
+}
+
+// CreateWorkbenchAgentDelegationWithResponse Authorize a bounded task delegation
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations (the `CreateWorkbenchAgentDelegation` operationId).
+func (c *ClientWithResponses) CreateWorkbenchAgentDelegationWithResponse(ctx context.Context, body CreateWorkbenchAgentDelegationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkbenchAgentDelegationResponse, error) {
+	rsp, err := c.CreateWorkbenchAgentDelegation(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkbenchAgentDelegationResponse(rsp)
+}
+
+// GetWorkbenchAgentProposalWithResponse Read a proposal and per-item outcomes
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `GetWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) GetWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*GetWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.GetWorkbenchAgentProposal(ctx, delegationId, proposalId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchAgentProposalResponse(rsp)
+}
+
+// ProposeWorkbenchAgentControlWithBodyWithResponse Submit a typed proposal in a delegation
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+func (c *ClientWithResponses) ProposeWorkbenchAgentControlWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ProposeWorkbenchAgentControlResponse, error) {
+	rsp, err := c.ProposeWorkbenchAgentControlWithBody(ctx, delegationId, proposalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProposeWorkbenchAgentControlResponse(rsp)
+}
+
+// ProposeWorkbenchAgentControlWithResponse Submit a typed proposal in a delegation
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id} (the `ProposeWorkbenchAgentControl` operationId).
+func (c *ClientWithResponses) ProposeWorkbenchAgentControlWithResponse(ctx context.Context, delegationId string, proposalId string, body ProposeWorkbenchAgentControlJSONRequestBody, reqEditors ...RequestEditorFn) (*ProposeWorkbenchAgentControlResponse, error) {
+	rsp, err := c.ProposeWorkbenchAgentControl(ctx, delegationId, proposalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseProposeWorkbenchAgentControlResponse(rsp)
+}
+
+// DecideWorkbenchAgentProposalWithBodyWithResponse Confirm or cancel a reviewed proposal
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) DecideWorkbenchAgentProposalWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*DecideWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.DecideWorkbenchAgentProposalWithBody(ctx, delegationId, proposalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideWorkbenchAgentProposalResponse(rsp)
+}
+
+// DecideWorkbenchAgentProposalWithResponse Confirm or cancel a reviewed proposal
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision (the `DecideWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) DecideWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body DecideWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*DecideWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.DecideWorkbenchAgentProposal(ctx, delegationId, proposalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDecideWorkbenchAgentProposalResponse(rsp)
+}
+
+// ReconcileWorkbenchAgentProposalWithResponse Read back uncertain proposal items
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/reconcile (the `ReconcileWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) ReconcileWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, reqEditors ...RequestEditorFn) (*ReconcileWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.ReconcileWorkbenchAgentProposal(ctx, delegationId, proposalId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReconcileWorkbenchAgentProposalResponse(rsp)
+}
+
+// RecoverWorkbenchAgentItemWithBodyWithResponse Draft a recovery proposal for a verified item
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+func (c *ClientWithResponses) RecoverWorkbenchAgentItemWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecoverWorkbenchAgentItemResponse, error) {
+	rsp, err := c.RecoverWorkbenchAgentItemWithBody(ctx, delegationId, proposalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecoverWorkbenchAgentItemResponse(rsp)
+}
+
+// RecoverWorkbenchAgentItemWithResponse Draft a recovery proposal for a verified item
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery (the `RecoverWorkbenchAgentItem` operationId).
+func (c *ClientWithResponses) RecoverWorkbenchAgentItemWithResponse(ctx context.Context, delegationId string, proposalId string, body RecoverWorkbenchAgentItemJSONRequestBody, reqEditors ...RequestEditorFn) (*RecoverWorkbenchAgentItemResponse, error) {
+	rsp, err := c.RecoverWorkbenchAgentItem(ctx, delegationId, proposalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecoverWorkbenchAgentItemResponse(rsp)
+}
+
+// ReviseWorkbenchAgentProposalWithBodyWithResponse Refresh or narrow a proposal and require new review
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) ReviseWorkbenchAgentProposalWithBodyWithResponse(ctx context.Context, delegationId string, proposalId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.ReviseWorkbenchAgentProposalWithBody(ctx, delegationId, proposalId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReviseWorkbenchAgentProposalResponse(rsp)
+}
+
+// ReviseWorkbenchAgentProposalWithResponse Refresh or narrow a proposal and require new review
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
+func (c *ClientWithResponses) ReviseWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error) {
+	rsp, err := c.ReviseWorkbenchAgentProposal(ctx, delegationId, proposalId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReviseWorkbenchAgentProposalResponse(rsp)
+}
+
 // ListWorkbenchConnectionsWithResponse List connections and latest sync attempts
 //
 // Returns a wrapper object for the known response body format(s).
@@ -12264,6 +13843,482 @@ func ParseReadyResponse(rsp *http.Response) (*ReadyResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkbenchAgentDelegationResponse parses an HTTP response from a CreateWorkbenchAgentDelegationWithResponse call
+func ParseCreateWorkbenchAgentDelegationResponse(rsp *http.Response) (*CreateWorkbenchAgentDelegationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkbenchAgentDelegationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchResultID
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchAgentProposalResponse parses an HTTP response from a GetWorkbenchAgentProposalWithResponse call
+func ParseGetWorkbenchAgentProposalResponse(rsp *http.Response) (*GetWorkbenchAgentProposalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchAgentProposalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseProposeWorkbenchAgentControlResponse parses an HTTP response from a ProposeWorkbenchAgentControlWithResponse call
+func ParseProposeWorkbenchAgentControlResponse(rsp *http.Response) (*ProposeWorkbenchAgentControlResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ProposeWorkbenchAgentControlResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDecideWorkbenchAgentProposalResponse parses an HTTP response from a DecideWorkbenchAgentProposalWithResponse call
+func ParseDecideWorkbenchAgentProposalResponse(rsp *http.Response) (*DecideWorkbenchAgentProposalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DecideWorkbenchAgentProposalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReconcileWorkbenchAgentProposalResponse parses an HTTP response from a ReconcileWorkbenchAgentProposalWithResponse call
+func ParseReconcileWorkbenchAgentProposalResponse(rsp *http.Response) (*ReconcileWorkbenchAgentProposalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReconcileWorkbenchAgentProposalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRecoverWorkbenchAgentItemResponse parses an HTTP response from a RecoverWorkbenchAgentItemWithResponse call
+func ParseRecoverWorkbenchAgentItemResponse(rsp *http.Response) (*RecoverWorkbenchAgentItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RecoverWorkbenchAgentItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReviseWorkbenchAgentProposalResponse parses an HTTP response from a ReviseWorkbenchAgentProposalWithResponse call
+func ParseReviseWorkbenchAgentProposalResponse(rsp *http.Response) (*ReviseWorkbenchAgentProposalResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReviseWorkbenchAgentProposalResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAgentControlResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
 
 	}
 

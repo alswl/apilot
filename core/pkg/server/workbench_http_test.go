@@ -590,4 +590,41 @@ func TestWorkbenchHTTPObsidianOperationReplay(t *testing.T) {
 	if err != nil || !strings.Contains(string(source), "- [x] Task") {
 		t.Fatalf("source: %q %v", source, err)
 	}
+	client, err := integrations.NewClientWithResponses("http://apilot", integrations.WithHTTPClient(agentControlSocketClient(t, config.HTTPSocketPath(dir))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects := []string{task.ID}
+	delegation, err := client.CreateWorkbenchAgentDelegationWithResponse(t.Context(), integrations.CreateWorkbenchAgentDelegationJSONRequestBody{ObjectIds: &objects})
+	if err != nil || delegation.JSON200 == nil {
+		t.Fatalf("agent delegation: %+v %v", delegation, err)
+	}
+	actions := []integrations.WorkbenchAgentStateAction{{ObjectId: task.ID, State: "open"}}
+	p, err := client.ProposeWorkbenchAgentControlWithResponse(t.Context(), delegation.JSON200.Id, "reopen", integrations.ProposeWorkbenchAgentControlJSONRequestBody{Actions: &actions})
+	if err != nil || p.JSON200 == nil || p.JSON200.Proposal.Impact != "low" {
+		t.Fatalf("agent proposal: %+v %v", p, err)
+	}
+	select {
+	case <-writeStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("agent-controlled source write did not start")
+	}
+	releaseWrite <- struct{}{}
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		result, err := client.GetWorkbenchAgentProposalWithResponse(t.Context(), delegation.JSON200.Id, "reopen")
+		if err != nil || result.JSON200 == nil {
+			t.Fatalf("agent result: %+v %v", result, err)
+		}
+		if outcomes := result.JSON200.Outcomes; outcomes != nil && len(*outcomes) == 1 && (*outcomes)[0].Status == "succeeded" {
+			data, err := os.ReadFile(note)
+			if err != nil || !strings.Contains(string(data), "- [ ] Task") {
+				t.Fatalf("independent agent readback: %q %v", data, err)
+			}
+			t.Log("generated Unix HTTP client submitted host-controlled reopen with independent vault readback")
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("agent-controlled operation did not confirm")
 }

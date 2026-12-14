@@ -42,6 +42,7 @@ type Service struct {
 	workbenchWatchWake    chan struct{}
 	readProgress          sync.Map // attempt ID to common.WorkbenchReadProgress
 	operationNotes        workbenchNoteGates
+	agentControlMu        sync.Mutex
 	connectorDetailReads  workbenchNoteGates
 	operationRunning      map[string]bool
 	githubRate            *integrations.WorkbenchGitHubRate
@@ -229,6 +230,10 @@ func NewWithWorkbenchDependencies(dir string, openStore func(string) (Store, err
 	if operations, ok := db.(workbenchTaskOperationStore); ok {
 		s.wg.Add(1)
 		go s.recoverWorkbenchOperations(operations)
+	}
+	if _, ok := db.(workbenchAgentControlStore); ok {
+		s.wg.Add(1)
+		go s.resumeWorkbenchAgentControl()
 	}
 	return s, nil
 }

@@ -307,6 +307,246 @@ components:
         - id
         - label
       type: object
+    WorkbenchAgentControlItem:
+      additionalProperties: false
+      properties:
+        action:
+          $ref: "#/components/schemas/WorkbenchAgentStateAction"
+        authorization_version:
+          type: string
+        before:
+          type: string
+        connection_id:
+          type: string
+        connection_version:
+          format: int64
+          type: integer
+        failure:
+          type: string
+        mapping_revision:
+          format: int64
+          type: integer
+        request_id:
+          type: string
+        reversible:
+          type: boolean
+        source_kind:
+          type: string
+        target_version:
+          type: string
+      required:
+        - action
+        - connection_id
+        - connection_version
+        - source_kind
+        - before
+        - target_version
+        - request_id
+        - reversible
+      type: object
+    WorkbenchAgentControlOutcome:
+      additionalProperties: false
+      properties:
+        phase:
+          type: string
+        request_id:
+          type: string
+        status:
+          type: string
+      required:
+        - request_id
+        - status
+      type: object
+    WorkbenchAgentControlProposal:
+      additionalProperties: false
+      properties:
+        cumulative_writes:
+          format: int64
+          type: integer
+        decided_at:
+          format: date-time
+          type: string
+        decision:
+          type: string
+        digest:
+          type: string
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        impact:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/WorkbenchAgentControlItem"
+          type:
+            - array
+            - "null"
+        reason:
+          type: string
+        review_scope:
+          type: string
+        review_stale:
+          type: boolean
+        revision:
+          format: int64
+          type: integer
+        status:
+          type: string
+      required:
+        - id
+        - revision
+        - digest
+        - status
+        - impact
+        - cumulative_writes
+        - items
+        - expires_at
+      type: object
+    WorkbenchAgentControlResult:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentControlResult.json
+          format: uri
+          readOnly: true
+          type: string
+        outcomes:
+          items:
+            $ref: "#/components/schemas/WorkbenchAgentControlOutcome"
+          type:
+            - array
+            - "null"
+        proposal:
+          $ref: "#/components/schemas/WorkbenchAgentControlProposal"
+      required:
+        - proposal
+        - outcomes
+      type: object
+    WorkbenchAgentDecisionInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentDecisionInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        approve:
+          type: boolean
+        digest:
+          minLength: 1
+          type: string
+      required:
+        - digest
+        - approve
+      type: object
+    WorkbenchAgentDelegationInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentDelegationInput.json
+          format: uri
+          readOnly: true
+          type: string
+        object_ids:
+          items:
+            type: string
+          maxItems: 16
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - object_ids
+      type: object
+    WorkbenchAgentProposalInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentProposalInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        actions:
+          items:
+            $ref: "#/components/schemas/WorkbenchAgentStateAction"
+          maxItems: 16
+          minItems: 1
+          type:
+            - array
+            - "null"
+      required:
+        - actions
+      type: object
+    WorkbenchAgentRecoveryInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentRecoveryInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        recovery_id:
+          maxLength: 128
+          minLength: 1
+          type: string
+        request_id:
+          minLength: 1
+          type: string
+      required:
+        - request_id
+        - recovery_id
+      type: object
+    WorkbenchAgentRevisionInputBody:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAgentRevisionInputBody.json
+          format: uri
+          readOnly: true
+          type: string
+        actions:
+          items:
+            $ref: "#/components/schemas/WorkbenchAgentStateAction"
+          maxItems: 16
+          minItems: 1
+          type:
+            - array
+            - "null"
+        digest:
+          minLength: 1
+          type: string
+      required:
+        - digest
+        - actions
+      type: object
+    WorkbenchAgentStateAction:
+      additionalProperties: false
+      properties:
+        object_id:
+          type: string
+        state:
+          enum:
+            - open
+            - done
+          type: string
+      required:
+        - object_id
+        - state
+      type: object
     WorkbenchAnnotation:
       additionalProperties: false
       properties:
@@ -2461,6 +2701,8 @@ components:
           type: string
         sync_state:
           type: string
+        verified_target_version:
+          type: string
       required:
         - request_id
         - connection_id
@@ -2598,6 +2840,444 @@ paths:
       summary: Check whether the workbench database is readable
       tags:
         - System
+  /v1/workbench/agent-delegations:
+    post:
+      operationId: createWorkbenchAgentDelegation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchAgentDelegationInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchResultID"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Authorize a bounded task delegation
+      tags:
+        - Agent control
+  /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}:
+    get:
+      operationId: getWorkbenchAgentProposal
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Read a proposal and per-item outcomes
+      tags:
+        - Agent control
+    put:
+      operationId: proposeWorkbenchAgentControl
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchAgentProposalInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Submit a typed proposal in a delegation
+      tags:
+        - Agent control
+  /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/decision:
+    post:
+      operationId: decideWorkbenchAgentProposal
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchAgentDecisionInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Confirm or cancel a reviewed proposal
+      tags:
+        - Agent control
+  /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/reconcile:
+    post:
+      operationId: reconcileWorkbenchAgentProposal
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Read back uncertain proposal items
+      tags:
+        - Agent control
+  /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/recovery:
+    post:
+      operationId: recoverWorkbenchAgentItem
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchAgentRecoveryInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Draft a recovery proposal for a verified item
+      tags:
+        - Agent control
+  /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision:
+    post:
+      operationId: reviseWorkbenchAgentProposal
+      parameters:
+        - in: path
+          name: delegation_id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: proposal_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchAgentRevisionInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAgentControlResult"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Refresh or narrow a proposal and require new review
+      tags:
+        - Agent control
   /v1/workbench/connections:
     get:
       operationId: listWorkbenchConnections
