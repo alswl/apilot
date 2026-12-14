@@ -128,6 +128,7 @@ func workbenchRouterWithEvents(s *services.Service, events *workbenchEvents) (ht
 	api := humachi.New(router, config)
 	registerWorkbenchHTTP(api, s)
 	registerWorkbenchAgentControl(api, s)
+	registerWorkbenchBYOK(api, s)
 	registerWorkbenchEventHTTP(router, api, events)
 	return router, api
 }
@@ -153,7 +154,7 @@ func (w *workbenchBufferedResponse) Write(data []byte) (int, error) {
 
 func redactWorkbenchConnectionErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPut || r.URL.Path != workbenchPath+"/connections" {
+		if r.Method != http.MethodPut || (r.URL.Path != workbenchPath+"/connections" && r.URL.Path != workbenchBYOKConfigPath) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -166,7 +167,23 @@ func redactWorkbenchConnectionErrors(next http.Handler) http.Handler {
 		if buffer.status >= 400 {
 			var value any
 			if json.Unmarshal(body, &value) == nil {
-				redactWorkbenchSecrets(value)
+				if r.URL.Path == workbenchBYOKConfigPath {
+					// Validation errors can echo malformed values. Configuration
+					// errors from the service use a fixed, secret-free detail.
+					if problem, ok := value.(map[string]any); ok {
+						delete(problem, "errors")
+						switch buffer.status {
+						case http.StatusConflict:
+							problem["detail"] = "Wait for or cancel the active inference before changing configuration"
+						case http.StatusServiceUnavailable:
+							problem["detail"] = "BYOK storage is unavailable"
+						default:
+							problem["detail"] = "Check the Provider endpoint, model and credential"
+						}
+					}
+				} else {
+					redactWorkbenchSecrets(value)
+				}
 				if clean, err := json.Marshal(value); err == nil {
 					body = clean
 					buffer.header.Del("Content-Length")

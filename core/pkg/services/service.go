@@ -43,6 +43,7 @@ type Service struct {
 	readProgress          sync.Map // attempt ID to common.WorkbenchReadProgress
 	operationNotes        workbenchNoteGates
 	agentControlMu        sync.Mutex
+	byok                  workbenchBYOKState
 	connectorDetailReads  workbenchNoteGates
 	operationRunning      map[string]bool
 	githubRate            *integrations.WorkbenchGitHubRate
@@ -108,6 +109,10 @@ type WorkbenchGitHubDependencies struct {
 
 // NewWithWorkbenchDependencies opens a service with optional GitHub adapters.
 func NewWithWorkbenchDependencies(dir string, openStore func(string) (Store, error), registry WorkbenchPluginRegistry, options ObsidianSyncOptions, github WorkbenchGitHubDependencies) (*Service, error) {
+	return NewWithWorkbenchBYOKDependencies(dir, openStore, registry, options, github, WorkbenchBYOKDependencies{})
+}
+
+func NewWithWorkbenchBYOKDependencies(dir string, openStore func(string) (Store, error), registry WorkbenchPluginRegistry, options ObsidianSyncOptions, github WorkbenchGitHubDependencies, byok WorkbenchBYOKDependencies) (*Service, error) {
 	if e := os.MkdirAll(dir, 0700); e != nil {
 		return nil, e
 	}
@@ -137,6 +142,7 @@ func NewWithWorkbenchDependencies(dir string, openStore func(string) (Store, err
 	s.githubAuthBaseURL = github.AuthURL
 	s.githubAppClientID = GitHubAppClientID
 	s.githubAppSlug = GitHubAppSlug
+	s.byok.dependencies = byok
 	s.githubRate = integrations.NewWorkbenchGitHubRate(4)
 	s.obsidianSync = options
 	s.lastError = options.Diagnostic

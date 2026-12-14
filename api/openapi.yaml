@@ -655,6 +655,111 @@ components:
         - updated
         - removed
       type: object
+    WorkbenchBYOKConfigInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchBYOKConfigInput.json
+          format: uri
+          readOnly: true
+          type: string
+        credential:
+          maxLength: 1024
+          type: string
+          writeOnly: true
+        endpoint:
+          maxLength: 128
+          type: string
+        model:
+          maxLength: 64
+          type: string
+      required:
+        - endpoint
+        - model
+      type: object
+    WorkbenchBYOKRun:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchBYOKRun.json
+          format: uri
+          readOnly: true
+          type: string
+        code:
+          type: string
+        id:
+          type: string
+        proposal_id:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - status
+      type: object
+    WorkbenchBYOKRunInput:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchBYOKRunInput.json
+          format: uri
+          readOnly: true
+          type: string
+        allow_egress:
+          type: boolean
+        delegation_id:
+          maxLength: 128
+          type: string
+        desired_state:
+          enum:
+            - open
+            - done
+          type: string
+        object_id:
+          maxLength: 128
+          type: string
+        purpose:
+          enum:
+            - connection_check
+            - task_state
+          type: string
+      required:
+        - purpose
+        - allow_egress
+      type: object
+    WorkbenchBYOKStatus:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchBYOKStatus.json
+          format: uri
+          readOnly: true
+          type: string
+        endpoint:
+          type: string
+        latest_run:
+          $ref: "#/components/schemas/WorkbenchBYOKRun"
+        model:
+          type: string
+        protocol:
+          type: string
+        provider:
+          type: string
+        state:
+          type: string
+      required:
+        - state
+        - provider
+        - protocol
+      type: object
     WorkbenchCapabilities:
       additionalProperties: false
       properties:
@@ -3278,6 +3383,245 @@ paths:
       summary: Refresh or narrow a proposal and require new review
       tags:
         - Agent control
+  /v1/workbench/byok/config:
+    delete:
+      operationId: clearWorkbenchBYOKConfig
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKStatus"
+          description: OK
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Remove the configured Provider credential
+      tags:
+        - BYOK
+    get:
+      operationId: getWorkbenchBYOKConfig
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKStatus"
+          description: OK
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Read redacted Provider configuration and inference status
+      tags:
+        - BYOK
+    put:
+      operationId: saveWorkbenchBYOKConfig
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchBYOKConfigInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKStatus"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Configure the approved Provider with a write-only credential
+      tags:
+        - BYOK
+  /v1/workbench/byok/runs:
+    post:
+      operationId: startWorkbenchBYOKRun
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkbenchBYOKRunInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKRun"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      summary: Explicitly start an approved Provider inference
+      tags:
+        - BYOK
+  /v1/workbench/byok/runs/{id}:
+    delete:
+      operationId: cancelWorkbenchBYOKRun
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKRun"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Cancel active inference
+      tags:
+        - BYOK
+    get:
+      operationId: getWorkbenchBYOKRun
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchBYOKRun"
+          description: OK
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Read bounded inference status
+      tags:
+        - BYOK
   /v1/workbench/connections:
     get:
       operationId: listWorkbenchConnections

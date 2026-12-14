@@ -75,7 +75,10 @@ var workbenchConnectorVerificationSchema string
 //go:embed migrations/021_workbench_agent_control.sql
 var workbenchAgentControlSchema string
 
-var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema, workbenchConnectorVerificationSchema, workbenchAgentControlSchema}
+//go:embed migrations/022_workbench_byok.sql
+var workbenchBYOKSchema string
+
+var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema, workbenchConnectorVerificationSchema, workbenchAgentControlSchema, workbenchBYOKSchema}
 
 type Store struct{ db *sql.DB }
 
