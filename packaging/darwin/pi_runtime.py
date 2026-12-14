@@ -62,7 +62,7 @@ def verify(runtime):
         path = runtime / name
         if path.is_symlink() or digest(path) != data["signed_sha256"][name]:
             raise ValueError(f"Pi binary changed: {name}")
-        subprocess.run(["/usr/bin/lipo", "-verify_arch", "arm64", path], check=True)
+        subprocess.run(["/usr/bin/lipo", path, "-verify_arch", "arm64"], check=True)
         subprocess.run(["/usr/bin/codesign", "--verify", "--strict", path], check=True)
     for name in NOTICES:
         if digest(runtime / name) != digest(HERE / "pi" / name):

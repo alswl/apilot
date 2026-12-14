@@ -116,6 +116,13 @@ jobs:
           go -C desktop vet ./...
           make race-ui
           go -C desktop test -tags apilot_mockup ./cmd/apilot-mockup
+      - name: Verify Pi development packaging on Xcode 16.4
+        if: steps.changes.outputs.pi_smoke == 'true'
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+        run: |
+          xcodebuild -version
+          make app MYGO_BUILD_FLAGS='-skip-dmg -skip-notarize'
       - name: Build and verify the master development package
         if: env.DEV_PACKAGE_REQUESTED == 'true'
         run: packaging/darwin/build-dev.sh

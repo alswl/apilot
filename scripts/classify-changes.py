@@ -16,6 +16,15 @@ def requires_full(paths, event, baseline_available):
         and PurePosixPath(path).suffix.lower() in DOC_SUFFIXES
     ) for path in paths)
 
+def requires_pi_smoke(paths, event, baseline_available):
+    if event != 'pull_request':
+        return False
+    return not baseline_available or any(
+        path in {'packaging/darwin/pi_runtime.py', 'packaging/darwin/finalize-connectors.py', 'scripts/verify-built-app.py'}
+        or path.startswith('packaging/darwin/pi/')
+        for path in paths
+    )
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--event', default=os.environ.get('GITHUB_EVENT_NAME', ''))
@@ -35,7 +44,8 @@ def main():
         except subprocess.CalledProcessError:
             pass
     full = requires_full(paths, event, valid)
-    result = f'full={str(full).lower()}\n'
+    pi_smoke = requires_pi_smoke(paths, event, valid)
+    result = f'full={str(full).lower()}\npi_smoke={str(pi_smoke).lower()}\n'
     print(result, end='')
     if output := os.environ.get('GITHUB_OUTPUT'):
         with open(output, 'a') as f:
