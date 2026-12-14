@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,8 +80,15 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	const customHost = "inference.example"
 	const customPath = "/tenant/openai/v1/chat/completions"
 	const customModel = "organization/vendor-chat-2"
+	const completeIntent = "The work is finished; update this task."
+	const reopenIntent = "There is still work left; update this task."
+	const completePrompt = "Current task state: open\nUser intent: " + completeIntent
+	const reopenPrompt = "Current task state: done\nUser intent: " + reopenIntent
+	const noChangePrompt = "Current task state: open\nUser intent: " + reopenIntent
+	const conflictingKey = "synthetic-conflicting-intent"
+
 	markers := []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token",
-		invalidOutputKey, customKey, customRejected, customRedirect, normalReply, emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey}
+		invalidOutputKey, customKey, customRejected, customRedirect, normalReply, emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey, conflictingKey}
 	observed := make(chan string, 8)
 	type providerRequest struct {
 		Model               string                              `json:"model"`
@@ -152,10 +161,23 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 			done = false
 		case "Bearer " + lengthStopKey:
 			finish = "length"
+		case "Bearer " + conflictingKey:
+			if prompt != completePrompt {
+				t.Error("missing selected short intent on Provider request")
+			}
+			response = "reopen"
 		case "Bearer " + validKey, "Bearer " + customKey:
-			if prompt == "Current state: open. Requested state: done." {
+			switch prompt {
+			case completePrompt:
+				response = "complete"
+			case reopenPrompt:
+				response = "reopen"
+			case noChangePrompt:
+				response = "clarify"
+			case "Current state: open. Requested state: done.":
 				response = "done"
-			} else if prompt != probePrompt {
+			case probePrompt:
+			default:
 				t.Error("fixture received unapproved task data")
 				w.WriteHeader(400)
 				return
@@ -237,6 +259,9 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 			t.Fatalf("%s %s: status %d want %d read=%v", method, path, res.StatusCode, want, e)
 		}
 		for _, secrets := range markers {
+			if secrets == privateTitle && strings.HasPrefix(path, workbenchPath+"/tasks?connection=") {
+				continue // the authorized local task list is not a Provider disclosure
+			}
 			if bytes.Contains(answer, []byte(secrets)) {
 				t.Fatal("BYOK API echoed restricted data")
 			}
@@ -357,40 +382,57 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	if err := os.WriteFile(note, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
+	var noteMu sync.Mutex
+	var sourceWrites atomic.Int32
 	bridge := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet {
-			t.Error("BYOK attempted a direct source mutation")
-			w.WriteHeader(405)
-			return
-		}
+		noteMu.Lock()
+		defer noteMu.Unlock()
 		name := strings.TrimPrefix(r.URL.Path, "/vault/")
 		if filepath.Base(name) != name {
 			w.WriteHeader(404)
 			return
 		}
-		body, err := os.ReadFile(filepath.Join(vault, name))
+		path := filepath.Join(vault, name)
+		body, err := os.ReadFile(path)
 		if err != nil {
 			w.WriteHeader(404)
 			return
 		}
-		w.Header().Set("X-Apilot-Conditional-Write", "vault-process-v1")
-		w.Header().Set("ETag", `"fixture"`)
-		_, _ = w.Write(body)
+		tag := fmt.Sprintf(`"%x"`, sha256.Sum256(body))
+		if r.Method == http.MethodGet {
+			w.Header().Set("X-Apilot-Conditional-Write", "vault-process-v1")
+			w.Header().Set("ETag", tag)
+			_, _ = w.Write(body)
+			return
+		}
+		if r.Method != http.MethodPut || path != note {
+			w.WriteHeader(405)
+			return
+		}
+		if r.Header.Get("If-Match") != tag {
+			w.WriteHeader(412)
+			return
+		}
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		if err != nil || os.WriteFile(path, body, 0600) != nil {
+			w.WriteHeader(500)
+			return
+		}
+		sourceWrites.Add(1)
+		w.WriteHeader(204)
 	}))
 	defer bridge.Close()
 	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: bridge.Certificate().Raw})
 	enabled := true
-	conn, err := service.ConfigureWorkbench(common.WorkbenchConnection{Kind: common.WorkbenchObsidianTasks, Name: "BYOK fixture", Vault: vault},
-		common.WorkbenchBridgeInput{Endpoint: bridge.URL, Token: "synthetic-bridge-token", Certificate: string(cert), WriteEnabled: &enabled})
-	if err != nil {
-		t.Fatal(err)
-	}
+	var connection common.WorkbenchSnapshot
+	request(http.MethodPut, workbenchPath+"/connections", workbenchConnectionInput{
+		Kind: common.WorkbenchObsidianTasks, Name: "BYOK fixture", Vault: vault,
+		WorkbenchBridgeInput: common.WorkbenchBridgeInput{Endpoint: bridge.URL, Token: "synthetic-bridge-token", Certificate: string(cert), WriteEnabled: &enabled},
+	}, 200, &connection)
 	var object string
 	for object == "" {
-		page, err := service.WorkbenchTasks(common.WorkbenchQuery{Connection: conn})
-		if err != nil {
-			t.Fatal(err)
-		}
+		var page common.WorkbenchPage
+		request(http.MethodGet, workbenchPath+"/tasks?connection="+connection.ID, nil, 200, &page)
 		if len(page.Items) == 1 {
 			object = page.Items[0].ID
 			break
@@ -447,6 +489,116 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	finish(start(probe), "succeeded", "connection_verified")
 	waitOutbound(probePrompt)
 	t.Log("custom HTTPS origin, model, parameter profile and credential reached the TLS fixture; cross-origin redirect was blocked")
+	t.Run("ShortIntent", func(t *testing.T) {
+		configure(validKey)
+		var delegated workbenchResultID
+		request(http.MethodPost, workbenchPath+"/agent-delegations", map[string]any{"object_ids": []string{object}}, 200, &delegated)
+		input := common.WorkbenchBYOKRunInput{Purpose: "short_intent", AllowEgress: true, DelegationID: delegated.ID, Intent: completeIntent}
+		question := func(in common.WorkbenchBYOKRunInput) {
+			t.Helper()
+			var r common.WorkbenchBYOKRun
+			request(http.MethodPost, workbenchBYOKRunsPath, in, 200, &r)
+			if r.Status != "needs_input" || r.Question == nil || len(r.Question.Options) < 2 || r.ProposalID != "" {
+				t.Fatal("missing target or uncertain intent did not stop at a question")
+			}
+		}
+		assertState := func(want string, writes int32) {
+			t.Helper()
+			data, err := os.ReadFile(note)
+			if err != nil || !strings.Contains(string(data), want) || sourceWrites.Load() != writes {
+				t.Fatalf("independent vault state mismatch: expected checkbox %s and %d writes, got %d writes", want, writes, sourceWrites.Load())
+			}
+		}
+		question(input)
+		input.ObjectID, input.Intent = object, "Maybe update this depending on what happens."
+		question(input)
+		assertState("- [ ]", 0)
+		select {
+		case <-observed:
+			t.Fatal("unresolved intent reached the Provider")
+		default:
+		}
+		input.Intent = reopenIntent
+		noChange := finish(start(input), "needs_input", "intent_clarification")
+		waitOutbound(noChangePrompt)
+		if noChange.Question == nil || noChange.ProposalID != "" || noChange.Audit.ObservedState != "open" {
+			t.Fatal("model clarification changed or queued the unchanged task")
+		}
+		assertState("- [ ]", 0)
+		input.Intent = completeIntent
+		configure(conflictingKey)
+		conflict := finish(start(input), "needs_input", "intent_clarification")
+		waitOutbound(completePrompt)
+		if conflict.Question == nil || conflict.ProposalID != "" {
+			t.Fatal("conflicting model action did not stop at a question")
+		}
+		assertState("- [ ]", 0)
+		configure(validKey)
+		first := finish(start(input), "succeeded", "")
+		waitOutbound(completePrompt)
+		readProposal := func(r common.WorkbenchBYOKRun) common.WorkbenchAgentControlResult {
+			t.Helper()
+			if r.Audit == nil || r.Audit.Provider != "deepseek" || r.Audit.Endpoint != "https://api.deepseek.com" ||
+				r.Audit.Model != "deepseek-flash" || strings.Join(r.Audit.SourceFields, ",") != "state" ||
+				strings.Join(r.Audit.ApprovedProviderFields, ",") != "intent,state" || r.ProposalID == "" {
+				t.Fatalf("missing disclosure and operation linkage: %+v", r)
+			}
+			var result common.WorkbenchAgentControlResult
+			request(http.MethodGet, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+r.ProposalID, nil, 200, &result)
+			if result.Proposal.IntentAudit == nil || result.Proposal.IntentAudit.ObservedState != r.Audit.ObservedState ||
+				len(result.Outcomes) != 1 || len(result.Proposal.Items) != 1 {
+				t.Fatal("missing audit or per-item result at the unified operation entry")
+			}
+			return result
+		}
+		waitReadback := func(r common.WorkbenchBYOKRun) common.WorkbenchAgentControlResult {
+			t.Helper()
+			deadline := time.Now().Add(10 * time.Second)
+			var result common.WorkbenchAgentControlResult
+			for ctx.Err() == nil && time.Now().Before(deadline) {
+				result = readProposal(r)
+				if result.Outcomes[0].Status == "succeeded" {
+					return result
+				}
+				if result.Outcomes[0].Status == "failed" {
+					t.Fatal("source rejected the operation")
+				}
+				if result.Outcomes[0].Phase == common.WorkbenchOperationNeedsReview {
+					// A watcher can win the snapshot fence during initial readback.
+					// Reconcile only reads the source and never replays its write.
+					request(http.MethodPost, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+r.ProposalID+"/reconcile", nil, 200, nil)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+			t.Fatalf("no verified readback: proposal=%s impact=%s reason=%q outcome=%+v", result.Proposal.Status, result.Proposal.Impact, result.Proposal.Reason, result.Outcomes)
+			return common.WorkbenchAgentControlResult{}
+		}
+		initial := readProposal(first)
+		if initial.Proposal.Impact != "low" || initial.Proposal.Status != "submitted" {
+			t.Fatalf("automatic submission missing: %+v", initial)
+		}
+		completed := waitReadback(first)
+		if completed.Proposal.Impact != "low" || completed.Proposal.Items[0].Action.State != "done" ||
+			completed.Proposal.IntentAudit.ObservedState != "open" {
+			t.Fatalf("first intent did not complete the selected task: %+v", completed)
+		}
+		assertState("- [x]", 1)
+		input.Intent = reopenIntent
+		second := finish(start(input), "succeeded", "")
+		waitOutbound(reopenPrompt)
+		review := readProposal(second)
+		if review.Proposal.Impact != "high" || review.Proposal.Status != "review" || review.Proposal.CumulativeWrites != 2 ||
+			review.Proposal.Items[0].Action.State != "open" || review.Outcomes[0].Status != "not_started" {
+			t.Fatalf("second intent did not stop for cumulative review: %+v", review)
+		}
+		assertState("- [x]", 1)
+		request(http.MethodPost, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+second.ProposalID+"/decision",
+			map[string]any{"digest": review.Proposal.Digest, "approve": true}, 200, nil)
+		waitReadback(second)
+		assertState("- [ ]", 2)
+		t.Log("different intents at the same open state produced clarify and complete; reopen then required host review and verified readback")
+	})
+
 	for _, marker := range markers {
 		if strings.Contains(log.String(), marker) {
 			t.Fatal("host log disclosed restricted data")

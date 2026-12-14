@@ -377,6 +377,8 @@ components:
           type: string
         impact:
           type: string
+        intent_audit:
+          $ref: "#/components/schemas/WorkbenchIntentAudit"
         items:
           items:
             $ref: "#/components/schemas/WorkbenchAgentControlItem"
@@ -697,12 +699,16 @@ components:
           format: uri
           readOnly: true
           type: string
+        audit:
+          $ref: "#/components/schemas/WorkbenchIntentAudit"
         code:
           type: string
         id:
           type: string
         proposal_id:
           type: string
+        question:
+          $ref: "#/components/schemas/WorkbenchIntentQuestion"
         status:
           type: string
       required:
@@ -729,6 +735,8 @@ components:
             - open
             - done
           type: string
+        intent:
+          type: string
         object_id:
           maxLength: 128
           type: string
@@ -736,6 +744,7 @@ components:
           enum:
             - connection_check
             - task_state
+            - short_intent
           type: string
       required:
         - purpose
@@ -1436,6 +1445,52 @@ components:
         - key
         - title
         - state
+      type: object
+    WorkbenchIntentAudit:
+      additionalProperties: false
+      properties:
+        approved_provider_fields:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        endpoint:
+          type: string
+        model:
+          type: string
+        observed_state:
+          type: string
+        provider:
+          type: string
+        source_fields:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - provider
+        - endpoint
+        - model
+        - source_fields
+        - observed_state
+        - approved_provider_fields
+      type: object
+    WorkbenchIntentQuestion:
+      additionalProperties: false
+      properties:
+        options:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        question:
+          type: string
+      required:
+        - question
+        - options
       type: object
     WorkbenchItemsString:
       additionalProperties: false
