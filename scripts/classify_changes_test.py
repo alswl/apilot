@@ -18,6 +18,13 @@ class ClassificationTest(unittest.TestCase):
             self.assertTrue(module.requires_full(['README.md'], event, True))
         self.assertTrue(module.requires_full(['README.md'], 'push', False))
         self.assertTrue(module.requires_full([], 'push', True))
+    def test_pi_packaging_smoke(self):
+        self.assertTrue(module.requires_pi_smoke(['packaging/darwin/pi_runtime.py'], 'pull_request', True))
+        self.assertTrue(module.requires_pi_smoke(['packaging/darwin/pi/NOTICE.txt'], 'pull_request', True))
+        self.assertTrue(module.requires_pi_smoke([], 'pull_request', False))
+        self.assertFalse(module.requires_pi_smoke(['core/pkg/integrations/workbench_pi.go'], 'pull_request', True))
+        self.assertFalse(module.requires_pi_smoke(['packaging/darwin/pi_runtime.py'], 'push', True))
+
     def test_rename_and_deleted_paths(self):
         # git --no-renames yields both the deleted old path and the added new one.
         self.assertTrue(module.requires_full(['internal/old.go', 'docs/old.md'], 'pull_request', True))
