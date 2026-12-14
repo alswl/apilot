@@ -197,9 +197,11 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 }
 
 type workbenchBYOKIntent struct {
-	input    common.WorkbenchBYOKRunInput
-	facts    workbenchBYOKTaskFacts
-	question *common.WorkbenchIntentQuestion
+	input              common.WorkbenchBYOKRunInput
+	facts              workbenchBYOKTaskFacts
+	question           *common.WorkbenchIntentQuestion
+	shortIntentState   string
+	shortIntentChinese bool
 }
 
 type workbenchBYOKTaskFacts struct {
@@ -394,7 +396,7 @@ func (s *Service) workbenchBYOKPrompt(intent workbenchBYOKIntent) integrations.W
 	}
 	if intent.input.Purpose == "short_intent" {
 		system = "Interpret the user's intent using the task state. Reply with exactly one action: complete, reopen, or clarify. If intent or state is unclear or no state change is needed, reply clarify. Do not use tools."
-		user = "Current task state: " + intent.facts.State + "\nUser intent: " + intent.input.Intent
+		user = "Current task state: " + intent.facts.State + "\nUser intent: " + workbenchCanonicalIntent(intent.shortIntentState)
 	}
 	if intent.input.Purpose == "task_state" || intent.input.Purpose == "short_intent" {
 		check = func(ctx context.Context) bool {

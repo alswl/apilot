@@ -2,32 +2,18 @@ package services
 
 import (
 	"context"
+	"strings"
+	"unicode"
 
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
-const (
-	intentFinished  = "The work is finished; update this task."
-	intentRemaining = "There is still work left; update this task."
-)
-
-// This small input vocabulary is the outbound text allowlist. Its state
-// mapping is used locally to reject conflicting model actions, never as input
-// to Pi. The Provider receives the user's sentence and the observed state.
-func workbenchIntentState(sentence string) string {
-	switch sentence {
-	case intentFinished:
-		return "done"
-	case intentRemaining:
-		return "open"
-	default:
-		return ""
+func (intent workbenchBYOKIntent) actionQuestion(question, chineseQuestion string) *common.WorkbenchIntentQuestion {
+	if intent.shortIntentChinese {
+		return &common.WorkbenchIntentQuestion{Question: chineseQuestion, Options: []string{"完成选中的任务", "重开选中的任务", "取消"}}
 	}
-}
-
-func workbenchIntentOptions(question string) *common.WorkbenchIntentQuestion {
-	return &common.WorkbenchIntentQuestion{Question: question, Options: []string{intentFinished, intentRemaining, "Cancel"}}
+	return &common.WorkbenchIntentQuestion{Question: question, Options: []string{"Complete the selected task", "Reopen the selected task", "Cancel"}}
 }
 
 func setWorkbenchIntentQuestion(run *common.WorkbenchBYOKRun, question *common.WorkbenchIntentQuestion) {
@@ -35,12 +21,15 @@ func setWorkbenchIntentQuestion(run *common.WorkbenchBYOKRun, question *common.W
 }
 
 func (s *Service) prepareWorkbenchShortIntent(input common.WorkbenchBYOKRunInput) (workbenchBYOKIntent, error) {
-	intent := workbenchBYOKIntent{input: input}
+	state := workbenchIntentState(input.Intent)
+	intent := workbenchBYOKIntent{input: input, shortIntentState: state,
+		shortIntentChinese: strings.ContainsFunc(input.Intent, func(r rune) bool { return unicode.Is(unicode.Han, r) })}
+	intent.input.Intent = ""
 	switch {
 	case input.DelegationID == "" || input.ObjectID == "":
 		intent.question = &common.WorkbenchIntentQuestion{Question: "Which authorized Obsidian task should this intent apply to?", Options: []string{"Select one authorized task", "Cancel"}}
-	case workbenchIntentState(input.Intent) == "":
-		intent.question = workbenchIntentOptions("Should the task be completed or reopened?")
+	case state == "":
+		intent.question = intent.actionQuestion("Should the task be completed or reopened?", "要完成还是重开选中的任务？")
 	default:
 		facts, err := s.byokTaskFacts(input)
 		if err != nil {
@@ -65,14 +54,14 @@ func (s *Service) finishWorkbenchShortIntent(ctx context.Context, run *common.Wo
 	case "reopen":
 		state = "open"
 	case "clarify":
-		setWorkbenchIntentQuestion(run, workbenchIntentOptions("The proposed action is unclear. What should happen to the task?"))
+		setWorkbenchIntentQuestion(run, intent.actionQuestion("The proposed action is unclear. What should happen to the task?", "暂无法确定动作。要完成还是重开选中的任务？"))
 		return
 	default:
 		run.Code = string(integrations.BYOKInvalidResponse)
 		return
 	}
-	if state != workbenchIntentState(intent.input.Intent) || state == intent.facts.State {
-		setWorkbenchIntentQuestion(run, workbenchIntentOptions("The proposed action conflicts with the stated intent. Which action is intended?"))
+	if state != intent.shortIntentState || state == intent.facts.State {
+		setWorkbenchIntentQuestion(run, intent.actionQuestion("The proposed action conflicts with the stated intent. Which action is intended?", "模型提议与原意冲突。要完成还是重开选中的任务？"))
 		return
 	}
 	current, err := s.byokTaskFacts(intent.input)

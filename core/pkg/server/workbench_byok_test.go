@@ -80,11 +80,13 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	const customHost = "inference.example"
 	const customPath = "/tenant/openai/v1/chat/completions"
 	const customModel = "organization/vendor-chat-2"
-	const completeIntent = "The work is finished; update this task."
-	const reopenIntent = "There is still work left; update this task."
-	const completePrompt = "Current task state: open\nUser intent: " + completeIntent
-	const reopenPrompt = "Current task state: done\nUser intent: " + reopenIntent
-	const noChangePrompt = "Current task state: open\nUser intent: " + reopenIntent
+	const completeIntent = "Could you mark this task as done?"
+	const reopenIntent = "Please reopen this task."
+	const completeIntentChinese = "请把这项任务标记为已完成。"
+	const reopenIntentChinese = "请重新打开这个任务。"
+	const completePrompt = "Current task state: open\nUser intent: Please mark the selected task as finished."
+	const reopenPrompt = "Current task state: done\nUser intent: Please put the selected task back into active work."
+	const noChangePrompt = "Current task state: open\nUser intent: Please put the selected task back into active work."
 	const conflictingKey = "synthetic-conflicting-intent"
 
 	markers := []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token",
@@ -501,6 +503,9 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 			if r.Status != "needs_input" || r.Question == nil || len(r.Question.Options) < 2 || r.ProposalID != "" {
 				t.Fatal("missing target or uncertain intent did not stop at a question")
 			}
+			if strings.HasPrefix(in.Intent, "请") && r.Question.Options[1] != "重开选中的任务" {
+				t.Fatal("Chinese clarification should offer a clear reopen action")
+			}
 		}
 		assertState := func(want string, writes int32) {
 			t.Helper()
@@ -510,8 +515,21 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 			}
 		}
 		question(input)
-		input.ObjectID, input.Intent = object, "Maybe update this depending on what happens."
-		question(input)
+		input.ObjectID = object
+		for _, text := range []string{
+			"Update this task.",
+			"Complete and reopen this task.",
+			"Delete this task.",
+			"Please reopen this task: " + privateTitle,
+			"请重新打开这项任务并删除附件。",
+			"请不要重开这项任务。",
+		} {
+			input.Intent = text
+			question(input)
+		}
+		outside := input
+		outside.ObjectID, outside.Intent = "outside-delegation", reopenIntent
+		request(http.MethodPost, workbenchBYOKRunsPath, outside, 403, nil)
 		assertState("- [ ]", 0)
 		select {
 		case <-observed:
@@ -536,27 +554,37 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 		configure(validKey)
 		first := finish(start(input), "succeeded", "")
 		waitOutbound(completePrompt)
-		readProposal := func(r common.WorkbenchBYOKRun) common.WorkbenchAgentControlResult {
+		pathFor := func(id string) string {
+			return workbenchPath + "/agent-delegations/" + delegated.ID + "/proposals/" + id
+		}
+		readProposal := func(id string) common.WorkbenchAgentControlResult {
+			t.Helper()
+			var result common.WorkbenchAgentControlResult
+			request(http.MethodGet, pathFor(id), nil, 200, &result)
+			if len(result.Outcomes) != 1 || len(result.Proposal.Items) != 1 {
+				t.Fatal("missing per-item result at the unified operation entry")
+			}
+			return result
+		}
+		readInferredProposal := func(r common.WorkbenchBYOKRun) common.WorkbenchAgentControlResult {
 			t.Helper()
 			if r.Audit == nil || r.Audit.Provider != "deepseek" || r.Audit.Endpoint != "https://api.deepseek.com" ||
 				r.Audit.Model != "deepseek-flash" || strings.Join(r.Audit.SourceFields, ",") != "state" ||
 				strings.Join(r.Audit.ApprovedProviderFields, ",") != "intent,state" || r.ProposalID == "" {
 				t.Fatalf("missing disclosure and operation linkage: %+v", r)
 			}
-			var result common.WorkbenchAgentControlResult
-			request(http.MethodGet, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+r.ProposalID, nil, 200, &result)
-			if result.Proposal.IntentAudit == nil || result.Proposal.IntentAudit.ObservedState != r.Audit.ObservedState ||
-				len(result.Outcomes) != 1 || len(result.Proposal.Items) != 1 {
+			result := readProposal(r.ProposalID)
+			if result.Proposal.IntentAudit == nil || result.Proposal.IntentAudit.ObservedState != r.Audit.ObservedState {
 				t.Fatal("missing audit or per-item result at the unified operation entry")
 			}
 			return result
 		}
-		waitReadback := func(r common.WorkbenchBYOKRun) common.WorkbenchAgentControlResult {
+		waitReadback := func(id string) common.WorkbenchAgentControlResult {
 			t.Helper()
 			deadline := time.Now().Add(10 * time.Second)
 			var result common.WorkbenchAgentControlResult
 			for ctx.Err() == nil && time.Now().Before(deadline) {
-				result = readProposal(r)
+				result = readProposal(id)
 				if result.Outcomes[0].Status == "succeeded" {
 					return result
 				}
@@ -566,37 +594,65 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 				if result.Outcomes[0].Phase == common.WorkbenchOperationNeedsReview {
 					// A watcher can win the snapshot fence during initial readback.
 					// Reconcile only reads the source and never replays its write.
-					request(http.MethodPost, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+r.ProposalID+"/reconcile", nil, 200, nil)
+					request(http.MethodPost, pathFor(id)+"/reconcile", nil, 200, nil)
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
 			t.Fatalf("no verified readback: proposal=%s impact=%s reason=%q outcome=%+v", result.Proposal.Status, result.Proposal.Impact, result.Proposal.Reason, result.Outcomes)
 			return common.WorkbenchAgentControlResult{}
 		}
-		initial := readProposal(first)
+		initial := readInferredProposal(first)
 		if initial.Proposal.Impact != "low" || initial.Proposal.Status != "submitted" {
 			t.Fatalf("automatic submission missing: %+v", initial)
 		}
-		completed := waitReadback(first)
+		completed := waitReadback(first.ProposalID)
 		if completed.Proposal.Impact != "low" || completed.Proposal.Items[0].Action.State != "done" ||
 			completed.Proposal.IntentAudit.ObservedState != "open" {
 			t.Fatalf("first intent did not complete the selected task: %+v", completed)
 		}
 		assertState("- [x]", 1)
-		input.Intent = reopenIntent
-		second := finish(start(input), "succeeded", "")
-		waitOutbound(reopenPrompt)
-		review := readProposal(second)
-		if review.Proposal.Impact != "high" || review.Proposal.Status != "review" || review.Proposal.CumulativeWrites != 2 ||
-			review.Proposal.Items[0].Action.State != "open" || review.Outcomes[0].Status != "not_started" {
-			t.Fatalf("second intent did not stop for cumulative review: %+v", review)
+		var lastProposalID string
+		for _, step := range []struct {
+			intent, prompt, target, before, after string
+			writes                                int32
+		}{
+			{reopenIntent, reopenPrompt, "open", "- [x]", "- [ ]", 1},
+			{completeIntentChinese, completePrompt, "done", "- [ ]", "- [x]", 2},
+			{reopenIntentChinese, reopenPrompt, "open", "- [x]", "- [ ]", 3},
+		} {
+			input.Intent = step.intent
+			run := finish(start(input), "succeeded", "")
+			waitOutbound(step.prompt)
+			review := readInferredProposal(run)
+			if review.Proposal.Impact != "high" || review.Proposal.Status != "review" || review.Proposal.CumulativeWrites != int(step.writes)+1 ||
+				review.Proposal.Items[0].Action.State != step.target || review.Outcomes[0].Status != "not_started" {
+				t.Fatalf("intent did not stop for cumulative review: %+v", review)
+			}
+			assertState(step.before, step.writes)
+			request(http.MethodPost, pathFor(run.ProposalID)+"/decision", map[string]any{"digest": review.Proposal.Digest, "approve": true}, 200, nil)
+			waitReadback(run.ProposalID)
+			lastProposalID = run.ProposalID
+			assertState(step.after, step.writes+1)
 		}
-		assertState("- [x]", 1)
-		request(http.MethodPost, workbenchPath+"/agent-delegations/"+delegated.ID+"/proposals/"+second.ProposalID+"/decision",
-			map[string]any{"digest": review.Proposal.Digest, "approve": true}, 200, nil)
-		waitReadback(second)
-		assertState("- [ ]", 2)
-		t.Log("different intents at the same open state produced clarify and complete; reopen then required host review and verified readback")
+		prior := readProposal(lastProposalID)
+		var recovery common.WorkbenchAgentControlResult
+		request(http.MethodPost, pathFor(lastProposalID)+"/recovery", map[string]any{
+			"request_id": prior.Outcomes[0].RequestID, "recovery_id": "restore-before-reopen",
+		}, 200, &recovery)
+		if recovery.Proposal.Status != "review" || recovery.Proposal.Items[0].Action.State != "done" {
+			t.Fatalf("recovery was not proposed for review: %+v", recovery)
+		}
+		assertState("- [ ]", 4)
+		request(http.MethodPost, pathFor(recovery.Proposal.ID)+"/decision", map[string]any{"digest": recovery.Proposal.Digest, "approve": true}, 200, nil)
+		waitReadback(recovery.Proposal.ID)
+		assertState("- [x]", 5)
+		select {
+		case <-observed:
+			t.Fatal("recovery emitted a Provider request")
+		default:
+		}
+		t.Log("normalized English and Chinese intent reached Pi; unsafe expressions stayed local; explicit review and recovery were verified on disk")
+
 	})
 
 	for _, marker := range markers {

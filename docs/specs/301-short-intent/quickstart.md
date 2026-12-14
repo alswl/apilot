@@ -4,12 +4,13 @@ Core/API 将用户主动发起的短意图接入 #300 Pi 推理和 #302 统一�
 
 ## 契约
 
-在已配置的 BYOK profile 中，向 `POST /v1/workbench/byok/runs` 提交 `purpose: short_intent`、`allow_egress: true`、`delegation_id`、`object_id` 和 `intent`。首批只支持一个用户选定的、授权可写的 Obsidian 任务，以及两条可公开的合成短意图。
+在已配置的 BYOK profile 中，向 `POST /v1/workbench/byok/runs` 提交 `purpose: short_intent`、`allow_egress: true`、`delegation_id`、`object_id` 和 `intent`。首批支持一个用户选定的、授权可写的 Obsidian 任务。可使用日常中英文短语表达完成或重开。
 
-- `The work is finished; update this task.`
-- `There is still work left; update this task.`
+- 完成，例如 `Could you mark this task as done?`、`请把这项任务标记为已完成。`。
+- 重开，例如 `Please reopen this task.`、`请重新打开这个任务。`。
+- 上一候选文档中的两条合成英文短语仍然可用。
 
-模型接收上述原句和当前 `open`／`done` 状态，返回 `complete`、`reopen` 或 `clarify`。请求中没有目标状态字段，也不发任务标题、正文、路径或对象 ID。宿主校验模型回传动作与原句、当前授权及来源版本一致。没有唯一目标、关键事实不明、句子超出本批词表或模型动作矛盾时，返回 `needs_input`、问题和选项，暂停来源写入。明确越权返回 403。
+宿主只接受能完整匹配受控动作句式的短表达，将它转换为固定的语义句，与当前 `open`／`done` 状态一并交给 Pi。Pi 返回 `complete`、`reopen` 或 `clarify`。外发请求不含原句、目标状态字段、任务标题、正文、路径或对象 ID。宿主校验模型回传动作与已识别的语义、当前授权及来源版本一致。没有唯一目标、关键事实不明、语义歧义、冲突、复合请求或附加内容时，返回 `needs_input`、问题和动作选项，来源写入为零。中文动作澄清可返回「完成选中的任务」「重开选中的任务」和「取消」。明确越权返回 403。
 
 轮询 `GET /v1/workbench/byok/runs/{id}`。成功的推理返回 `proposal_id`，审计段显示 Provider、endpoint、model、读取的 `state` 和批准的外发字段。推理成功只代表统一入口已经收到提案。使用 `GET /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}` 查阅持久化审计、动作、影响、摘要及逐项结果。
 
@@ -19,11 +20,12 @@ Core/API 将用户主动发起的短意图接入 #300 Pi 推理和 #302 统一�
 
 ```sh
 export PATH=/opt/homebrew/opt/go/bin:$PATH GOTOOLCHAIN=local GOPROXY=off
+go -C core test ./pkg/services -run '^TestWorkbench(EverydayReopenIntent|ShortIntentGrammar)$' -count=1 -v
 APILOT_TEST_PI=1 go -C core test ./pkg/server -run '^TestWorkbenchBYOKUnixAPI$/^ShortIntent$' -count=1 -v
 go -C core test -race ./pkg/services -run '^TestWorkbenchAgentControl(Vault|ConnectorPartial)$' -count=1 -v
 ```
 
-第一条使用真实 Pi、回环 TLS Provider 和隔离 Obsidian 格式笔记。两个合成句子触发不同动作，第一次独立读回完成，第二次在宿主确认后读回重开。在同一个 open 状态下，两条原句分别触发完成与待决。缺目标、歧义和模型矛盾零写入。第二条覆盖 #302 的过时审批、取消竞态、稳定请求 ID、重启恢复与部分成功回读。依赖 Go 1.27.4、Pi 0.84.1、Node 26.15.0，Pi 和 Node 使用 [BYOK 验收手册](../300-byok-core/quickstart.md)的固定路径。
+解析定向检查覆盖支持和拒绝句式。Unix API 定向检查使用真实 Pi、回环 TLS Provider 和隔离 Obsidian 笔记，验证中英文表达规范化后完成、重开及人工确认恢复，并独立读回原文件。缺目标、歧义、复合动作、附带私人正文和模型矛盾零写入。#302 定向检查覆盖过时审批、取消竞态、稳定请求 ID、重启恢复与部分成功读回。依赖 Go 1.27.4、Pi 0.84.1、Node 26.15.0，Pi 和 Node 使用 [BYOK 验收手册](../300-byok-core/quickstart.md)的固定路径。
 
 ## Captain 无窗口 DeepSeek 路径
 
@@ -40,7 +42,7 @@ conn_id=$(curl -fsS --unix-socket "$apilot_http_socket" -X PUT \
 object_id=
 for attempt in $(seq 1 30); do
   object_id=$(curl -fsS --unix-socket "$apilot_http_socket" "$api/tasks?connection=$conn_id" \
-    | python3 -c 'import json,sys; items=json.load(sys.stdin)["items"]; print(items[0]["id"] if len(items)==1 else "")')
+    | python3 -c 'import json,sys; items=json.load(sys.stdin)["items"]; print(items[0]["source_object_id"] if len(items)==1 else "")')
   [ -n "$object_id" ] && break
   sleep 1
 done
@@ -53,7 +55,7 @@ delegation_id=$(printf '{"object_ids":["%s"]}' "$object_id" \
 4. 明确发送第一条合成意图。
 
 ```sh
-run_id=$(printf '{"purpose":"short_intent","allow_egress":true,"delegation_id":"%s","object_id":"%s","intent":"The work is finished; update this task."}' "$delegation_id" "$object_id" \
+run_id=$(printf '{"purpose":"short_intent","allow_egress":true,"delegation_id":"%s","object_id":"%s","intent":"Could you mark this task as done?"}' "$delegation_id" "$object_id" \
   | curl -fsS --unix-socket "$apilot_http_socket" -H 'Content-Type: application/json' --data-binary @- "$api/byok/runs" \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
 curl -fsS --unix-socket "$apilot_http_socket" "$api/byok/runs/$run_id"
@@ -62,5 +64,5 @@ curl -fsS --unix-socket "$apilot_http_socket" "$api/agent-delegations/$delegatio
 cat "$note"
 ```
 
-5. 如获准验证第二条，复用委托与对象，发送 `There is still work left; update this task.`。检查待审提案和完成态笔记后，从宿主明确提交 `POST .../proposals/{id}/decision`，请求为 `{"digest":"<当前摘要>","approve":true}`。轮询回执并检查笔记重开。遇到 `review_stale` 时先用 `/revision` 提交旧摘要及保留的 `actions`，再用新摘要确认。
+5. 如获准验证第二条，复用委托与对象，发送 `Please reopen this task.` 或 `请重新打开这个任务。`。检查待审提案和完成态笔记后，从宿主明确提交 `POST .../proposals/{id}/decision`，请求为 `{"digest":"<当前摘要>","approve":true}`。轮询回执并检查笔记重开。如需在合成 vault 内验证恢复，用该逐项回执的 `request_id` 和新的 `recovery_id` 调用 `/recovery`，再确认返回的恢复提案。遇到 `review_stale` 时先用 `/revision` 提交旧摘要及保留的 `actions`，再用新摘要确认。
 6. 保存脱敏审计和回执、候选提交及时间。清除隔离 profile 的 BYOK 配置后关闭宿主和夹具。夹具正常结束时移除临时 vault。
