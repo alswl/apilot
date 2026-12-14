@@ -11,6 +11,7 @@ type WorkbenchBYOKConfigInput struct {
 // WorkbenchBYOKConfigRecord is storage-only. The credential reference is never
 // projected through the Workbench API.
 type WorkbenchBYOKConfigRecord struct {
+	ConfigVersion   string
 	Provider        string
 	TokenLimitField string
 	Endpoint        string
@@ -19,6 +20,7 @@ type WorkbenchBYOKConfigRecord struct {
 }
 
 type WorkbenchBYOKStatus struct {
+	ConfigVersion   string            `json:"config_version,omitempty" doc:"Opaque configuration version. Echo it when approving an assistant run."`
 	TokenLimitField string            `json:"token_limit_field,omitempty"`
 	State           string            `json:"state"`
 	Provider        string            `json:"provider"`
@@ -34,13 +36,14 @@ type AssistantMessage struct {
 }
 
 type WorkbenchBYOKRunInput struct {
-	Messages     []AssistantMessage `json:"messages,omitempty" maxItems:"24"`
-	Purpose      string             `json:"purpose" enum:"connection_check,task_state,short_intent,assistant_chat"`
-	AllowEgress  bool               `json:"allow_egress"`
-	DelegationID string             `json:"delegation_id,omitempty" maxLength:"128"`
-	ObjectID     string             `json:"object_id,omitempty" maxLength:"128"`
-	Intent       string             `json:"intent,omitempty"`
-	DesiredState string             `json:"desired_state,omitempty" enum:"open,done"`
+	ConfigVersion string             `json:"config_version,omitempty" maxLength:"32" doc:"Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION."`
+	Messages      []AssistantMessage `json:"messages,omitempty" maxItems:"24"`
+	Purpose       string             `json:"purpose" enum:"connection_check,task_state,short_intent,assistant_chat"`
+	AllowEgress   bool               `json:"allow_egress"`
+	DelegationID  string             `json:"delegation_id,omitempty" maxLength:"128"`
+	ObjectID      string             `json:"object_id,omitempty" maxLength:"128"`
+	Intent        string             `json:"intent,omitempty"`
+	DesiredState  string             `json:"desired_state,omitempty" enum:"open,done"`
 }
 
 type WorkbenchIntentQuestion struct {
@@ -65,7 +68,7 @@ type WorkbenchAssistantAudit struct {
 
 type WorkbenchBYOKRun struct {
 	Reply          string                   `json:"reply,omitempty"`
-	AssistantAudit *WorkbenchAssistantAudit `json:"assistant_audit,omitempty"`
+	AssistantAudit *WorkbenchAssistantAudit `json:"assistant_audit,omitempty" doc:"Published only after the upstream request has been written successfully."`
 	Question       *WorkbenchIntentQuestion `json:"question,omitempty"`
 	Audit          *WorkbenchIntentAudit    `json:"audit,omitempty"`
 	ID             string                   `json:"id"`

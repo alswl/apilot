@@ -864,7 +864,9 @@ type WorkbenchBYOKRun struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKRun.json
-	Schema         *string                  `json:"$schema,omitempty"`
+	Schema *string `json:"$schema,omitempty"`
+
+	// AssistantAudit Published only after the upstream request has been written successfully.
 	AssistantAudit *WorkbenchAssistantAudit `json:"assistant_audit,omitempty"`
 	Audit          *WorkbenchIntentAudit    `json:"audit,omitempty"`
 	Code           *string                  `json:"code,omitempty"`
@@ -880,14 +882,17 @@ type WorkbenchBYOKRunInput struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKRunInput.json
-	Schema       *string                            `json:"$schema,omitempty"`
-	AllowEgress  bool                               `json:"allow_egress"`
-	DelegationId *string                            `json:"delegation_id,omitempty"`
-	DesiredState *WorkbenchBYOKRunInputDesiredState `json:"desired_state,omitempty"`
-	Intent       *string                            `json:"intent,omitempty"`
-	Messages     *[]AssistantMessage                `json:"messages,omitempty"`
-	ObjectId     *string                            `json:"object_id,omitempty"`
-	Purpose      WorkbenchBYOKRunInputPurpose       `json:"purpose"`
+	Schema      *string `json:"$schema,omitempty"`
+	AllowEgress bool    `json:"allow_egress"`
+
+	// ConfigVersion Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION.
+	ConfigVersion *string                            `json:"config_version,omitempty"`
+	DelegationId  *string                            `json:"delegation_id,omitempty"`
+	DesiredState  *WorkbenchBYOKRunInputDesiredState `json:"desired_state,omitempty"`
+	Intent        *string                            `json:"intent,omitempty"`
+	Messages      *[]AssistantMessage                `json:"messages,omitempty"`
+	ObjectId      *string                            `json:"object_id,omitempty"`
+	Purpose       WorkbenchBYOKRunInputPurpose       `json:"purpose"`
 }
 
 // WorkbenchBYOKRunInputDesiredState defines model for WorkbenchBYOKRunInput.DesiredState.
@@ -901,7 +906,10 @@ type WorkbenchBYOKStatus struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKStatus.json
-	Schema          *string           `json:"$schema,omitempty"`
+	Schema *string `json:"$schema,omitempty"`
+
+	// ConfigVersion Opaque configuration version. Echo it when approving an assistant run.
+	ConfigVersion   *string           `json:"config_version,omitempty"`
 	Endpoint        *string           `json:"endpoint,omitempty"`
 	LatestRun       *WorkbenchBYOKRun `json:"latest_run,omitempty"`
 	Model           *string           `json:"model,omitempty"`

@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -682,6 +683,16 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	t.Log("real Pi plus loopback TLS Provider fixture: setup, invalid credential and repair, redirect block, cancellation, timeout, events, allowlist, redaction and review-only proposal")
 }
 
+type assistantTestCredentials struct {
+	integrations.WorkbenchCredentialStore
+	reads atomic.Int64
+}
+
+func (c *assistantTestCredentials) Get(ctx context.Context, ref string) (string, error) {
+	c.reads.Add(1)
+	return c.WorkbenchCredentialStore.Get(ctx, ref)
+}
+
 func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "apilot-assistant-")
 	if err != nil {
@@ -697,7 +708,13 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		Messages []common.AssistantMessage
 	}
 	outbound := make(chan capture, 8)
+	var failBeforeWrite atomic.Bool
+	var transportCalls atomic.Int64
 	transport := byokTestTransport(func(req *http.Request) (*http.Response, error) {
+		transportCalls.Add(1)
+		if failBeforeWrite.Load() {
+			return nil, errors.New("synthetic dial failure before body read")
+		}
 		if req.URL.String() != "https://inference.example/private/v1/chat/completions" || req.Header.Get("Authorization") != "Bearer synthetic-key" {
 			return nil, errors.New("unexpected fixture target")
 		}
@@ -708,6 +725,12 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		if err := json.Unmarshal(payload.Fields["messages"], &payload.Messages); err != nil {
 			return nil, err
 		}
+		trace := httptrace.ContextClientTrace(req.Context())
+		if trace == nil || trace.WroteRequest == nil {
+			return nil, errors.New("missing write callback")
+		}
+		trace.WroteRequest(httptrace.WroteRequestInfo{})
+		trace.WroteRequest(httptrace.WroteRequestInfo{})
 		outbound <- payload
 		delta := `data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}`
 		switch payload.Messages[len(payload.Messages)-1].Content {
@@ -725,9 +748,10 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		store, err = dal.Open(path)
 		return store, err
 	}
+	credentials := &assistantTestCredentials{WorkbenchCredentialStore: integrations.NewWorkbenchCredentialFiles(credentialsDir)}
 	service, err := services.NewWithWorkbenchBYOKDependencies(profile, openStore, services.BuiltinWorkbenchPluginRegistry(),
 		services.ObsidianSyncOptions{}, services.WorkbenchGitHubDependencies{}, services.WorkbenchBYOKDependencies{
-			Credentials: integrations.NewWorkbenchCredentialFiles(credentialsDir), Transport: transport,
+			Credentials: credentials, Transport: transport,
 		})
 	if err != nil {
 		t.Fatal(err)
@@ -786,7 +810,61 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 			}
 		}
 	}
-	request(http.MethodPut, workbenchBYOKConfigPath, []byte(`{"endpoint":"https://inference.example/private/v1","model":"fixture-model","token_limit_field":"max_completion_tokens","credential":"synthetic-key"}`), 200, nil)
+	configBody := []byte(`{"endpoint":"https://inference.example/private/v1","model":"fixture-model","token_limit_field":"max_completion_tokens","credential":"synthetic-key"}`)
+	var status common.WorkbenchBYOKStatus
+	request(http.MethodPut, workbenchBYOKConfigPath, configBody, 200, &status)
+	originalVersion := status.ConfigVersion
+	if len(originalVersion) != 32 {
+		t.Fatal("configuration version missing")
+	}
+	request(http.MethodPut, workbenchBYOKConfigPath, []byte(`{"endpoint":"https://inference.example/private/v1","model":"fixture-model","token_limit_field":"max_completion_tokens"}`), 200, &status)
+	if status.ConfigVersion != originalVersion {
+		t.Fatal("no-op save changed the version")
+	}
+	request(http.MethodPut, workbenchBYOKConfigPath, []byte(`{"endpoint":"https://inference.example/private/v1","model":"replacement-model","token_limit_field":"max_completion_tokens"}`), 200, &status)
+	if status.ConfigVersion == originalVersion {
+		t.Fatal("target change retained the version")
+	}
+	replacementVersion := status.ConfigVersion
+	request(http.MethodPut, workbenchBYOKConfigPath, configBody, 200, &status)
+	if status.ConfigVersion == replacementVersion || status.ConfigVersion == originalVersion {
+		t.Fatal("target rollback reused an old version")
+	}
+	prior := status.ConfigVersion
+	request(http.MethodPut, workbenchBYOKConfigPath, configBody, 200, &status)
+	if status.ConfigVersion == prior {
+		t.Fatal("credential replacement retained the version")
+	}
+	var current common.WorkbenchBYOKStatus
+	request(http.MethodGet, workbenchBYOKConfigPath, nil, 200, &current)
+	if current.ConfigVersion != status.ConfigVersion {
+		t.Fatal("GET and PUT disagree on configuration version")
+	}
+	start := func(version, id string) []byte {
+		body, err := json.Marshal(common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", AllowEgress: true, ConfigVersion: version, ObjectID: id, Messages: []common.AssistantMessage{{Role: "user", Content: "fixture"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	for _, tc := range []struct {
+		version    string
+		httpStatus int
+		code       string
+	}{
+		{"", 400, "INVALID_ARGUMENT"}, {originalVersion, 409, "STALE_REVISION"}, {replacementVersion, 409, "STALE_REVISION"}, {prior, 409, "STALE_REVISION"},
+	} {
+		var problem struct {
+			Errors []struct{ Location, Message string }
+		}
+		request(http.MethodPost, workbenchBYOKRunsPath, start(tc.version, "missing-task"), tc.httpStatus, &problem)
+		if len(problem.Errors) != 1 || problem.Errors[0].Location != "code" || problem.Errors[0].Message != tc.code {
+			t.Fatalf("binding error: %+v", problem)
+		}
+	}
+	if credentials.reads.Load() != 0 || transportCalls.Load() != 0 {
+		t.Fatal("invalid binding read a credential or attempted transport")
+	}
 	initial := service.Settings()
 	if initial.AssistantSystemPrompt != "" {
 		t.Fatal("unexpected default prompt")
@@ -799,8 +877,8 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		t.Fatalf("settings readback error: %v", err)
 	}
 	request(http.MethodPost, workbenchBYOKRunsPath, []byte("{\"purpose\":\"assistant_chat\",\"allow_egress\":true,\"messages\":[{\"role\":\"user\",\"content\":\"\xff\"}]}"), 400, nil)
-	request(http.MethodPost, workbenchBYOKRunsPath, []byte(`{"purpose":"assistant_chat","allow_egress":true,"object_id":"missing","messages":[{"role":"user","content":"fixture"}]}`), 404, nil)
-	request(http.MethodPost, workbenchBYOKRunsPath, []byte(`{"purpose":"assistant_chat","allow_egress":true,"object_id":"outside-task","messages":[{"role":"user","content":"fixture"}]}`), 403, nil)
+	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, "missing"), 404, nil)
+	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, "outside-task"), 403, nil)
 	for _, tc := range []struct {
 		id, user string
 		history  bool
@@ -814,7 +892,7 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		{"", "tool", false, false, true},
 		{"", "truncated", false, false, true},
 	} {
-		input := common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", AllowEgress: true, ObjectID: tc.id}
+		input := common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", AllowEgress: true, ConfigVersion: status.ConfigVersion, ObjectID: tc.id}
 		if tc.history {
 			input.Messages = []common.AssistantMessage{{Role: "user", Content: "first"}, {Role: "assistant", Content: "合成回复"}}
 			settings := service.Settings()
@@ -883,4 +961,36 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 			t.Fatal("valid output rejected")
 		}
 	}
+	failBeforeWrite.Store(true)
+	var failed common.WorkbenchBYOKRun
+	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, ""), 200, &failed)
+	for failed.Status == "running" {
+		select {
+		case <-time.After(10 * time.Millisecond):
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		var latest common.WorkbenchBYOKRun
+		request(http.MethodGet, workbenchBYOKRunsPath+"/"+failed.ID, nil, 200, &latest)
+		failed = latest
+	}
+	if failed.Status != "failed" || failed.Code != "provider_unavailable" || failed.AssistantAudit != nil {
+		t.Fatalf("pre-write failure published audit or wrong status: %+v", failed)
+	}
+	select {
+	case <-outbound:
+		t.Fatal("pre-write failure reached the body capture")
+	default:
+	}
+	var cleared common.WorkbenchBYOKStatus
+	request(http.MethodDelete, workbenchBYOKConfigPath, nil, 200, &cleared)
+	if cleared.ConfigVersion != "" {
+		t.Fatal("clear exposed a configuration version")
+	}
+	calls, reads := transportCalls.Load(), credentials.reads.Load()
+	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, ""), 409, nil)
+	if transportCalls.Load() != calls || credentials.reads.Load() != reads {
+		t.Fatal("revoked version reached credentials or transport")
+	}
+
 }

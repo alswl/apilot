@@ -116,7 +116,7 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	if sending != nil {
+	if sending != nil || assistantAudit != nil {
 		// Trace is invoked on a transport goroutine in some HTTP versions.
 		// Serialize completion with that callback so a late event cannot
 		// leave the UI displaying an already completed request.
@@ -128,7 +128,13 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 				defer mu.Unlock()
 				if !ended && !started && info.Err == nil {
 					started = true
-					sending(true)
+					if assistantAudit != nil {
+						fields := slices.Sorted(maps.Keys(bodyFields))
+						assistantAudit(settings.Provider, target.base.Hostname(), append(fields, "messages[].role", "messages[].content"))
+					}
+					if sending != nil {
+						sending(true)
+					}
 				}
 			},
 		}))
@@ -136,17 +142,13 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 			mu.Lock()
 			defer mu.Unlock()
 			ended = true
-			if started {
+			if started && sending != nil {
 				sending(false)
 			}
 		}()
 	}
 	if err := ctx.Err(); err != nil {
 		return empty, err
-	}
-	if assistantAudit != nil {
-		fields := slices.Sorted(maps.Keys(bodyFields))
-		assistantAudit(settings.Provider, target.base.Hostname(), append(fields, "messages[].role", "messages[].content"))
 	}
 	res, err := client.Do(req)
 	if err != nil {

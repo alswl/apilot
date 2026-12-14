@@ -733,6 +733,7 @@ components:
           type: string
         assistant_audit:
           $ref: "#/components/schemas/WorkbenchAssistantAudit"
+          description: Published only after the upstream request has been written successfully.
         audit:
           $ref: "#/components/schemas/WorkbenchIntentAudit"
         code:
@@ -763,6 +764,10 @@ components:
           type: string
         allow_egress:
           type: boolean
+        config_version:
+          description: Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION.
+          maxLength: 32
+          type: string
         delegation_id:
           maxLength: 128
           type: string
@@ -803,6 +808,9 @@ components:
             - http://apilot/schemas/WorkbenchBYOKStatus.json
           format: uri
           readOnly: true
+          type: string
+        config_version:
+          description: Opaque configuration version. Echo it when approving an assistant run.
           type: string
         endpoint:
           type: string
