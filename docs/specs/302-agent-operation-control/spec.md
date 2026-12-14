@@ -1,51 +1,51 @@
-# Feature Specification — Agent 操作控制
+# Feature Specification — Agent operation control
 
-**状态** #302 Core/API 首批已获准，#300／#301 仍待各自入口条件
+**Status** #302 Core/API first batch approved. #300 and #301 use their respective entry gates.
 
-**输入** Captain 转述的 alswl/issues #302、#300、#301。
+**Inputs** Acceptance scope for alswl/issues #302, #300, and #301.
 
 ## User Scenarios & Testing
 
-### User Story 1 — 审查并执行委托（P1）
-用户发起可写任务动作。看到高影响提案的对象、变更、数量和恢复能力后，可以确认、缩小范围或取消。同一委托增加动作时，审查覆盖累计范围。独立验收用测试来源完成单项写入和回读，另跑确认前取消及过期确认，来源写入计数均为零。
+### User Story 1 — Review and execute a delegation (P1)
+A user requests a writable task action. For a high-impact proposal, the user sees the objects, changes, counts, and recovery capability and can approve, narrow, or cancel. Review counts added actions cumulatively within a delegation. Independent acceptance verifies one source write and readback and zero writes for pre-approval cancellation and expired approval.
 
-### User Story 2 — 查明结果与恢复（P2）
-用户看到每项成功、失败或待核及对应证据，可对明确可逆的已回读动作发起恢复。独立验收模拟远端部分成功和断线，回读后逐项展示结果。另以完成后重新打开验证恢复，若来源已有后续修改则展示差异并要求重审。
+### User Story 2 — Determine results and recover (P2)
+A user sees each result as succeeded, failed, or unverified, with evidence, and can request recovery for a verified reversible action. Independent acceptance simulates remote partial success and lost connectivity, then verifies per-item results by source readback. It also verifies completion followed by reopening and requires new review with the differences when the source changed in between.
 
-### User Story 3 — 发起短意图（P3）
-用户主动发起两三步短意图。助手读取允许的事实，进行推理，并通过统一操作入口提交写入、取得回读结果。意图或核心事实不明确时，用户补充或确认后才能继续。独立验收包含一个可完成的短意图及一个缺事实而停在确认环节的意图。
+### User Story 3 — Trigger a short intent (P3)
+A user explicitly initiates a two- or three-step intent. The assistant reads approved facts, runs inference, and submits a write through operation control, which reads the result back. Missing intent or key facts require user clarification or confirmation. Independent acceptance includes one complete intent and one that waits for missing facts.
 
 ### Edge Cases
 
-- 重启、重复提交、确认与取消并发、授权撤销、对象移出范围、来源版本变化。
-- 同一对象跨步骤反复修改、重复对象被合并后动作数量仍增加、远端响应缺少可定位证据。
-- 来源字段可读但不可写，或可以本地读但未获准外发。推理失败时保留来源原状。
+- Restart, replay, concurrent approval and cancellation, permission revocation, an object leaving scope, and source revision changes.
+- Repeated actions on the same object across steps, action counts rising despite object deduplication, and a remote response lacking locatable evidence.
+- A source field is readable but unwritable, or local reads are permitted while egress is denied. Inference failure preserves source state.
 
 ## Requirements
 
 ### Functional Requirements
 
-- **FR-001** 盘点用户现有动作的来源、对象、数量、权限、影响、恢复方式、Agent 覆盖及 Connector 限制。
-- **FR-002** 所有 Agent 拟写入先经统一入口，按动作、对象、数量、影响与可恢复性判定。高影响展示拟改内容、影响范围及恢复能力，支持确认、缩小和取消。成功的确认前取消产生零来源突变。
-- **FR-003** 按委托累计审查范围，包含已执行和已排队动作。首个已授权、单对象、版本稳定且可逆的任务状态动作可自动执行。从第二次写入起，或涉及多个对象、多个来源及较高影响时，须先审查。只接受来自可信用户操作的确认，确认绑定动作、对象、提案修订及摘要，有效期五分钟。缩小范围须使用新修订，旧确认失效。重复提交幂等。实际执行前重验权限、对象范围与来源事实，实质变化要求重审。
-- **FR-004** 结果审计关联提案、用户决策和逐项来源证据。远端部分成功按成功、失败、待核分别展示，待核可回读，恢复须展示来源变化差异并遵守现有权限。
-- **FR-005** 首期接通一个自带密钥的真实推理服务及模型。默认只发送获授权且为本意图所需的最少资料，遵循来源和 Connector 限制。状态栏提示推理或阻塞状态，错误和证据脱敏。
-- **FR-006** 仅用户触发短意图。完成读取、真实推理、统一入口、真实来源写入与回读。意图或核心事实不明时交用户确认。
-- **FR-007** 保留现有业务路径与来源能力，首期复用现有来源的写入与回读；能力不明或超限时阻止 Agent 写入。
+- **FR-001** Inventory existing actions by source, object, count, permission, impact, recovery, agent coverage, and connector restrictions.
+- **FR-002** Route agent writes through one entry point. Assess action, object, count, impact, and reversibility. Show the proposed changes, impact scope, and recovery capability for high-impact writes, and permit approval, narrowing, and cancellation. Successful pre-approval cancellation causes zero source mutations.
+- **FR-003** Count dispatched and queued actions cumulatively within the delegation. The first authorized, reversible, single-object task-state action may auto-execute if its version is stable. Review the second write, actions crossing objects or sources, and higher-impact actions before execution. Accept approval only from a trusted user action and bind it to actions, objects, proposal revision, and digest for five minutes. Narrowing creates a new revision and invalidates the prior approval. Make replay idempotent and revalidate permissions, scope, and source facts before dispatch. Material changes require new review.
+- **FR-004** Audit the proposal, user decision, and per-item source evidence. Separate remote successes, failures, and unverified results. Use readback to resolve uncertainty. Show source drift during recovery and respect existing permissions.
+- **FR-005** Connect one real inference service and model with a user-provided key in the first batch. By default send only authorized data needed for the intent, within source and connector restrictions. Show inference and blockers in the status bar and redact errors and evidence.
+- **FR-006** Start short intents only on user action. Read facts, run real inference, submit through the shared entry point, and write and read back from a real source. Ask the user when intent or key facts are unclear.
+- **FR-007** Preserve existing workflows and source capabilities. Reuse an existing source's write and readback and block agent writes when capabilities are unknown or exceeded.
 
 ### Key Entities
 
-委托、提案修订、确认、操作项、结果证据、恢复提案、来源授权、推理配置。
+Delegation, proposal revision, approval, operation item, result evidence, recovery proposal, source authorization, and inference configuration.
 
 ## Success Criteria
 
 ### Measurable Outcomes
 
-- **SC-001** 至少一个现有来源完成真实写入、独立读回及一次受支持恢复。
-- **SC-002** 取消、越权、过期及扩大范围的旧确认各一例，均产生零未获准写入。
-- **SC-003** 同一三项故障场景可逐项区分成功、失败、待核，重试或恢复进程时已执行项无重复突变。
-- **SC-004** 一个真实模型完成两三步短意图。外发字段全在批准范围，密钥和受限内容在用户可见错误与证据中出现零次。另验意图不明时零写入及状态提示。
+- **SC-001** Complete a real write, independent readback, and one supported recovery on an existing source.
+- **SC-002** Demonstrate zero unauthorized writes for cancellation, insufficient permission, expired review, and an outdated approval after scope expansion.
+- **SC-003** Distinguish success, failure, and unverified results in one three-item fault scenario. Restart or replay causes no duplicate mutations on executed items.
+- **SC-004** A real model completes a short two- or three-step intent. Every outbound field is approved. User-visible errors and evidence contain zero credentials or restricted content. Verify no writes and visible status for ambiguous intent.
 
 ## Assumptions
 
-首批受控真实来源为 Obsidian 格式测试 vault。GitHub Issues Connector 首批故障验证使用合成夹具，真实远端验收等待授权。当前仅支持 open／done 状态动作。管理动作仍由现有用户入口承担。
+The first controlled real source is an Obsidian-format test vault. GitHub Issues Connector fault coverage uses a synthetic fixture. Live remote acceptance requires authorization. The current actions are open and done, and administrative actions stay on the existing user paths.

@@ -1,15 +1,15 @@
-# Specification Quality Checklist — Agent 操作控制
+# Specification Quality Checklist — Agent operation control
 
 **Feature** [spec.md](../spec.md)
 
-## 内容与完整性
+## Content and completeness
 
-- [x] 三个优先排序故事聚焦用户结果，各有独立验收。
-- [x] 主规格以能力描述为主，技术候选和证据放在计划及附件。
-- [x] 需求有稳定编号，覆盖授权、审查、取消、幂等、回读、恢复和 BYOK。
-- [x] 成功标准有可观察计数，边界场景包括来源变化、权限差异和故障重启。
-- [x] 范围、依赖和假设已写明，工程待决项列入计划评审门。
+- [x] Three prioritized user stories focus on user outcomes and have independent acceptance checks.
+- [x] The specification describes capabilities. The plan and attachments hold technical candidates and evidence.
+- [x] Stable requirement IDs cover authorization, review, cancellation, idempotency, readback, recovery, and BYOK.
+- [x] Success criteria have observable counts. Edge cases include drift, permission differences, and restart after failure.
+- [x] Scope, dependencies, assumptions, and open engineering choices are documented in the review gates.
 
 ## Notes
 
-该检查针对设计完整性，真实来源、Pi 和组合候选的运行证据待后续授权。
+This checklist covers design completeness. Live sources, Pi, and composed runtime evidence require later authorization.
