@@ -92,6 +92,60 @@ func (e WorkbenchAttemptScope) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchBYOKConfigInputTokenLimitField.
+const (
+	MaxCompletionTokens WorkbenchBYOKConfigInputTokenLimitField = "max_completion_tokens"
+	MaxTokens           WorkbenchBYOKConfigInputTokenLimitField = "max_tokens"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchBYOKConfigInputTokenLimitField enum.
+func (e WorkbenchBYOKConfigInputTokenLimitField) Valid() bool {
+	switch e {
+	case MaxCompletionTokens:
+		return true
+	case MaxTokens:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkbenchBYOKRunInputDesiredState.
+const (
+	WorkbenchBYOKRunInputDesiredStateDone WorkbenchBYOKRunInputDesiredState = "done"
+	WorkbenchBYOKRunInputDesiredStateOpen WorkbenchBYOKRunInputDesiredState = "open"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchBYOKRunInputDesiredState enum.
+func (e WorkbenchBYOKRunInputDesiredState) Valid() bool {
+	switch e {
+	case WorkbenchBYOKRunInputDesiredStateDone:
+		return true
+	case WorkbenchBYOKRunInputDesiredStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkbenchBYOKRunInputPurpose.
+const (
+	ConnectionCheck WorkbenchBYOKRunInputPurpose = "connection_check"
+	TaskState       WorkbenchBYOKRunInputPurpose = "task_state"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchBYOKRunInputPurpose enum.
+func (e WorkbenchBYOKRunInputPurpose) Valid() bool {
+	switch e {
+	case ConnectionCheck:
+		return true
+	case TaskState:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkbenchConnectionInputKind.
 const (
 	Fixture          WorkbenchConnectionInputKind = "fixture"
@@ -747,6 +801,68 @@ type WorkbenchAttemptCoverage string
 
 // WorkbenchAttemptScope defines model for WorkbenchAttempt.Scope.
 type WorkbenchAttemptScope string
+
+// WorkbenchBYOKConfigInput defines model for WorkbenchBYOKConfigInput.
+type WorkbenchBYOKConfigInput struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchBYOKConfigInput.json
+	Schema          *string                                  `json:"$schema,omitempty"`
+	Credential      *string                                  `json:"credential,omitempty"`
+	Endpoint        string                                   `json:"endpoint"`
+	Model           string                                   `json:"model"`
+	Provider        *string                                  `json:"provider,omitempty"`
+	TokenLimitField *WorkbenchBYOKConfigInputTokenLimitField `json:"token_limit_field,omitempty"`
+}
+
+// WorkbenchBYOKConfigInputTokenLimitField defines model for WorkbenchBYOKConfigInput.TokenLimitField.
+type WorkbenchBYOKConfigInputTokenLimitField string
+
+// WorkbenchBYOKRun defines model for WorkbenchBYOKRun.
+type WorkbenchBYOKRun struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchBYOKRun.json
+	Schema     *string `json:"$schema,omitempty"`
+	Code       *string `json:"code,omitempty"`
+	Id         string  `json:"id"`
+	ProposalId *string `json:"proposal_id,omitempty"`
+	Status     string  `json:"status"`
+}
+
+// WorkbenchBYOKRunInput defines model for WorkbenchBYOKRunInput.
+type WorkbenchBYOKRunInput struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchBYOKRunInput.json
+	Schema       *string                            `json:"$schema,omitempty"`
+	AllowEgress  bool                               `json:"allow_egress"`
+	DelegationId *string                            `json:"delegation_id,omitempty"`
+	DesiredState *WorkbenchBYOKRunInputDesiredState `json:"desired_state,omitempty"`
+	ObjectId     *string                            `json:"object_id,omitempty"`
+	Purpose      WorkbenchBYOKRunInputPurpose       `json:"purpose"`
+}
+
+// WorkbenchBYOKRunInputDesiredState defines model for WorkbenchBYOKRunInput.DesiredState.
+type WorkbenchBYOKRunInputDesiredState string
+
+// WorkbenchBYOKRunInputPurpose defines model for WorkbenchBYOKRunInput.Purpose.
+type WorkbenchBYOKRunInputPurpose string
+
+// WorkbenchBYOKStatus defines model for WorkbenchBYOKStatus.
+type WorkbenchBYOKStatus struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchBYOKStatus.json
+	Schema          *string           `json:"$schema,omitempty"`
+	Endpoint        *string           `json:"endpoint,omitempty"`
+	LatestRun       *WorkbenchBYOKRun `json:"latest_run,omitempty"`
+	Model           *string           `json:"model,omitempty"`
+	Protocol        string            `json:"protocol"`
+	Provider        string            `json:"provider"`
+	State           string            `json:"state"`
+	TokenLimitField *string           `json:"token_limit_field,omitempty"`
+}
 
 // WorkbenchCapabilities defines model for WorkbenchCapabilities.
 type WorkbenchCapabilities struct {
@@ -1829,6 +1945,12 @@ type RecoverWorkbenchAgentItemJSONRequestBody = WorkbenchAgentRecoveryInputBody
 // ReviseWorkbenchAgentProposalJSONRequestBody defines body for ReviseWorkbenchAgentProposal for application/json ContentType.
 type ReviseWorkbenchAgentProposalJSONRequestBody = WorkbenchAgentRevisionInputBody
 
+// SaveWorkbenchBYOKConfigJSONRequestBody defines body for SaveWorkbenchBYOKConfig for application/json ContentType.
+type SaveWorkbenchBYOKConfigJSONRequestBody = WorkbenchBYOKConfigInput
+
+// StartWorkbenchBYOKRunJSONRequestBody defines body for StartWorkbenchBYOKRun for application/json ContentType.
+type StartWorkbenchBYOKRunJSONRequestBody = WorkbenchBYOKRunInput
+
 // SaveWorkbenchConnectionJSONRequestBody defines body for SaveWorkbenchConnection for application/json ContentType.
 type SaveWorkbenchConnectionJSONRequestBody = WorkbenchConnectionInput
 
@@ -2043,6 +2165,54 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 	ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClearWorkbenchBYOKConfig Remove the configured Provider credential
+	//
+	// Corresponds with DELETE /v1/workbench/byok/config (the `ClearWorkbenchBYOKConfig` operationId).
+	ClearWorkbenchBYOKConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchBYOKConfig Read redacted Provider configuration and inference status
+	//
+	// Corresponds with GET /v1/workbench/byok/config (the `GetWorkbenchBYOKConfig` operationId).
+	GetWorkbenchBYOKConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveWorkbenchBYOKConfigWithBody Configure the approved Provider with a write-only credential
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+	SaveWorkbenchBYOKConfigWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SaveWorkbenchBYOKConfig Configure the approved Provider with a write-only credential
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+	SaveWorkbenchBYOKConfig(ctx context.Context, body SaveWorkbenchBYOKConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartWorkbenchBYOKRunWithBody Explicitly start an approved Provider inference
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+	StartWorkbenchBYOKRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartWorkbenchBYOKRun Explicitly start an approved Provider inference
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+	StartWorkbenchBYOKRun(ctx context.Context, body StartWorkbenchBYOKRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelWorkbenchBYOKRun Cancel active inference
+	//
+	// Corresponds with DELETE /v1/workbench/byok/runs/{id} (the `CancelWorkbenchBYOKRun` operationId).
+	CancelWorkbenchBYOKRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchBYOKRun Read bounded inference status
+	//
+	// Corresponds with GET /v1/workbench/byok/runs/{id} (the `GetWorkbenchBYOKRun` operationId).
+	GetWorkbenchBYOKRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkbenchConnections List connections and latest sync attempts
 	//
@@ -2703,6 +2873,134 @@ func (c *Client) ReviseWorkbenchAgentProposalWithBody(ctx context.Context, deleg
 // Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 func (c *Client) ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReviseWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClearWorkbenchBYOKConfig Remove the configured Provider credential
+//
+// Corresponds with DELETE /v1/workbench/byok/config (the `ClearWorkbenchBYOKConfig` operationId).
+func (c *Client) ClearWorkbenchBYOKConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClearWorkbenchBYOKConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchBYOKConfig Read redacted Provider configuration and inference status
+//
+// Corresponds with GET /v1/workbench/byok/config (the `GetWorkbenchBYOKConfig` operationId).
+func (c *Client) GetWorkbenchBYOKConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchBYOKConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveWorkbenchBYOKConfigWithBody Configure the approved Provider with a write-only credential
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+func (c *Client) SaveWorkbenchBYOKConfigWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveWorkbenchBYOKConfigRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SaveWorkbenchBYOKConfig Configure the approved Provider with a write-only credential
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+func (c *Client) SaveWorkbenchBYOKConfig(ctx context.Context, body SaveWorkbenchBYOKConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSaveWorkbenchBYOKConfigRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartWorkbenchBYOKRunWithBody Explicitly start an approved Provider inference
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+func (c *Client) StartWorkbenchBYOKRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartWorkbenchBYOKRunRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartWorkbenchBYOKRun Explicitly start an approved Provider inference
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+func (c *Client) StartWorkbenchBYOKRun(ctx context.Context, body StartWorkbenchBYOKRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartWorkbenchBYOKRunRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelWorkbenchBYOKRun Cancel active inference
+//
+// Corresponds with DELETE /v1/workbench/byok/runs/{id} (the `CancelWorkbenchBYOKRun` operationId).
+func (c *Client) CancelWorkbenchBYOKRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelWorkbenchBYOKRunRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchBYOKRun Read bounded inference status
+//
+// Corresponds with GET /v1/workbench/byok/runs/{id} (the `GetWorkbenchBYOKRun` operationId).
+func (c *Client) GetWorkbenchBYOKRun(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchBYOKRunRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -4279,6 +4577,208 @@ func NewReviseWorkbenchAgentProposalRequestWithBody(server string, delegationId 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewClearWorkbenchBYOKConfigRequest constructs an http.Request for the ClearWorkbenchBYOKConfig method
+func NewClearWorkbenchBYOKConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/config")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkbenchBYOKConfigRequest constructs an http.Request for the GetWorkbenchBYOKConfig method
+func NewGetWorkbenchBYOKConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/config")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSaveWorkbenchBYOKConfigRequest calls the generic SaveWorkbenchBYOKConfig builder with application/json body
+func NewSaveWorkbenchBYOKConfigRequest(server string, body SaveWorkbenchBYOKConfigJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSaveWorkbenchBYOKConfigRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSaveWorkbenchBYOKConfigRequestWithBody constructs an http.Request for the SaveWorkbenchBYOKConfig method, with any body, and a specified content type
+func NewSaveWorkbenchBYOKConfigRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/config")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartWorkbenchBYOKRunRequest calls the generic StartWorkbenchBYOKRun builder with application/json body
+func NewStartWorkbenchBYOKRunRequest(server string, body StartWorkbenchBYOKRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartWorkbenchBYOKRunRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewStartWorkbenchBYOKRunRequestWithBody constructs an http.Request for the StartWorkbenchBYOKRun method, with any body, and a specified content type
+func NewStartWorkbenchBYOKRunRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/runs")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCancelWorkbenchBYOKRunRequest constructs an http.Request for the CancelWorkbenchBYOKRun method
+func NewCancelWorkbenchBYOKRunRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/runs/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkbenchBYOKRunRequest constructs an http.Request for the GetWorkbenchBYOKRun method
+func NewGetWorkbenchBYOKRunRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/byok/runs/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -7216,6 +7716,62 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 	ReviseWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error)
 
+	// ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/workbench/byok/config (the `ClearWorkbenchBYOKConfig` operationId).
+	ClearWorkbenchBYOKConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ClearWorkbenchBYOKConfigResponse, error)
+
+	// GetWorkbenchBYOKConfigWithResponse Read redacted Provider configuration and inference status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/byok/config (the `GetWorkbenchBYOKConfig` operationId).
+	GetWorkbenchBYOKConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWorkbenchBYOKConfigResponse, error)
+
+	// SaveWorkbenchBYOKConfigWithBodyWithResponse Configure the approved Provider with a write-only credential
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+	SaveWorkbenchBYOKConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveWorkbenchBYOKConfigResponse, error)
+
+	// SaveWorkbenchBYOKConfigWithResponse Configure the approved Provider with a write-only credential
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+	SaveWorkbenchBYOKConfigWithResponse(ctx context.Context, body SaveWorkbenchBYOKConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveWorkbenchBYOKConfigResponse, error)
+
+	// StartWorkbenchBYOKRunWithBodyWithResponse Explicitly start an approved Provider inference
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+	StartWorkbenchBYOKRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartWorkbenchBYOKRunResponse, error)
+
+	// StartWorkbenchBYOKRunWithResponse Explicitly start an approved Provider inference
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+	StartWorkbenchBYOKRunWithResponse(ctx context.Context, body StartWorkbenchBYOKRunJSONRequestBody, reqEditors ...RequestEditorFn) (*StartWorkbenchBYOKRunResponse, error)
+
+	// CancelWorkbenchBYOKRunWithResponse Cancel active inference
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/workbench/byok/runs/{id} (the `CancelWorkbenchBYOKRun` operationId).
+	CancelWorkbenchBYOKRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*CancelWorkbenchBYOKRunResponse, error)
+
+	// GetWorkbenchBYOKRunWithResponse Read bounded inference status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/byok/runs/{id} (the `GetWorkbenchBYOKRun` operationId).
+	GetWorkbenchBYOKRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetWorkbenchBYOKRunResponse, error)
+
 	// ListWorkbenchConnectionsWithResponse List connections and latest sync attempts
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -8413,6 +8969,413 @@ func (r ReviseWorkbenchAgentProposalResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReviseWorkbenchAgentProposalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClearWorkbenchBYOKConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKStatus
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClearWorkbenchBYOKConfigResponse) GetJSON200() *WorkbenchBYOKStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r ClearWorkbenchBYOKConfigResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ClearWorkbenchBYOKConfigResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ClearWorkbenchBYOKConfigResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ClearWorkbenchBYOKConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClearWorkbenchBYOKConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClearWorkbenchBYOKConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClearWorkbenchBYOKConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchBYOKConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKStatus
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchBYOKConfigResponse) GetJSON200() *WorkbenchBYOKStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchBYOKConfigResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetWorkbenchBYOKConfigResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchBYOKConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchBYOKConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchBYOKConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchBYOKConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SaveWorkbenchBYOKConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKStatus
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetJSON200() *WorkbenchBYOKStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SaveWorkbenchBYOKConfigResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r SaveWorkbenchBYOKConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SaveWorkbenchBYOKConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SaveWorkbenchBYOKConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SaveWorkbenchBYOKConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartWorkbenchBYOKRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartWorkbenchBYOKRunResponse) GetJSON200() *WorkbenchBYOKRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r StartWorkbenchBYOKRunResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r StartWorkbenchBYOKRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartWorkbenchBYOKRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartWorkbenchBYOKRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartWorkbenchBYOKRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelWorkbenchBYOKRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelWorkbenchBYOKRunResponse) GetJSON200() *WorkbenchBYOKRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelWorkbenchBYOKRunResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CancelWorkbenchBYOKRunResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CancelWorkbenchBYOKRunResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelWorkbenchBYOKRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelWorkbenchBYOKRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelWorkbenchBYOKRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelWorkbenchBYOKRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchBYOKRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBYOKRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchBYOKRunResponse) GetJSON200() *WorkbenchBYOKRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkbenchBYOKRunResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetWorkbenchBYOKRunResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchBYOKRunResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchBYOKRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchBYOKRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchBYOKRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchBYOKRunResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12814,6 +13777,110 @@ func (c *ClientWithResponses) ReviseWorkbenchAgentProposalWithResponse(ctx conte
 	return ParseReviseWorkbenchAgentProposalResponse(rsp)
 }
 
+// ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/workbench/byok/config (the `ClearWorkbenchBYOKConfig` operationId).
+func (c *ClientWithResponses) ClearWorkbenchBYOKConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ClearWorkbenchBYOKConfigResponse, error) {
+	rsp, err := c.ClearWorkbenchBYOKConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClearWorkbenchBYOKConfigResponse(rsp)
+}
+
+// GetWorkbenchBYOKConfigWithResponse Read redacted Provider configuration and inference status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/byok/config (the `GetWorkbenchBYOKConfig` operationId).
+func (c *ClientWithResponses) GetWorkbenchBYOKConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWorkbenchBYOKConfigResponse, error) {
+	rsp, err := c.GetWorkbenchBYOKConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchBYOKConfigResponse(rsp)
+}
+
+// SaveWorkbenchBYOKConfigWithBodyWithResponse Configure the approved Provider with a write-only credential
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+func (c *ClientWithResponses) SaveWorkbenchBYOKConfigWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SaveWorkbenchBYOKConfigResponse, error) {
+	rsp, err := c.SaveWorkbenchBYOKConfigWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveWorkbenchBYOKConfigResponse(rsp)
+}
+
+// SaveWorkbenchBYOKConfigWithResponse Configure the approved Provider with a write-only credential
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workbench/byok/config (the `SaveWorkbenchBYOKConfig` operationId).
+func (c *ClientWithResponses) SaveWorkbenchBYOKConfigWithResponse(ctx context.Context, body SaveWorkbenchBYOKConfigJSONRequestBody, reqEditors ...RequestEditorFn) (*SaveWorkbenchBYOKConfigResponse, error) {
+	rsp, err := c.SaveWorkbenchBYOKConfig(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSaveWorkbenchBYOKConfigResponse(rsp)
+}
+
+// StartWorkbenchBYOKRunWithBodyWithResponse Explicitly start an approved Provider inference
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+func (c *ClientWithResponses) StartWorkbenchBYOKRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartWorkbenchBYOKRunResponse, error) {
+	rsp, err := c.StartWorkbenchBYOKRunWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartWorkbenchBYOKRunResponse(rsp)
+}
+
+// StartWorkbenchBYOKRunWithResponse Explicitly start an approved Provider inference
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/byok/runs (the `StartWorkbenchBYOKRun` operationId).
+func (c *ClientWithResponses) StartWorkbenchBYOKRunWithResponse(ctx context.Context, body StartWorkbenchBYOKRunJSONRequestBody, reqEditors ...RequestEditorFn) (*StartWorkbenchBYOKRunResponse, error) {
+	rsp, err := c.StartWorkbenchBYOKRun(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartWorkbenchBYOKRunResponse(rsp)
+}
+
+// CancelWorkbenchBYOKRunWithResponse Cancel active inference
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/workbench/byok/runs/{id} (the `CancelWorkbenchBYOKRun` operationId).
+func (c *ClientWithResponses) CancelWorkbenchBYOKRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*CancelWorkbenchBYOKRunResponse, error) {
+	rsp, err := c.CancelWorkbenchBYOKRun(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelWorkbenchBYOKRunResponse(rsp)
+}
+
+// GetWorkbenchBYOKRunWithResponse Read bounded inference status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/byok/runs/{id} (the `GetWorkbenchBYOKRun` operationId).
+func (c *ClientWithResponses) GetWorkbenchBYOKRunWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetWorkbenchBYOKRunResponse, error) {
+	rsp, err := c.GetWorkbenchBYOKRun(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchBYOKRunResponse(rsp)
+}
+
 // ListWorkbenchConnectionsWithResponse List connections and latest sync attempts
 //
 // Returns a wrapper object for the known response body format(s).
@@ -14305,6 +15372,323 @@ func ParseReviseWorkbenchAgentProposalResponse(rsp *http.Response) (*ReviseWorkb
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClearWorkbenchBYOKConfigResponse parses an HTTP response from a ClearWorkbenchBYOKConfigWithResponse call
+func ParseClearWorkbenchBYOKConfigResponse(rsp *http.Response) (*ClearWorkbenchBYOKConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClearWorkbenchBYOKConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchBYOKConfigResponse parses an HTTP response from a GetWorkbenchBYOKConfigWithResponse call
+func ParseGetWorkbenchBYOKConfigResponse(rsp *http.Response) (*GetWorkbenchBYOKConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchBYOKConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSaveWorkbenchBYOKConfigResponse parses an HTTP response from a SaveWorkbenchBYOKConfigWithResponse call
+func ParseSaveWorkbenchBYOKConfigResponse(rsp *http.Response) (*SaveWorkbenchBYOKConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SaveWorkbenchBYOKConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKStatus
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartWorkbenchBYOKRunResponse parses an HTTP response from a StartWorkbenchBYOKRunWithResponse call
+func ParseStartWorkbenchBYOKRunResponse(rsp *http.Response) (*StartWorkbenchBYOKRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartWorkbenchBYOKRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKRun
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelWorkbenchBYOKRunResponse parses an HTTP response from a CancelWorkbenchBYOKRunWithResponse call
+func ParseCancelWorkbenchBYOKRunResponse(rsp *http.Response) (*CancelWorkbenchBYOKRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelWorkbenchBYOKRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKRun
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchBYOKRunResponse parses an HTTP response from a GetWorkbenchBYOKRunWithResponse call
+func ParseGetWorkbenchBYOKRunResponse(rsp *http.Response) (*GetWorkbenchBYOKRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchBYOKRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBYOKRun
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ErrorModel
