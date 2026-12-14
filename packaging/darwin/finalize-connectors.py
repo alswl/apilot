@@ -7,6 +7,12 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
+
+
+sys.dont_write_bytecode = True
+
+import pi_runtime
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -48,6 +54,8 @@ def main():
         (manifests / f'{connector_id}.json').write_text(
             metadata.replace('@ARCH@', args.arch).replace('@ENTRYPOINT_SHA256@', digest)
         )
+    if args.arch == "arm64":
+        pi_runtime.install(app / "Contents/Resources/pi-runtime", sign, production)
     run(*sign, '--preserve-metadata=identifier,entitlements', app)
     run('codesign', '--verify', '--deep', '--strict', app)
     run('python3', ROOT / 'scripts/verify-bundled-connectors.py', app, '--arch', args.arch)

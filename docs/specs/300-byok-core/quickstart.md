@@ -1,31 +1,31 @@
-# #300 Core/API BYOK 验收
+# #300 Core/API BYOK verification
 
-范围修正从 #300 初版 `eecd52eaa5fab6cdc5fc3ac3a2571fb500219116` 续提交。连接检查修复从自选 Provider 候选 `f2d6872340303832a646355ffaedf699a5414ff8` 续提交。正式候选以本文件所在的 Git 提交为准。DeepSeek 和 deepseek-flash 是 Captain 的真实验收样本。
+The scope correction followed the initial candidate `eecd52eaa5fab6cdc5fc3ac3a2571fb500219116`. The connection-check fix followed configurable-provider candidate `f2d6872340303832a646355ffaedf699a5414ff8`. Verify the commit containing this guide. DeepSeek and deepseek-flash are the approved live verification sample.
 
-## 运行依赖与外发约束
+## Runtime and outbound data limits
 
-- macOS 原生 Keychain 按 Apilot profile 使用独立 BYOK namespace。配置数据库保存规范化 Provider、endpoint、model、兼容参数设置和独立 credential ref。配置 API 只返回公开配置和状态。
-- 生产依赖本机 `/opt/homebrew/bin/pi` 0.84.1 及 `/opt/homebrew/bin/node` v26.15.0，尚未打包。宿主在空的私有临时工作目录和指定环境中校验这两个版本。运行时版本不符会报告 `runtime_unavailable`。
-- Pi 使用隔离的 HOME、TMPDIR、XDG 及 agent/session 目录和固定 PATH。运行环境按白名单创建。固定参数为 `--offline --no-approve --no-tools --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-session --thinking off --provider apilot-byok --model apilot-chat --system-prompt <fixed-system-instruction> --print`。合成或枚举化 user prompt 由 stdin 交付。
-- Pi 只收到单次随机回环授权。宿主验证 Pi 消息与预期完全一致，并以选定的真实模型 ID 自行构造 HTTPS 请求。本地模型别名避免将用户配置解释为 Pi 模型选择模式。Pi 附带的私有临时工作目录不会外发。真实密钥仅在宿主从 Keychain 取出后放入已核准源的 Authorization 请求头。该路径禁用环境代理与重定向，校验 TLS，限制至一次上游请求、40 秒和 256 个输出 token。输出上限使用配置所选的 `max_tokens` 或 `max_completion_tokens`。通用配置默认前者，OpenAI 官方源的 OpenAI 配置默认后者。只有 DeepSeek 标识和官方 HTTPS 源匹配时，才发送 `reasoning_effort: none`。[DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
-- 首配支持用户指定 OpenAI Chat Completions 兼容 Provider、HTTPS 基地址、凭据和非空模型 ID。宿主规范化主机、端口和尾斜杠，拒绝 userinfo、query、fragment、歧义路径与非公开出站地址。请求固定追加 `/chat/completions`，保留用户指定的基路径。OpenAI 官方源空路径默认补 `/v1`。任意其他兼容源如需 `/v1`，在基地址中填写。切换 Provider 或基地址要求重新输入凭据，原凭据引用不会转移。
-- 这是受信本机运行时的进程环境隔离，进程仍使用当前用户权限。候选不包含 Pi 或 Node 分发件。部署机器需事先在记录路径提供相应版本，独立分发仍需规划运行时来源与安装位置。
-- `connection_check` 使用固定合成文本。`task_state` 只接受已授权的一个 Obsidian 任务，外发当前与期望的 open/done 枚举。任务标题、正文、对象标识、路径、笔记、附件和 Connector 数据不外发。当前 Connector 缺少可用的外发许可绑定，故拒绝此来源。候选动作必须与期望状态完全一致，宿主只交给 #302 创建待审提案。恢复和来源写入沿用 #302 独立入口。
+- The macOS Keychain uses a BYOK namespace per Apilot profile. The configuration database stores the normalized provider, endpoint, model, compatibility settings, and a separate credential reference. The configuration API returns public settings and status only.
+- The signed macOS arm64 App runs standalone Pi 0.84.1 from `Contents/Resources/pi-runtime/pi` with `PATH=/usr/bin:/bin`. It checks the version in an empty private directory. A missing or incorrect bundled runtime returns `runtime_unavailable` without falling back to Homebrew. A bare development host uses the pinned `/opt/homebrew/bin/pi` 0.84.1 and `/opt/homebrew/bin/node` v26.15.0.
+- Pi runs with an allowlisted environment and isolated HOME, TMPDIR, XDG, agent, and session directories. It uses `--offline --no-approve --no-tools --no-extensions --no-skills --no-prompt-templates --no-themes --no-context-files --no-session --thinking off --provider apilot-byok --model apilot-chat --system-prompt <fixed-system-instruction> --print`. The synthetic or normalized user prompt is sent on stdin.
+- Pi receives a random, one-use loopback grant. The host checks the exact approved messages and constructs HTTPS using the chosen model ID. The local alias avoids interpreting model configuration as Pi selection syntax. The private temporary directory stays local. The host retrieves the credential from Keychain and adds it only to the approved origin's Authorization header. The transport disables environment proxies and redirects, verifies TLS, and limits inference to one upstream request, 40 seconds, and 256 output tokens. The configured limit field is either `max_tokens` or `max_completion_tokens`. Generic providers default to the former and official OpenAI to the latter. Only the combination of the DeepSeek provider identifier and its official HTTPS origin adds `reasoning_effort: none`. [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
+- First setup accepts an OpenAI Chat Completions-compatible provider, HTTPS base URL, credential, and nonempty model ID. The host normalizes the host, port, and trailing slash. It rejects userinfo, queries, fragments, ambiguous paths, and nonpublic outbound addresses. The request keeps the configured base path and appends `/chat/completions`. An empty path on the official OpenAI origin defaults to `/v1`. Include `/v1` in other compatible base URLs when required. Changing the provider or base URL requires a new credential. The existing reference stays with the original target.
+- The process environment is isolated and Pi runs with the current user's permissions. Packaging verifies the official arm64 release archive SHA-256, preserves its resource tree, signs the executable and its native modules, and seals the parent App. The runtime needs no external Node installation. [Upstream release](https://github.com/earendil-works/pi/releases/tag/v0.84.1)
+- `connection_check` uses a fixed synthetic prompt. `task_state` reads one authorized Obsidian task and sends only current and desired `open`/`done` values. Titles, bodies, object IDs, paths, notes, attachments, and connector data stay local. Connector data is rejected because a usable outbound authorization binding is unavailable. The proposal must exactly match the desired state and goes to #302 for review. Recovery and source writes use the existing #302 entry points.
 
 ## Unix API
 
-| 方法 | 路径 | 结果 |
+| Method | Path | Result |
 |---|---|---|
-| GET | `/v1/workbench/byok/config` | `unconfigured`、`configured`、`credential_invalid` 或 `configuration_invalid` 及当前最近运行 |
-| PUT | `/v1/workbench/byok/config` | 提交 provider、endpoint、model 和写入专用 credential。可选 `token_limit_field` 覆盖兼容默认值。用同一路径更换失效凭据 |
-| DELETE | `/v1/workbench/byok/config` | 从当前 profile 删除密钥与配置。活动运行需先取消 |
-| POST | `/v1/workbench/byok/runs` | 需明确批准外发，返回一个活动 run ID |
-| GET / DELETE | `/v1/workbench/byok/runs/{id}` | 查阅／取消当前 run |
-| GET | `/v1/workbench/events` | SSE change 通知，收到通知后重新读取状态 |
+| GET | `/v1/workbench/byok/config` | `unconfigured`, `configured`, `credential_invalid`, or `configuration_invalid`, plus the latest run |
+| PUT | `/v1/workbench/byok/config` | Set provider, endpoint, model, and write-only credential. Optional `token_limit_field` overrides the compatibility default. Use the same route to replace an invalid credential |
+| DELETE | `/v1/workbench/byok/config` | Remove the current profile's credential and configuration. Cancel an active run first |
+| POST | `/v1/workbench/byok/runs` | Explicitly authorize outbound data and receive the active run ID |
+| GET / DELETE | `/v1/workbench/byok/runs/{id}` | Read or cancel the current run |
+| GET | `/v1/workbench/events` | SSE change notifications. Read status again after an event |
 
-`configured` 表示配置存在。真实连通用 `succeeded` 加 `connection_verified` 表示。宿主要求有界 SSE 含合法文本增量、`stop` 与完整的 `[DONE]`，Pi 正常退出并输出该非空回复。回复措辞可以变化。错误帧、空流和截断均报告 `failed/invalid_response`。任务提案仍严格匹配已批准的 `open` 或 `done`。失效凭据报告 `failed/credential_invalid`，原始错误和模型文本不进入 API。运行状态随宿主进程保留，配置与凭据可跨进程重启。 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
+`configured` means settings exist. Connectivity is verified by `succeeded/connection_verified`. The host requires bounded SSE with valid text deltas, `stop`, and a complete `[DONE]`, and checks that Pi exits normally with the same nonempty reply. The wording may vary. Error frames, empty streams, and truncation report `failed/invalid_response`. Task proposals still strictly match approved `open` or `done`. Rejected credentials report `failed/credential_invalid`. The API excludes raw errors and model text. While a successfully written outbound request is in flight, a running status can carry the redacted code `sending`. Run status lasts for the host process, while settings and credentials survive restart. [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
 
-## 本地自测
+## Local tests
 
 ```sh
 export PATH=/opt/homebrew/opt/go/bin:$PATH GOTOOLCHAIN=local
@@ -36,19 +36,36 @@ make GOTOOLCHAIN=local check-openapi
 make GOTOOLCHAIN=local TEST_FLAGS=-count=1 test-connectors
 ```
 
-夹具运行真实 Pi 和本地 TLS HTTP 服务。先在初版复现自选 HTTPS 基地址和模型 ID 被拒。修正版验证两组 Provider 出站请求、参数隔离、切换地址时的凭据绑定、错误密钥和跨主机重定向阻断。兼顾旧版配置迁移、取消、超时、状态通知、外发范围、脱敏、清理及 #302 待审提案。该夹具使用合成密钥及临时凭据文件后端。连接检查回归用非固定的 17 字符合成文本复现旧版失败，再检验完整流通过，HTTP 200 空流、错误帧、缺少终止帧及 token 上限截断被拒绝。Captain 已在初版无窗口实际入口获得真实 SSE 推理但命中旧 marker 判定。修复候选的真实 Provider 复验仍由 Captain 执行。
+The fixtures use real Pi and a loopback TLS HTTP server. They reproduce the original rejection of an alternate HTTPS base URL and model and cover two provider request shapes, provider-specific parameters, credential binding on origin changes, invalid credentials, redirect rejection, migration, cancellation, timeout, status events, outbound limits, redaction, cleanup, and #302 pending review. The fixture uses synthetic credentials and a temporary credential backend. The connection-check regression uses a 17-character synthetic reply and verifies that complete streams pass while HTTP 200 empty streams, error frames, missing termination, and token-limit truncation fail. The original windowless live sample produced valid SSE but hit the old marker check. The corrected candidate needs an independent live provider run.
 
-## Captain 独立真实验收
+## Verify the signed runtime
 
-使用固定候选构建出的 `apilot-app`。将 `apilot_candidate` 指向该二进制，创建仅用于验收的 profile，再启动现有无窗口入口。用该 profile 的 Workbench Unix socket 注入测试凭据，以覆盖 Keychain、隔离运行和出站边界。
+Build with `make MYGO_BUILD_FLAGS='-skip-dmg -skip-notarize' app`. Use `APILOT_PI_ARCHIVE` to supply a local copy of the official asset, or let the build fetch the pinned release asset. Both paths require archive SHA-256 `683c84261f40b870b4a7ccf181a48ad6ecd71853b0112d1bb617539530c6121d`. The runtime provenance file records each native file's pre- and post-signing SHA-256. The build verifies the version with only system directories on PATH.
+
+```sh
+app="$(pwd)/build/darwin-arm64/Apilot.app"
+codesign --verify --deep --strict "$app"
+python3 packaging/darwin/pi_runtime.py "$app"
+scratch=$(mktemp -d)
+go -C core test -c -o "$scratch/pi-fixture.test" ./pkg/integrations
+env -i PATH=/usr/bin:/bin HOME="$scratch" APILOT_TEST_PI=1 \
+  APILOT_TEST_PI_APP="$app/Contents/MacOS/Apilot" \
+  "$scratch/pi-fixture.test" -test.run '^TestWorkbenchBYOKPiHTTPFixture$' -test.v
+```
+
+The fixture exercises the installed Pi executable and upstream request boundary using local TLS and synthetic data. Release review must verify redistribution obligations for the upstream standalone runtime and its statically linked components. See the notices inside the bundle.
+
+## Independent live verification
+
+Use the executable from the fixed candidate App. Set `apilot_candidate` to its absolute `Contents/MacOS/Apilot` path. Create a disposable profile and launch the windowless host. Use that profile's Workbench Unix socket to verify Keychain storage, isolation, and outbound inference.
 
 ```sh
 apilot_test_profile=$(mktemp -d /tmp/apilot-byok-real.XXXXXX)
 printf '%s\n' "$apilot_test_profile"
-APILOT_DATA_DIR="$apilot_test_profile" "$apilot_candidate" --serve
+PATH=/usr/bin:/bin APILOT_DATA_DIR="$apilot_test_profile" "$apilot_candidate" --serve
 ```
 
-在第二个终端将 `apilot_test_profile` 设为上一步打印的路径，并计算对应 socket。
+In a second terminal, set `apilot_test_profile` to the printed path and derive the matching socket.
 
 ```sh
 apilot_http_socket=$(python3 - "$apilot_test_profile" <<'PY'
@@ -59,7 +76,7 @@ PY
 )
 ```
 
-以下 Python 提示只通过关闭回显的终端读取，再经 stdin 注入本机 API。没有安全终端时退出。
+The Python prompt reads the key without echo and sends it to the local API via stdin. It exits when a safe terminal is unavailable.
 
 ```sh
 python3 - "$apilot_http_socket" <<'PY'
@@ -76,7 +93,7 @@ curl --silent --show-error --fail-with-body --unix-socket "$apilot_http_socket" 
   http://apilot/v1/workbench/byok/runs
 ```
 
-将响应中的 ID 设为 `apilot_run_id`，轮询到 `succeeded/connection_verified`，保存脱敏响应、候选提交、Pi 版本和时间。验收结束清除配置，确认 `unconfigured` 后关闭宿主。
+Set `apilot_run_id` to the response ID and poll for `succeeded/connection_verified`. Record the redacted response, candidate commit, Pi version, and time. Clear the test configuration, check for `unconfigured`, and stop the host.
 
 ```sh
 curl -fsS --unix-socket "$apilot_http_socket" "http://apilot/v1/workbench/byok/runs/$apilot_run_id"

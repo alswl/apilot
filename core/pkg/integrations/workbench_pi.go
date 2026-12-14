@@ -34,6 +34,14 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	if len(approved.Messages) != 2 || approved.Messages[0].Role != "system" || approved.Messages[1].Role != "user" {
 		return "", BYOKEgressDenied
 	}
+	executable, err := os.Executable()
+	if err != nil {
+		return "", BYOKRuntimeUnavailable
+	}
+	return runWorkbenchPi(ctx, transport, target, credential, approved, executable)
+}
+
+func runWorkbenchPi(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, executable string) (string, error) {
 	dir, err := os.MkdirTemp("", "apilot-pi-")
 	if err != nil {
 		return "", BYOKRuntimeUnavailable
@@ -46,9 +54,18 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	dir = canonical
 	env := []string{"HOME=" + dir, "TMPDIR=" + dir, "XDG_CONFIG_HOME=" + dir, "XDG_CACHE_HOME=" + dir,
 		"PI_CODING_AGENT_DIR=" + dir, "PI_CODING_AGENT_SESSION_DIR=" + dir,
-		"PI_OFFLINE=1", "PI_TELEMETRY=0", "TERM=dumb", "PATH=/opt/homebrew/bin:/usr/bin:/bin"}
-	if !workbenchRuntimeVersion(ctx, dir, env, WorkbenchNodePath, WorkbenchNodeVersion) ||
-		!workbenchRuntimeVersion(ctx, dir, env, WorkbenchPiPath, WorkbenchPiVersion) {
+		"PI_OFFLINE=1", "PI_TELEMETRY=0", "TERM=dumb", "PATH=/usr/bin:/bin"}
+	pi, bundled, err := workbenchPiRuntime(executable)
+	if err != nil {
+		return "", BYOKRuntimeUnavailable
+	}
+	if !bundled {
+		env[len(env)-1] = "PATH=/opt/homebrew/bin:/usr/bin:/bin"
+		if !workbenchRuntimeVersion(ctx, dir, env, WorkbenchNodePath, WorkbenchNodeVersion) {
+			return "", BYOKRuntimeUnavailable
+		}
+	}
+	if !workbenchRuntimeVersion(ctx, dir, env, pi, WorkbenchPiVersion) {
 		return "", BYOKRuntimeUnavailable
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -94,7 +111,7 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			completion, err := requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages)
+			completion, err := requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages, approved.Sending)
 			if err != nil {
 				delivered.err = err
 				w.WriteHeader(http.StatusBadGateway)
@@ -112,7 +129,7 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	args := []string{"--offline", "--no-approve", "--no-tools", "--no-extensions", "--no-skills",
 		"--no-prompt-templates", "--no-themes", "--no-context-files", "--no-session", "--thinking", "off",
 		"--provider", piProvider, "--model", piModel, "--system-prompt", approved.Messages[0].Content, "--print"}
-	cmd := exec.CommandContext(child, WorkbenchPiPath, args...)
+	cmd := exec.CommandContext(child, pi, args...)
 	cmd.Dir, cmd.Env, cmd.Stdin = dir, env, strings.NewReader(approved.Messages[1].Content)
 	cmd.WaitDelay = 2 * time.Second
 	var output workbenchPiOutput
@@ -137,6 +154,27 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+// Bundled hosts fail closed if their runtime is missing or resolves outside the
+// fixed resource path. Bare development hosts retain the pinned local fallback.
+func workbenchPiRuntime(executable string) (path string, bundled bool, err error) {
+	executable, err = filepath.EvalSymlinks(executable)
+	if err != nil || !filepath.IsAbs(executable) {
+		return "", false, BYOKRuntimeUnavailable
+	}
+	macos := filepath.Dir(executable)
+	contents := filepath.Dir(macos)
+	if filepath.Base(macos) != "MacOS" || filepath.Base(contents) != "Contents" ||
+		!strings.HasSuffix(filepath.Base(filepath.Dir(contents)), ".app") {
+		return WorkbenchPiPath, false, nil
+	}
+	pi := filepath.Join(contents, "Resources", "pi-runtime", "pi")
+	resolved, err := filepath.EvalSymlinks(pi)
+	if err != nil || resolved != pi {
+		return "", true, BYOKRuntimeUnavailable
+	}
+	return pi, true, nil
 }
 
 func workbenchRuntimeVersion(ctx context.Context, dir string, env []string, program, version string) bool {

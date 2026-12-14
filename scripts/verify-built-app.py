@@ -28,6 +28,9 @@ if not app.is_file():
 subprocess.run(['lipo', str(app), '-verify_arch', platform.machine()], check=True)
 bundle = app.parents[2]
 subprocess.run(['python3', str(ROOT / 'scripts/verify-bundled-connectors.py'), str(bundle), '--arch', platform.machine()], check=True)
+if platform.machine() == 'arm64':
+    subprocess.run(['python3', str(ROOT / 'packaging/darwin/pi_runtime.py'), str(bundle)], check=True)
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(bundle)], check=True)
 helper = bundle / 'Contents/Helpers/connectors/apilot-github-issues'
 subprocess.run(['codesign', '--verify', '--strict', str(helper)], check=True)
 identity = {'connector_sha256': hashlib.sha256(helper.read_bytes()).hexdigest(), 'source': fingerprint(), 'app': str(app), 'sha256': hashlib.sha256(app.read_bytes()).hexdigest()}

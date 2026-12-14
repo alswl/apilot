@@ -10,6 +10,8 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync"
 	"time"
 )
 
@@ -23,6 +25,7 @@ type WorkbenchBYOKMessage struct {
 type WorkbenchBYOKRequest struct {
 	Messages []WorkbenchBYOKMessage
 	Check    func(context.Context) bool
+	Sending  func(bool)
 }
 
 type WorkbenchBYOKError string
@@ -72,7 +75,7 @@ func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {
 	}
 }
 
-func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage) (workbenchBYOKCompletion, error) {
+func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage, sending func(bool)) (workbenchBYOKCompletion, error) {
 	var empty workbenchBYOKCompletion
 	if target.base.Host == "" {
 		return empty, BYOKEgressDenied
@@ -100,6 +103,31 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
+	if sending != nil {
+		// Trace is invoked on a transport goroutine in some HTTP versions.
+		// Serialize completion with that callback so a late event cannot
+		// leave the UI displaying an already completed request.
+		var mu sync.Mutex
+		started, ended := false, false
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			WroteRequest: func(info httptrace.WroteRequestInfo) {
+				mu.Lock()
+				defer mu.Unlock()
+				if !ended && !started && info.Err == nil {
+					started = true
+					sending(true)
+				}
+			},
+		}))
+		defer func() {
+			mu.Lock()
+			defer mu.Unlock()
+			ended = true
+			if started {
+				sending(false)
+			}
+		}()
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return empty, BYOKProviderUnavailable

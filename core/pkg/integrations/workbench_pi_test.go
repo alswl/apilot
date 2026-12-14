@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
+
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +67,18 @@ data: [DONE]
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := RunWorkbenchPi(ctx, transport, configured, "synthetic-key", approved)
+	events := make(chan bool, 2)
+	approved.Sending = func(active bool) { events <- active }
+	var got string
+	if app := os.Getenv("APILOT_TEST_PI_APP"); app != "" {
+		pi, bundled, resolveErr := workbenchPiRuntime(app)
+		if resolveErr != nil || !bundled || pi == WorkbenchPiPath {
+			t.Fatal("the fixture needs a bundled Pi")
+		}
+		got, err = runWorkbenchPi(ctx, transport, configured, "synthetic-key", approved, app)
+	} else {
+		got, err = RunWorkbenchPi(ctx, transport, configured, "synthetic-key", approved)
+	}
 	if err != nil || got != "M3_PI_CONNECTION_OK" {
 		t.Fatalf("pinned Pi fixture: marker matched=%t err=%v", got == "M3_PI_CONNECTION_OK", err)
 	}
@@ -80,5 +93,38 @@ data: [DONE]
 	default:
 		t.Fatal("Pi did not pass through the host HTTP boundary")
 	}
-	t.Log("pinned Pi returned the fixed marker through a real local TLS fixture")
+	if len(events) != 2 || !<-events || <-events {
+		t.Fatal("expected the sending indicator to bracket the upstream transaction")
+	}
+	t.Log("pinned Pi returned the fixed marker through real local TLS and bracketed outbound sending")
+}
+
+func TestWorkbenchBYOKPiBundleFailsClosed(t *testing.T) {
+	root := t.TempDir()
+	bare := filepath.Join(root, "apilot")
+	app := filepath.Join(root, "Apilot.app", "Contents", "MacOS", "Apilot")
+	if err := os.MkdirAll(filepath.Dir(app), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{bare, app} {
+		if err := os.WriteFile(path, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runtime, bundled, err := workbenchPiRuntime(bare); err != nil || bundled || runtime != WorkbenchPiPath {
+		t.Fatal("bare development host should resolve the fixed fallback")
+	}
+	if _, bundled, err := workbenchPiRuntime(app); err == nil || !bundled {
+		t.Fatal("App with missing runtime must fail without fallback")
+	}
+	pi := filepath.Join(root, "Apilot.app", "Contents", "Resources", "pi-runtime", "pi")
+	if err := os.MkdirAll(filepath.Dir(pi), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bare, pi); err != nil {
+		t.Fatal(err)
+	}
+	if _, bundled, err := workbenchPiRuntime(app); err == nil || !bundled {
+		t.Fatal("App must reject a runtime symlink outside its resources")
+	}
 }

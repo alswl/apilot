@@ -1,0 +1,18 @@
+Pi 0.84.1, official macOS arm64 standalone distribution
+https://github.com/earendil-works/pi/releases/tag/v0.84.1
+SHA-256 (pi-darwin-arm64.tar.gz):
+683c84261f40b870b4a7ccf181a48ad6ecd71853b0112d1bb617539530c6121d
+
+Pi release source:
+https://github.com/earendil-works/pi/releases/download/v0.84.1/pi-0.84.1-source.tar.gz
+Apilot retains the upstream resource layout and replaces Mach-O signatures.
+It does not modify the upstream program sources.
+
+The standalone executable embeds Bun 1.3.14. BUN-LICENSE.md contains Bun's
+third-party notices, including JavaScriptCore and relinking information.
+https://github.com/oven-sh/bun/tree/bun-v1.3.14
+https://github.com/earendil-works/pi/blob/v0.84.1/.github/workflows/build-binaries.yml
+
+The upstream resource tree declares the clipboard module version 0.3.9 MIT.
+See the original node_modules package metadata and README.
+https://www.npmjs.com/package/@mariozechner/clipboard-darwin-arm64/v/0.3.9

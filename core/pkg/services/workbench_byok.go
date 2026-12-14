@@ -323,6 +323,7 @@ func (s *Service) CancelWorkbenchBYOK(id string) (common.WorkbenchBYOKRun, error
 	if err == nil && s.byok.cancel != nil {
 		s.byok.cancel()
 		s.byok.run.Status = "cancelling"
+		s.byok.run.Code = ""
 		run = s.byok.run
 		s.volatileRevision.Add(1)
 	}
@@ -337,7 +338,20 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 	if err != nil || key == "" {
 		err = integrations.BYOKCredentialInvalid
 	} else {
-		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, s.workbenchBYOKPrompt(intent))
+		approved := s.workbenchBYOKPrompt(intent)
+		approved.Sending = func(active bool) {
+			s.byok.mu.Lock()
+			defer s.byok.mu.Unlock()
+			if s.byok.run.ID != run.ID || s.byok.run.Status != "running" {
+				return
+			}
+			s.byok.run.Code = ""
+			if active {
+				s.byok.run.Code = "sending"
+			}
+			s.volatileRevision.Add(1)
+		}
+		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, approved)
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()

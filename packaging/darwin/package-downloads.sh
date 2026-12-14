@@ -14,6 +14,7 @@ test -d "$app_path"
 test -x bin/apilot
 codesign --verify --deep --strict "$app_path"
 python3 scripts/verify-bundled-connectors.py "$app_path" --arch arm64
+python3 packaging/darwin/pi_runtime.py "$app_path"
 lipo "$app_path/Contents/Resources/bin/apilot" -verify_arch arm64
 for cli in "$app_path/Contents/Resources/bin/apilot" ./bin/apilot; do
   "$cli" version --json | python3 -c 'import json,sys; assert json.load(sys.stdin)["data"]["app_version"] == sys.argv[1], "CLI version does not match the package"' "$version"
@@ -59,6 +60,7 @@ trap 'rm -rf "$verify_dir"' EXIT HUP INT TERM
 ditto -x -k "$output_dir/apilot-macos-arm64.zip" "$verify_dir"
 codesign --verify --deep --strict "$verify_dir/Apilot.app"
 python3 scripts/verify-bundled-connectors.py "$verify_dir/Apilot.app" --arch arm64
+python3 packaging/darwin/pi_runtime.py "$verify_dir/Apilot.app"
 tar -xzf "$output_dir/apilot-cli-macos-arm64.tar.gz" -C "$verify_dir"
 test -x "$verify_dir/apilot"
 "$verify_dir/apilot" version --json > /dev/null
