@@ -263,6 +263,9 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 		}
 	case taskAssistantTab:
 		if m.liveAssistantEnabled() {
+			if ui.Button(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
+				m.openLiveAssistantDialog(object.ID)
+			}
 			m.liveAssistantMessages(c, &thread.live)
 			return
 		}

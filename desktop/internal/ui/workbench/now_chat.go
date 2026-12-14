@@ -38,7 +38,7 @@ func (m *mockup) nowConversation(c *ui.Context, scroll *ui.ScrollState, focusCom
 		session := m.nowSession()
 		ui.Row(c.Key("live-composer")).FillWidth().Justify(ui.Center).Children(func() {
 			ui.Column(c).FillWidth().MaxWidth(688).Children(func() {
-				m.liveAssistantComposer(c, assistantEntry{thread: session.liveThread(), dialog: !showReviews}, scroll, focusComposer, false)
+				m.liveAssistantComposer(c, assistantEntry{thread: session.liveThread(), dialog: !showReviews}, scroll, focusComposer)
 			})
 		})
 		m.layout.focusAssistant = false
@@ -50,7 +50,14 @@ func (m *mockup) nowConversation(c *ui.Context, scroll *ui.ScrollState, focusCom
 func (m *mockup) nowChatContent(c *ui.Context) {
 	session := m.nowSession()
 	if m.liveAssistantEnabled() {
-		m.liveAssistantMessages(c, session.liveThread())
+		thread := session.liveThread()
+		if len(thread.turns) == 0 && (m.liveAssistantRun == nil || m.liveAssistantRun.entry.thread != thread) {
+			components.ChatReply(c.Key("start"), "Apilot", "", func() {
+				components.Body(c, tr("暂无简报"))
+				m.connectionGuidance(c.Key("guidance"), tr("来源同步后，Now 会汇集值得关注的变化。"))
+			})
+		}
+		m.liveAssistantMessages(c, thread)
 		return
 	}
 	if session.briefing {

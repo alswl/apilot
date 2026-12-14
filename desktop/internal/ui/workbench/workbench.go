@@ -34,6 +34,7 @@ type mockup struct {
 	liveAssistantRun     *liveAssistantRun
 	visibleLiveAssistant assistantEntry
 	assistantTaskID      string
+	globalAssistant      liveAssistantThread
 	assistantPrompt      assistantPromptEditor
 
 	delegation              delegationWorkspace
@@ -1473,14 +1474,12 @@ func connectionField(c *ui.Context, icon, label, value string) {
 }
 
 func (m *mockup) openAssistant() {
+	if m.liveAssistantEnabled() {
+		m.openLiveAssistantDialog("")
+		return
+	}
 	if m.adaptiveLayout() {
 		m.assistantContext = m.currentTaskIndex()
-		m.assistantTaskID = ""
-		if m.liveAssistantEnabled() {
-			if m.page == tasksPage && !m.layout.detailHidden && (!m.taskBoard || m.inspector) && m.assistantContext >= 0 && m.assistantContext < len(m.objects) {
-				m.assistantTaskID = m.objects[m.assistantContext].ID
-			}
-		}
 		m.assistantScroll = ui.ScrollState{}
 		m.assistantOpen, m.assistantNeedsFocus = true, true
 		if m.win != nil {
@@ -1502,15 +1501,24 @@ func (m *mockup) openAssistant() {
 	m.assistant.Show()
 }
 
+func (m *mockup) openLiveAssistantDialog(taskID string) {
+	if !m.assistantOpen || m.assistantTaskID != taskID {
+		m.stopLiveAssistant()
+	}
+	m.assistantTaskID = taskID
+	m.assistantOpen, m.assistantNeedsFocus = true, true
+	m.invalidateLiveWindow()
+}
+
 type assistantTurn struct {
 	question, reply string
 }
 
 type assistantThread struct {
-	live   liveAssistantThread
-	draft  string
-	turns  []assistantTurn
-	scroll ui.ScrollState
+	live, dialogLive     liveAssistantThread
+	draft                string
+	turns                []assistantTurn
+	scroll, dialogScroll ui.ScrollState
 }
 
 func (m *mockup) assistantThread() *assistantThread {
@@ -1586,17 +1594,8 @@ func (m *mockup) assistantView(c *ui.Context) {
 
 func (m *mockup) taskAssistantComposer(c *ui.Context, object *sourceObject, thread *assistantThread, inline bool) {
 	if m.liveAssistantEnabled() {
-		scroll := &thread.scroll
-		focus := m.layout.focusAssistant
-		if !inline {
-			scroll, focus = &m.assistantScroll, m.assistantNeedsFocus
-		}
-		m.liveAssistantComposer(c, assistantEntry{thread: &thread.live, taskID: object.ID, dialog: !inline}, scroll, focus, object.Kind == common.WorkbenchObsidianTasks)
-		if inline {
-			m.layout.focusAssistant = false
-		} else {
-			m.assistantNeedsFocus = false
-		}
+		m.liveAssistantComposer(c, taskAssistantEntry(object, thread, !inline), &thread.scroll, m.layout.focusAssistant)
+		m.layout.focusAssistant = false
 		return
 	}
 	if m.live != nil {

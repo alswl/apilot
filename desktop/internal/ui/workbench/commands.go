@@ -173,6 +173,9 @@ func (m *mockup) activeCommands() []command {
 		{"settings.open", tr("打开设置"), m.openSettings},
 		{"tasks.search", tr("搜索任务"), m.openSearch},
 	}
+	if m.liveAssistantEnabled() {
+		items = append(items, command{"assistant.open", tr("问助理"), m.openAssistant})
+	}
 	if m.delegationCaller() != nil {
 		items = append(items, command{"provider.configure", tr("提供商设置"), m.openProviderSettings})
 	}

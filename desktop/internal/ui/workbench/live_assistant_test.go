@@ -24,16 +24,19 @@ func TestLiveAssistantHistoryByEntry(t *testing.T) {
 		{ID: "obsidian-task", Kind: common.WorkbenchObsidianTasks},
 		{ID: "other-task", Kind: common.WorkbenchLocal},
 	}
-	config := common.WorkbenchBYOKStatus{State: "configured", Provider: "fixture", Endpoint: "https://fixture.example/v1", Model: "fixture-model"}
+	config := common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version", Provider: "fixture", Endpoint: "https://fixture.example/v1", Model: "fixture-model"}
 	for _, entry := range []assistantEntry{
 		{thread: m.nowSession().liveThread()},
-		{thread: &m.assistantThreadFor(0).live, taskID: m.objects[0].ID},
-		{thread: &m.assistantThreadFor(1).live, taskID: m.objects[1].ID},
+		{thread: &m.globalAssistant, dialog: true},
+		taskAssistantEntry(&m.objects[0], m.assistantThreadFor(0), false),
+		taskAssistantEntry(&m.objects[0], m.assistantThreadFor(0), true),
+		taskAssistantEntry(&m.objects[1], m.assistantThreadFor(1), false),
+		taskAssistantEntry(&m.objects[1], m.assistantThreadFor(1), true),
 	} {
 		for i, question := range []string{"Remember this marker", "What was it?"} {
 			entry.thread.draft = question
-			input, trimmed, ok := entry.thread.request(question, entry.taskID)
-			if !ok || trimmed || !input.AllowEgress || input.Purpose != "assistant_chat" || input.ObjectID != entry.taskID || len(input.Messages) != 2*i+1 {
+			input, trimmed, ok := entry.thread.request(question, entry.objectID())
+			if !ok || trimmed || !input.AllowEgress || input.Purpose != "assistant_chat" || input.ObjectID != entry.objectID() || len(input.Messages) != 2*i+1 {
 				t.Fatalf("unexpected input for entry %q: %+v", entry.taskID, input)
 			}
 			if i == 1 && (input.Messages[0].Role != "user" || input.Messages[1] != (common.AssistantMessage{Role: "assistant", Content: "Synthetic marker"})) {
@@ -43,9 +46,11 @@ func TestLiveAssistantHistoryByEntry(t *testing.T) {
 			m.liveAssistantRun = active
 			fixture := assistantFixtureCall(func(method string, value any) (json.RawMessage, error) {
 				switch method {
-				case "workbench.byok.status":
-					return json.Marshal(config)
 				case "workbench.byok.start":
+					sent := value.(common.WorkbenchBYOKRunInput)
+					if sent.ConfigVersion != config.ConfigVersion || sent.ObjectID != entry.objectID() {
+						t.Fatalf("unexpected egress binding: %+v", sent)
+					}
 					return json.Marshal(common.WorkbenchBYOKRun{ID: "fixture-run", Status: "running"})
 				case "workbench.byok.run":
 					return json.Marshal(common.WorkbenchBYOKRun{ID: "fixture-run", Status: "succeeded", Reply: "Synthetic marker"})
@@ -69,12 +74,10 @@ func TestLiveAssistantCancelAndStaleReply(t *testing.T) {
 	entry.thread.draft = "Keep this draft"
 	active := &liveAssistantRun{entry: entry, stop: make(chan struct{})}
 	m.liveAssistantRun = active
-	config := common.WorkbenchBYOKStatus{State: "configured"}
+	config := common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version"}
 	cancelled := false
 	caller := assistantFixtureCall(func(method string, value any) (json.RawMessage, error) {
 		switch method {
-		case "workbench.byok.status":
-			return json.Marshal(config)
 		case "workbench.byok.start":
 			m.openNowSession(1)
 			return json.Marshal(common.WorkbenchBYOKRun{ID: "late-run", Status: "running"})
@@ -137,7 +140,7 @@ func TestLiveAssistantSurfaces(t *testing.T) {
 			t.Fatal("Now did not open existing provider settings")
 		}
 		m.delegation.settingsOpen = false
-		m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", Provider: "fixture", Model: "fixture-model"}
+		m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version", Provider: "fixture", Model: "fixture-model"}
 		session := m.nowSession()
 		session.liveThread().draft = "Synthetic question"
 		m.liveAssistantRun = &liveAssistantRun{entry: assistantEntry{thread: session.liveThread()}, stop: make(chan struct{})}
@@ -216,7 +219,7 @@ func TestLiveAssistantTaskDetailEntry(t *testing.T) {
 	m.hosted = true
 	m.useAdaptiveLayout()
 	m.devDelegation = &devDelegationScenario{}
-	m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", Provider: "fixture", Model: "fixture-model"}
+	m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version", Provider: "fixture", Model: "fixture-model"}
 	m.page = tasksPage
 	m.objects = []sourceObject{
 		{ID: "obsidian", Kind: common.WorkbenchObsidianTasks, Title: "Synthetic Obsidian task", State: "open"},
@@ -244,5 +247,175 @@ func TestLiveAssistantTaskDetailEntry(t *testing.T) {
 		if !view.HasText(fmt.Sprintf(tr(label), "fixture · fixture-model")) {
 			t.Fatalf("incorrect egress help for %s", item.ID)
 		}
+	}
+}
+
+func TestLiveAssistantGlobalFromTaskDetails(t *testing.T) {
+	m := newFramework()
+	m.hosted = true
+	m.useAdaptiveLayout()
+	m.devDelegation = &devDelegationScenario{}
+	m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "approved-version", Provider: "fixture", Endpoint: "https://fixture.example/v1", Model: "fixture-model"}
+	m.page = tasksPage
+	m.objects = []sourceObject{{ID: "obsidian-fixture", Kind: common.WorkbenchObsidianTasks, Title: "Synthetic Obsidian"}}
+	m.openTask(0)
+	view := ui.NewTester(m.view, 1190, 730)
+	click(t, view, tr("问助理"))
+	view.Frame()
+	assertGlobal := func() {
+		t.Helper()
+		if !m.assistantOpen || m.visibleLiveAssistant.thread != &m.globalAssistant ||
+			m.visibleLiveAssistant.taskID != "" || m.visibleLiveAssistant.objectID() != "" {
+			t.Fatalf("global assistant from task detail is bound to task %q", m.visibleLiveAssistant.taskID)
+		}
+		if !view.HasText(fmt.Sprintf(tr("发送即允许将对话发送给 %s。"), "https://fixture.example/v1 · fixture-model")) {
+			t.Fatal("global egress label did not describe conversation-only scope")
+		}
+	}
+	assertGlobal()
+
+	m.assistantOpen, m.assistantTaskID = false, "obsidian-fixture"
+	menu := m.windowMenu()
+	menu.Submenu[len(menu.Submenu)-1].Click(nil, nil)
+	view.Frame()
+	assertGlobal()
+
+	m.assistantOpen, m.assistantTaskID = false, "obsidian-fixture"
+	for _, command := range m.activeCommands() {
+		if command.id == "assistant.open" {
+			command.run()
+			view.Frame()
+			assertGlobal()
+			return
+		}
+	}
+	t.Fatal("global assistant command missing")
+}
+
+func TestLiveAssistantInitialNowRetainsBriefGuidance(t *testing.T) {
+	m := newFramework()
+	m.hosted = true
+	m.devDelegation = &devDelegationScenario{}
+	m.page = nowPage
+	view := ui.NewTester(m.nowChat, 680, 580)
+	if !view.HasText(tr("暂无简报")) || !view.HasText(tr("来源同步后，Now 会汇集值得关注的变化。")) {
+		t.Fatalf("empty Now lost its brief guidance: %v", view.Texts())
+	}
+}
+
+func TestLiveAssistantSendsApprovedConfigVersion(t *testing.T) {
+	approved := common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "approved-version", Endpoint: "https://old.example/v1", Provider: "fixture", Model: "fixture-model"}
+	calls := 0
+	fixture := assistantFixtureCall(func(method string, value any) (json.RawMessage, error) {
+		switch method {
+		case "workbench.byok.start":
+			calls++
+			if input := value.(common.WorkbenchBYOKRunInput); input.ConfigVersion != approved.ConfigVersion {
+				t.Errorf("sent config version %q, want approved %q", input.ConfigVersion, approved.ConfigVersion)
+			}
+			return nil, common.Err("STALE_REVISION", "synthetic configuration rotation")
+		default:
+			t.Fatalf("unexpected request %s", method)
+			return nil, nil
+		}
+	})
+	thread := &liveAssistantThread{draft: "keep this"}
+	input, _, _ := thread.request(thread.draft, "")
+	_, err := runLiveAssistant(fixture, input, approved, make(chan struct{}))
+	if err == nil || common.ProtocolError(err).Code != "STALE_REVISION" || calls != 1 {
+		t.Fatalf("expected one rejected submission, got %d calls and %v", calls, err)
+	}
+}
+
+func TestLiveAssistantStaleRefreshKeepsDraftUntilResend(t *testing.T) {
+	m := newFramework()
+	m.hosted = true
+	approved := common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "approved-version", Endpoint: "https://fixture.example/old/v1", Model: "fixture-model"}
+	replacement := approved
+	replacement.ConfigVersion, replacement.Endpoint = "replacement-version", "https://fixture.example/new/v1"
+	m.devDelegation = &devDelegationScenario{config: replacement}
+	m.delegation.provider = approved
+	entry := assistantEntry{thread: m.nowSession().liveThread()}
+	entry.thread.draft = "Keep this draft"
+	oldRevision := m.delegation.revision
+	attempts := 0
+	fixture := assistantFixtureCall(func(method string, value any) (json.RawMessage, error) {
+		if method != "workbench.byok.start" {
+			t.Fatalf("unexpected call %s", method)
+		}
+		attempts++
+		got := value.(common.WorkbenchBYOKRunInput)
+		if attempts == 1 {
+			if got.ConfigVersion != approved.ConfigVersion {
+				t.Fatalf("old approval changed before send: %q", got.ConfigVersion)
+			}
+			return nil, common.Err("STALE_REVISION", "fixture replaced approved target")
+		}
+		if got.ConfigVersion != replacement.ConfigVersion {
+			t.Fatalf("resend used wrong binding: %q", got.ConfigVersion)
+		}
+		return json.Marshal(common.WorkbenchBYOKRun{ID: "new-run", Status: "succeeded", Reply: "synthetic answer"})
+	})
+	submit := func(config common.WorkbenchBYOKStatus) {
+		active := &liveAssistantRun{entry: entry, stop: make(chan struct{})}
+		m.liveAssistantRun = active
+		prompt := entry.thread.draft
+		input, _, _ := entry.thread.request(prompt, "")
+		run, err := runLiveAssistant(fixture, input, config, active.stop)
+		m.finishLiveAssistant(active, prompt, &ui.ScrollState{}, run, err)
+	}
+	submit(approved)
+	if m.delegation.provider.ConfigVersion != "" || m.delegation.revision == oldRevision ||
+		entry.thread.draft != "Keep this draft" || len(entry.thread.turns) != 0 {
+		t.Fatal("stale approval remained sendable or lost the original draft")
+	}
+	m.refreshDelegation()
+	now := ui.NewTester(m.nowChat, 680, 580)
+	if !now.HasText(fmt.Sprintf(tr("发送即允许将对话发送给 %s。"), replacement.Endpoint+" · "+replacement.Model)) ||
+		!now.HasText(tr("提供商配置已变化，请确认后重试。")) || attempts != 1 || m.devDelegation.next != 0 {
+		t.Fatalf("refresh should display the new target without retrying: %v", now.Texts())
+	}
+	submit(m.delegation.provider)
+	if attempts != 2 || len(entry.thread.turns) != 1 || entry.thread.draft != "" {
+		t.Fatal("an explicit second submission did not complete")
+	}
+}
+
+func TestLiveAssistantTaskDialogHistoryIsolated(t *testing.T) {
+	m := newFramework()
+	m.hosted = true
+	m.useAdaptiveLayout()
+	m.devDelegation = &devDelegationScenario{}
+	m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version", Provider: "fixture", Model: "fixture-model"}
+	m.page = tasksPage
+	m.objects = []sourceObject{
+		{ID: "obsidian", Kind: common.WorkbenchObsidianTasks, Title: "Synthetic Obsidian", State: "open"},
+		{ID: "local", Kind: common.WorkbenchLocal, Title: "Synthetic Local", State: "open"},
+	}
+	for i := range m.objects {
+		object := &m.objects[i]
+		m.openTask(i)
+		thread := m.assistantThreadFor(i)
+		thread.live.turns = []assistantTurn{{question: "inline question", reply: "inline-only"}}
+		thread.dialogLive.turns = []assistantTurn{{question: "dialog question", reply: "dialog-only " + object.ID}}
+		view := ui.NewTester(func(c *ui.Context) {
+			m.layoutTaskDetail(c.Key("detail"))
+			m.assistantDialog(c.Key("dialog"))
+		}, 850, 620)
+		click(t, view, tr("助理"), tr("在弹窗中询问此任务"))
+		view.Frame()
+		entry := m.visibleLiveAssistant
+		if !m.assistantOpen || entry.taskID != object.ID || entry.thread != &thread.dialogLive || entry.thread == &thread.live {
+			t.Fatalf("wrong task dialog history: %+v", entry)
+		}
+		wantID := ""
+		if object.Kind == common.WorkbenchObsidianTasks {
+			wantID = object.ID
+		}
+		input, _, _ := entry.thread.request("next", entry.objectID())
+		if input.ObjectID != wantID || len(input.Messages) != 3 || input.Messages[1].Content != "dialog-only "+object.ID {
+			t.Fatalf("dialog payload mixes context or history: %+v", input)
+		}
+		m.assistantOpen = false
 	}
 }

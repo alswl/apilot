@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,9 +20,25 @@ type liveAssistantThread struct {
 }
 
 type assistantEntry struct {
-	thread *liveAssistantThread
-	taskID string
-	dialog bool
+	thread   *liveAssistantThread
+	taskID   string
+	dialog   bool
+	obsidian bool
+}
+
+func taskAssistantEntry(object *sourceObject, thread *assistantThread, dialog bool) assistantEntry {
+	entry := assistantEntry{thread: &thread.live, taskID: object.ID, dialog: dialog, obsidian: object.Kind == common.WorkbenchObsidianTasks}
+	if dialog {
+		entry.thread = &thread.dialogLive
+	}
+	return entry
+}
+
+func (entry assistantEntry) objectID() string {
+	if entry.obsidian {
+		return entry.taskID
+	}
+	return ""
 }
 
 type liveAssistantRun struct {
@@ -60,14 +75,10 @@ func (t *liveAssistantThread) request(prompt, taskID string) (common.WorkbenchBY
 
 func runLiveAssistant(c delegationCaller, input common.WorkbenchBYOKRunInput, approved common.WorkbenchBYOKStatus, stop <-chan struct{}) (common.WorkbenchBYOKRun, error) {
 	var empty common.WorkbenchBYOKRun
-	config, err := delegationCall[common.WorkbenchBYOKStatus](c, "workbench.byok.status", nil)
-	if err != nil {
-		return empty, err
+	if approved.State != "configured" || approved.ConfigVersion == "" {
+		return empty, common.Err("STALE_REVISION", "Provider version unavailable")
 	}
-	if config.State != "configured" || config.Provider != approved.Provider || config.Endpoint != approved.Endpoint ||
-		config.Model != approved.Model || config.TokenLimitField != approved.TokenLimitField {
-		return empty, common.Err("STALE_REVISION", "Provider changed")
-	}
+	input.ConfigVersion = approved.ConfigVersion
 	select {
 	case <-stop:
 		return empty, nil
@@ -111,12 +122,12 @@ func (m *mockup) stopLiveAssistant() {
 	}
 }
 
-func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll *ui.ScrollState) {
-	if m.liveAssistantRun != nil || m.delegation.provider.State != "configured" || m.delegation.inferenceActive() {
+func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll *ui.ScrollState, approved common.WorkbenchBYOKStatus) {
+	if m.liveAssistantRun != nil || approved.State != "configured" || approved.ConfigVersion == "" || m.delegation.inferenceActive() {
 		return
 	}
 	thread := entry.thread
-	input, trimmed, valid := thread.request(prompt, entry.taskID)
+	input, trimmed, valid := thread.request(prompt, entry.objectID())
 	if !valid {
 		thread.problem = "消息必须是有效文本，且不能超过 8 KiB。"
 		return
@@ -125,7 +136,6 @@ func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll 
 	scroll.ScrollTo(0, math.MaxFloat32, ui.Animation{})
 	active := &liveAssistantRun{entry: entry, stop: make(chan struct{})}
 	m.liveAssistantRun = active
-	approved := m.delegation.provider
 	delegationRequest(m, func(c delegationCaller) (common.WorkbenchBYOKRun, error) {
 		return runLiveAssistant(c, input, approved, active.stop)
 	}, func(run common.WorkbenchBYOKRun, err error) {
@@ -150,6 +160,10 @@ func (m *mockup) finishLiveAssistant(active *liveAssistantRun, prompt string, sc
 	switch {
 	case err != nil && common.ProtocolError(err).Code == "STALE_REVISION":
 		thread.problem = "提供商配置已变化，请确认后重试。"
+		// Disable Send until a fresh snapshot has been rendered. Discard any
+		// refresh that started before Core rejected the approval.
+		m.delegation.provider.ConfigVersion = ""
+		m.delegation.revision++
 	case err != nil:
 		thread.problem = "无法发送消息，请检查连接后重试。"
 	case run.Status == "succeeded" && strings.TrimSpace(run.Reply) != "":
@@ -178,24 +192,23 @@ func (m *mockup) liveAssistantMessages(c *ui.Context, thread *liveAssistantThrea
 	}
 }
 
-func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scroll *ui.ScrollState, focus bool, obsidian bool) {
+func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scroll *ui.ScrollState, focus bool) {
 	m.visibleLiveAssistant = entry
 	thread := entry.thread
 	group := ui.Column(c).FillWidth().Gap(6)
 	group.Children(func() {
 		config := m.delegation.provider
 		components.Muted(c.Key("permission"), tr("助理仅提供文本回复。"))
-		if config.State == "configured" {
+		if config.State == "configured" && config.ConfigVersion != "" {
 			label := "发送即允许将对话发送给 %s。"
-			if obsidian {
+			if entry.objectID() != "" {
 				label = "发送即允许将对话和任务标题、状态及位置发送给 %s。"
 			}
-			destination, _ := url.Parse(config.Endpoint)
-			host := config.Provider
-			if destination != nil && destination.Host != "" {
-				host = destination.Host
+			target := config.Endpoint
+			if target == "" {
+				target = config.Provider
 			}
-			components.Muted(c.Key("egress"), fmt.Sprintf(tr(label), host+" · "+config.Model))
+			components.Muted(c.Key("egress"), fmt.Sprintf(tr(label), target+" · "+config.Model))
 		}
 		provider := ui.Button(c.Key("provider"), tr("提供商设置"))
 		d := &m.delegation
@@ -234,6 +247,14 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 			components.Muted(c.Key("unconfigured"), tr("请先配置提供商以使用助理。"))
 			return
 		}
+		if config.ConfigVersion == "" {
+			if d.refreshing {
+				components.Muted(c.Key("provider-refreshing"), tr("正在刷新提供商配置…"))
+			} else if ui.Button(c.Key("refresh-provider"), tr("刷新提供商配置")).Clicked() {
+				m.refreshDelegation()
+			}
+			return
+		}
 		if m.delegation.inferenceActive() {
 			components.Muted(c.Key("provider-busy"), tr("提供商正在处理另一条请求。"))
 			return
@@ -241,7 +262,7 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 		if prompt := components.Composer(c.Key("composer"), &thread.draft, components.ComposerLabels{
 			Input: tr("问助理"), Placeholder: tr("发消息给 Apilot…"), Send: tr("发送"), Focus: focus,
 		}); prompt != "" {
-			m.startLiveAssistant(entry, prompt, scroll)
+			m.startLiveAssistant(entry, prompt, scroll, config)
 		}
 	})
 	m.keyboard.editingText = m.keyboard.editingText || group.FocusWithin()

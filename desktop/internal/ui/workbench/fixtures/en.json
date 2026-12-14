@@ -1,4 +1,7 @@
 {
+  "在弹窗中询问此任务": "Ask about this task in a dialog",
+  "正在刷新提供商配置…": "Refreshing provider configuration…",
+  "刷新提供商配置": "Refresh provider configuration",
   "消息必须是有效文本，且不能超过 8 KiB。": "Enter valid text up to 8 KiB.",
   "提供商配置已变化，请确认后重试。": "The provider configuration changed. Review it and try again.",
   "无法发送消息，请检查连接后重试。": "Could not send the message. Check the connection and try again.",
