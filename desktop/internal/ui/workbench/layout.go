@@ -235,7 +235,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 				title.Focus()
 				m.layout.focusDetail = false
 			}
-			if m.inspector && (m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && title.Shortcut(0, ui.KeyEscape) {
+			if m.inspector && (m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && m.delegation.active != object.ID && !m.delegation.settingsOpen && title.Shortcut(0, ui.KeyEscape) {
 				m.escapeTaskDetail()
 				c.Invalidate()
 			}
@@ -253,6 +253,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 			}
 			ui.Text(c, caption).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 			m.taskWatchButton(c.Key("watch"), object)
+			m.delegationTrigger(c.Key("delegate"), *object)
 			m.taskSourceControls(c.Key("edit"), object)
 		})
 		m.taskSourceFeedback(c.Key("write-feedback"), object)
@@ -266,6 +267,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 					if m.live != nil {
 						components.PropertyRow(c.Key("source"), tr("来源"), m.connectionName(object.ConnectionID))
 					}
+					m.delegationPanel(c.Key("delegation"), *object)
 					m.sourceInformationToggle(c.Key("source-information"), object)
 					m.connectorTaskHeader(c.Key("connector-header"), object, false)
 					m.taskDescription(c.Key("description"), object)
@@ -275,6 +277,9 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 				})
 			})
 		})
+		if m.delegation.active == object.ID {
+			return
+		}
 		if detail.tab == taskCommentsTab {
 			m.taskCommentComposer(c.Key("comment"), object, detail, &thread.scroll)
 		} else {

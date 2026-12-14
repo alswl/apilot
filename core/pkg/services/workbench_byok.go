@@ -197,8 +197,11 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 }
 
 type workbenchBYOKIntent struct {
-	input common.WorkbenchBYOKRunInput
-	facts workbenchBYOKTaskFacts
+	input              common.WorkbenchBYOKRunInput
+	facts              workbenchBYOKTaskFacts
+	question           *common.WorkbenchIntentQuestion
+	shortIntentState   string
+	shortIntentChinese bool
 }
 
 type workbenchBYOKTaskFacts struct {
@@ -222,15 +225,18 @@ func (s *Service) byokTaskFacts(input common.WorkbenchBYOKRunInput) (workbenchBY
 		return empty, err
 	}
 	if connection.Kind != common.WorkbenchObsidianTasks || connection.ParentConnectionID != "" ||
-		!connection.WriteEnabled || !connection.Capabilities.SetState || (facts.State != "open" && facts.State != "done") {
+		!connection.WriteEnabled || !connection.Capabilities.SetState {
 		return empty, common.Err("FORBIDDEN", "Source is outside the approved BYOK disclosure scope")
+	}
+	if facts.State != "open" && facts.State != "done" {
+		return empty, common.Err("STALE_REVISION", "Task state could not be verified for disclosure")
 	}
 	task, err := s.WorkbenchTask(input.ObjectID)
 	if err != nil {
 		return empty, err
 	}
 	if task.TargetVersion == "" || task.ConnectionID != connection.ID || task.ConnectionVersion != connection.Version || task.State != facts.State {
-		return empty, common.Err("FORBIDDEN", "Source facts could not be verified for disclosure")
+		return empty, common.Err("STALE_REVISION", "Source facts could not be verified for disclosure")
 	}
 	return workbenchBYOKTaskFacts{WorkbenchAgentTaskFacts: facts, targetVersion: task.TargetVersion, connectionVersion: task.ConnectionVersion}, nil
 }
@@ -243,11 +249,11 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	intent := workbenchBYOKIntent{input: input}
 	switch input.Purpose {
 	case "connection_check":
-		if input.DelegationID != "" || input.ObjectID != "" || input.DesiredState != "" {
+		if input.DelegationID != "" || input.ObjectID != "" || (input.DesiredState != "" || input.Intent != "") {
 			return empty, common.Err("INVALID_ARGUMENT", "Connection checks use a fixed synthetic prompt")
 		}
 	case "task_state":
-		if input.DelegationID == "" || input.ObjectID == "" || (input.DesiredState != "open" && input.DesiredState != "done") {
+		if input.Intent != "" || input.DelegationID == "" || input.ObjectID == "" || (input.DesiredState != "open" && input.DesiredState != "done") {
 			return empty, common.Err("INVALID_ARGUMENT", "Provide one delegated object and an explicit desired state")
 		}
 		facts, err := s.byokTaskFacts(input)
@@ -258,6 +264,15 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 			return empty, common.Err("CONFLICT", "Task already has the requested state")
 		}
 		intent.facts = facts
+	case "short_intent":
+		if input.DesiredState != "" {
+			return empty, common.Err("INVALID_ARGUMENT", "Provide a short intent without a predetermined task state")
+		}
+		var err error
+		intent, err = s.prepareWorkbenchShortIntent(input)
+		if err != nil {
+			return empty, err
+		}
 	default:
 		return empty, common.Err("INVALID_ARGUMENT", "Choose a supported inference purpose")
 	}
@@ -265,6 +280,13 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	defer s.byok.mu.Unlock()
 	if s.byok.cancel != nil {
 		return empty, common.Err("CONFLICT", "An inference is already active")
+	}
+	if intent.question != nil {
+		run := common.WorkbenchBYOKRun{ID: common.ID()}
+		setWorkbenchIntentQuestion(&run, intent.question)
+		s.byok.run = run
+		s.volatileRevision.Add(1)
+		return run, nil
 	}
 	store, err := s.workbenchBYOKStore()
 	if err != nil {
@@ -296,6 +318,11 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	}
 	ctx, cancel := context.WithTimeout(s.ctx, timeout)
 	run := common.WorkbenchBYOKRun{ID: common.ID(), Status: "running"}
+	if input.Purpose == "short_intent" {
+		selected := target.Config()
+		run.Audit = &common.WorkbenchIntentAudit{Provider: selected.Provider, Endpoint: selected.Endpoint, Model: selected.Model,
+			SourceFields: []string{"state"}, ObservedState: intent.facts.State, ApprovedProviderFields: []string{"intent", "state"}}
+	}
 	s.byok.run, s.byok.cancel = run, cancel
 	s.volatileRevision.Add(1)
 	s.wg.Add(1)
@@ -366,11 +393,18 @@ func (s *Service) workbenchBYOKPrompt(intent workbenchBYOKIntent) integrations.W
 	if intent.input.Purpose == "task_state" {
 		system = "Propose only one task state. Reply exactly open or done, with no other text and no tool calls."
 		user = "Current state: " + intent.facts.State + ". Requested state: " + intent.input.DesiredState + "."
+	}
+	if intent.input.Purpose == "short_intent" {
+		system = "Interpret the user's intent using the task state. Reply with exactly one action: complete, reopen, or clarify. If intent or state is unclear or no state change is needed, reply clarify. Do not use tools."
+		user = "Current task state: " + intent.facts.State + "\nUser intent: " + workbenchCanonicalIntent(intent.shortIntentState)
+	}
+	if intent.input.Purpose == "task_state" || intent.input.Purpose == "short_intent" {
 		check = func(ctx context.Context) bool {
 			current, err := s.byokTaskFacts(intent.input)
 			return ctx.Err() == nil && err == nil && current == intent.facts
 		}
 	}
+
 	return integrations.WorkbenchBYOKRequest{Messages: []integrations.WorkbenchBYOKMessage{
 		{Role: "system", Content: system}, {Role: "user", Content: user},
 	}, Check: check}
@@ -402,6 +436,10 @@ func (s *Service) finishWorkbenchBYOK(ctx context.Context, run *common.Workbench
 		}
 		return
 	}
+	if intent.input.Purpose == "short_intent" {
+		s.finishWorkbenchShortIntent(ctx, run, output, intent)
+		return
+	}
 	if output != intent.input.DesiredState {
 		run.Code = string(integrations.BYOKInvalidResponse)
 		return
@@ -413,7 +451,7 @@ func (s *Service) finishWorkbenchBYOK(ctx context.Context, run *common.Workbench
 	}
 	id := "byok-" + run.ID
 	actions := []common.WorkbenchAgentStateAction{{ObjectID: intent.input.ObjectID, State: output}}
-	_, err = s.proposeWorkbenchAgentControl(ctx, intent.input.DelegationID, id, actions, "", true, "Inference candidate requires host review")
+	_, err = s.proposeWorkbenchAgentControl(ctx, intent.input.DelegationID, id, actions, "", true, "Inference candidate requires host review", nil)
 	if err != nil {
 		run.Code = "proposal_rejected"
 		return

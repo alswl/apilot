@@ -111,7 +111,7 @@ func (a WorkbenchAgentAccess) Propose(ctx context.Context, id string, actions []
 	if a.host == nil {
 		return common.WorkbenchAgentControlResult{}, common.Err("FORBIDDEN", "Host delegation is required")
 	}
-	return a.host.proposeWorkbenchAgentControl(ctx, a.delegation, id, actions, "", false, "")
+	return a.host.proposeWorkbenchAgentControl(ctx, a.delegation, id, actions, "", false, "", nil)
 }
 
 func (s *Service) agentControlStore() (workbenchAgentControlStore, error) {
@@ -220,7 +220,14 @@ func agentControlReviewStale(d common.WorkbenchAgentControlDelegation, p common.
 	return p.Status == agentReview && (p.CumulativeWrites != count || p.ReviewScope != scope)
 }
 
-func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, id string, actions []common.WorkbenchAgentStateAction, replaceDigest string, forceReview bool, reason string) (common.WorkbenchAgentControlResult, error) {
+type agentControlIntentBoundary struct {
+	connectionID      string
+	targetVersion     string
+	connectionVersion int64
+	audit             *common.WorkbenchIntentAudit
+}
+
+func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, id string, actions []common.WorkbenchAgentStateAction, replaceDigest string, forceReview bool, reason string, intent *agentControlIntentBoundary) (common.WorkbenchAgentControlResult, error) {
 	var empty common.WorkbenchAgentControlResult
 	if id == "" || len(id) > 128 || len(actions) == 0 || len(actions) > agentMaxItems {
 		return empty, common.Err("INVALID_ARGUMENT", "Provide a proposal ID and one to sixteen actions")
@@ -262,6 +269,12 @@ func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, 
 	}
 	p := common.WorkbenchAgentControlProposal{ID: id, Revision: revision, Status: agentReview, Impact: "high",
 		CumulativeWrites: cumulative, ReviewScope: scope, ExpiresAt: time.Now().UTC().Add(agentApprovalWindow), Reason: reason}
+	if index >= 0 {
+		p.IntentAudit = d.Proposals[index].IntentAudit
+	}
+	if intent != nil {
+		p.IntentAudit = intent.audit
+	}
 	seen := map[string]bool{}
 	for i, action := range actions {
 		if seen[action.ObjectID] {
@@ -271,6 +284,9 @@ func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, 
 		item, err := s.agentControlItem(ctx, d, action)
 		if err != nil {
 			return empty, err
+		}
+		if intent != nil && (item.ConnectionID != intent.connectionID || item.TargetVersion != intent.targetVersion || item.ConnectionVersion != intent.connectionVersion) {
+			return empty, common.Err("STALE_REVISION", "Task changed after intent inference")
 		}
 		item.RequestID = "agent-" + workbenchFingerprint([]any{delegation, id, revision, i})
 		p.Items = append(p.Items, item)
@@ -290,6 +306,9 @@ func (s *Service) proposeWorkbenchAgentControl(ctx context.Context, delegation, 
 	} else {
 		d.History = append(d.History, d.Proposals[index])
 		d.Proposals[index] = p
+	}
+	if err := ctx.Err(); err != nil {
+		return empty, err
 	}
 	if err := db.SaveWorkbenchAgentControl(d); err != nil {
 		return empty, err
@@ -513,7 +532,7 @@ func (s *Service) ReviseWorkbenchAgentProposal(ctx context.Context, delegation, 
 	if digest == "" {
 		return common.WorkbenchAgentControlResult{}, common.Err("INVALID_ARGUMENT", "Proposal digest is required")
 	}
-	return s.proposeWorkbenchAgentControl(ctx, delegation, id, actions, digest, true, "Revised scope or source baseline")
+	return s.proposeWorkbenchAgentControl(ctx, delegation, id, actions, digest, true, "Revised scope or source baseline", nil)
 }
 
 func (s *Service) ReconcileWorkbenchAgentProposal(ctx context.Context, delegation, id string) (common.WorkbenchAgentControlResult, error) {
@@ -559,7 +578,7 @@ func (s *Service) RecoverWorkbenchAgentItem(ctx context.Context, delegation, id,
 		return empty, common.Err("STALE_REVISION", "Source state changed from "+item.Action.State+" to "+task.State+"; review current source")
 	}
 	return s.proposeWorkbenchAgentControl(ctx, delegation, recoveryID,
-		[]common.WorkbenchAgentStateAction{{ObjectID: task.ID, State: item.Before}}, "", true, reason)
+		[]common.WorkbenchAgentStateAction{{ObjectID: task.ID, State: item.Before}}, "", true, reason, nil)
 }
 
 func (s *Service) resumeWorkbenchAgentControl() {

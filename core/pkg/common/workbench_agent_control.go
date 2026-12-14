@@ -28,6 +28,7 @@ type WorkbenchAgentControlItem struct {
 }
 
 type WorkbenchAgentControlProposal struct {
+	IntentAudit      *WorkbenchIntentAudit       `json:"intent_audit,omitempty"`
 	ReviewScope      string                      `json:"review_scope,omitempty"`
 	ReviewStale      bool                        `json:"review_stale,omitempty"`
 	ID               string                      `json:"id"`

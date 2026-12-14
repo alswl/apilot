@@ -42,9 +42,11 @@ func RunDevScenario(name string) error {
 	switch name {
 	case taskCreateScenario:
 		return runWorkspace(newDevTaskScenario(), "", "", "")
+	case delegationScenario:
+		return runDevDelegationScenario()
 	case "workbench-events":
 		return runWorkspace(newDevEventScenario(), "", "", "")
 	default:
-		return fmt.Errorf("unknown development scenario %q; available: %s, workbench-events", name, taskCreateScenario)
+		return fmt.Errorf("unknown development scenario %q; available: %s, workbench-events, %s", name, taskCreateScenario, delegationScenario)
 	}
 }

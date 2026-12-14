@@ -93,6 +93,7 @@ func (m *mockup) receiveLiveEvent(event common.WorkbenchEvent) {
 		m.loadConnectorUsage()
 	}
 	m.refreshLive()
+	m.refreshDelegation()
 }
 
 func (m *mockup) runLiveTaskWrite(request common.WorkbenchTaskWrite, finish func(common.WorkbenchTaskReceipt, error)) {

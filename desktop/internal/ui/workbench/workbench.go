@@ -31,6 +31,8 @@ const (
 var pages = [...]string{"Now", "任务", "连接", "定时任务", "用量"}
 
 type mockup struct {
+	delegation              delegationWorkspace
+	devDelegation           *devDelegationScenario
 	mockTaskPanelNavigation bool
 	mockHideTaskBrief       bool
 	mockIssueList           bool
@@ -224,16 +226,21 @@ func (m *mockup) windowTitle() string {
 }
 
 func runWorkspace(m *mockup, capture, keybindingsPath, language string) error {
-	if _, err := resolveLanguage(language, "en"); err != nil {
-		return err
-	}
+	var captureUI func() error
 	if capture != "" {
 		if err := os.MkdirAll(capture, 0700); err != nil {
 			return err
 		}
-	}
-	if capture == "" {
+		captureUI = func() error { return m.capture(capture) }
+	} else {
 		m.useAdaptiveLayout()
+	}
+	return runWorkspaceWindow(m, keybindingsPath, language, captureUI)
+}
+
+func runWorkspaceWindow(m *mockup, keybindingsPath, language string, capture func() error) error {
+	if _, err := resolveLanguage(language, "en"); err != nil {
+		return err
 	}
 	m.keyboard.path = keybindingsPath
 	m.keyboard.reload()
@@ -250,11 +257,15 @@ func runWorkspace(m *mockup, capture, keybindingsPath, language string) error {
 		})
 		m.win.OnClosed(func() { mygo.App.Quit() })
 		m.win.OnBlur(func() { m.keyboard.prefix = keystroke{} })
-		m.win.Show()
+		if m.devDelegation != nil && capture != nil {
+			m.win.ShowInactive()
+		} else {
+			m.win.Show()
+		}
 		m.startLiveEvents()
-		if capture != "" {
+		if capture != nil {
 			go func() {
-				done <- m.capture(capture)
+				done <- capture()
 				mygo.RunOnMain(func() { mygo.App.Quit() })
 			}()
 		}
@@ -262,7 +273,7 @@ func runWorkspace(m *mockup, capture, keybindingsPath, language string) error {
 	if err := mygo.App.Run(); err != nil {
 		return err
 	}
-	if capture == "" {
+	if capture == nil {
 		return nil
 	}
 	select {
@@ -602,6 +613,7 @@ func (m *mockup) view(c *ui.Context) {
 	m.dispatchKeyboard(c, commands)
 	m.commandPalette(c.Key("command-palette"), commands)
 	m.assistantDialog(c.Key("assistant-dialog"))
+	m.providerDialog(c.Key("provider-dialog"))
 	m.connectorDialog(c.Key("connector-dialog"))
 	m.syncLogDialog(c.Key("sync-log-dialog"))
 	m.newTaskDialog(c.Key("new-task-dialog"))

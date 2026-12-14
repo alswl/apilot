@@ -131,6 +131,7 @@ func (e WorkbenchBYOKRunInputDesiredState) Valid() bool {
 // Defines values for WorkbenchBYOKRunInputPurpose.
 const (
 	ConnectionCheck WorkbenchBYOKRunInputPurpose = "connection_check"
+	ShortIntent     WorkbenchBYOKRunInputPurpose = "short_intent"
 	TaskState       WorkbenchBYOKRunInputPurpose = "task_state"
 )
 
@@ -138,6 +139,8 @@ const (
 func (e WorkbenchBYOKRunInputPurpose) Valid() bool {
 	switch e {
 	case ConnectionCheck:
+		return true
+	case ShortIntent:
 		return true
 	case TaskState:
 		return true
@@ -680,6 +683,7 @@ type WorkbenchAgentControlProposal struct {
 	ExpiresAt        time.Time                    `json:"expires_at"`
 	Id               string                       `json:"id"`
 	Impact           string                       `json:"impact"`
+	IntentAudit      *WorkbenchIntentAudit        `json:"intent_audit,omitempty"`
 	Items            *[]WorkbenchAgentControlItem `json:"items"`
 	Reason           *string                      `json:"reason,omitempty"`
 	ReviewScope      *string                      `json:"review_scope,omitempty"`
@@ -823,11 +827,13 @@ type WorkbenchBYOKRun struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKRun.json
-	Schema     *string `json:"$schema,omitempty"`
-	Code       *string `json:"code,omitempty"`
-	Id         string  `json:"id"`
-	ProposalId *string `json:"proposal_id,omitempty"`
-	Status     string  `json:"status"`
+	Schema     *string                  `json:"$schema,omitempty"`
+	Audit      *WorkbenchIntentAudit    `json:"audit,omitempty"`
+	Code       *string                  `json:"code,omitempty"`
+	Id         string                   `json:"id"`
+	ProposalId *string                  `json:"proposal_id,omitempty"`
+	Question   *WorkbenchIntentQuestion `json:"question,omitempty"`
+	Status     string                   `json:"status"`
 }
 
 // WorkbenchBYOKRunInput defines model for WorkbenchBYOKRunInput.
@@ -839,6 +845,7 @@ type WorkbenchBYOKRunInput struct {
 	AllowEgress  bool                               `json:"allow_egress"`
 	DelegationId *string                            `json:"delegation_id,omitempty"`
 	DesiredState *WorkbenchBYOKRunInputDesiredState `json:"desired_state,omitempty"`
+	Intent       *string                            `json:"intent,omitempty"`
 	ObjectId     *string                            `json:"object_id,omitempty"`
 	Purpose      WorkbenchBYOKRunInputPurpose       `json:"purpose"`
 }
@@ -1165,6 +1172,22 @@ type WorkbenchImportTask struct {
 	State   string  `json:"state"`
 	Summary *string `json:"summary,omitempty"`
 	Title   string  `json:"title"`
+}
+
+// WorkbenchIntentAudit defines model for WorkbenchIntentAudit.
+type WorkbenchIntentAudit struct {
+	ApprovedProviderFields *[]string `json:"approved_provider_fields"`
+	Endpoint               string    `json:"endpoint"`
+	Model                  string    `json:"model"`
+	ObservedState          string    `json:"observed_state"`
+	Provider               string    `json:"provider"`
+	SourceFields           *[]string `json:"source_fields"`
+}
+
+// WorkbenchIntentQuestion defines model for WorkbenchIntentQuestion.
+type WorkbenchIntentQuestion struct {
+	Options  *[]string `json:"options"`
+	Question string    `json:"question"`
 }
 
 // WorkbenchItemsString defines model for WorkbenchItemsString.
