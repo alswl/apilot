@@ -42,8 +42,9 @@ func (entry assistantEntry) objectID() string {
 }
 
 type liveAssistantRun struct {
-	entry assistantEntry
-	stop  chan struct{}
+	entry         assistantEntry
+	stop          chan struct{}
+	feedbackUntil time.Time
 }
 
 func (m *mockup) liveAssistantEnabled() bool {
@@ -126,6 +127,10 @@ func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll 
 	if m.liveAssistantRun != nil || approved.State != "configured" || approved.ConfigVersion == "" || m.delegation.inferenceActive() {
 		return
 	}
+	caller := m.delegationCaller()
+	if caller == nil {
+		return
+	}
 	thread := entry.thread
 	input, trimmed, valid := thread.request(prompt, entry.objectID())
 	if !valid {
@@ -136,12 +141,22 @@ func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll 
 	scroll.ScrollTo(0, math.MaxFloat32, ui.Animation{})
 	active := &liveAssistantRun{entry: entry, stop: make(chan struct{})}
 	m.liveAssistantRun = active
-	delegationRequest(m, func(c delegationCaller) (common.WorkbenchBYOKRun, error) {
-		return runLiveAssistant(c, input, approved, active.stop)
-	}, func(run common.WorkbenchBYOKRun, err error) {
+	finish := func(run common.WorkbenchBYOKRun, err error) {
 		m.finishLiveAssistant(active, prompt, scroll, run, err)
 		m.refreshDelegation()
-	})
+	}
+	if window := m.win; window != nil && m.devDelegation == nil {
+		go func() {
+			run, err := runLiveAssistant(caller, input, approved, active.stop)
+			// Commit on the initiating window's UI thread and request its
+			// content frame in the same Window.Update.
+			window.Update(func() { finish(run, err) })
+		}()
+	} else {
+		delegationRequest(m, func(c delegationCaller) (common.WorkbenchBYOKRun, error) {
+			return runLiveAssistant(c, input, approved, active.stop)
+		}, finish)
+	}
 	m.refreshDelegation()
 }
 
@@ -227,6 +242,16 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 			components.Muted(c.Key("problem"), tr(thread.problem))
 		}
 		if active := m.liveAssistantRun; active != nil {
+			// Keep the visible waiting state repaintable even if the
+			// completion invalidation is missed. This only schedules view
+			// frames, and stops when the run is rendered as finished.
+			now := c.Now()
+			if active.feedbackUntil.IsZero() {
+				active.feedbackUntil = now.Add(45 * time.Second)
+			}
+			if remaining := active.feedbackUntil.Sub(now); remaining > 0 {
+				c.After(min(250*time.Millisecond, remaining))
+			}
 			if active.entry == entry {
 				select {
 				case <-active.stop:
