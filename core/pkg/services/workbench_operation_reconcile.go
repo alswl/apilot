@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/alswl/apilot/core/pkg/common"
@@ -306,6 +307,9 @@ func (s *Service) reconcileWorkbenchObservedOperation(ctx context.Context, reque
 	countWorkbenchChanges(&attempt, []common.WorkbenchTask{original}, []common.WorkbenchTask{target})
 	receipt := op.Receipt
 	receipt.SyncState, receipt.SourceObjectID, receipt.Reason = common.WorkbenchOperationConfirmed, target.ID, ""
+	if strings.HasPrefix(requestID, "agent-") && op.Input.SourceObjectID != "" {
+		receipt.VerifiedTargetVersion = workbenchTaskTargetVersion(target)
+	}
 	s.mu.Lock()
 	if original.NativeID != "" && !s.workbenchIdentityCoverageLocked(connection.WorkbenchConnection, path) {
 		s.mu.Unlock()
@@ -452,6 +456,9 @@ func (s *Service) reconcileWorkbenchTaskOperationWithReader(ctx context.Context,
 	attempts := append([]common.WorkbenchAttempt{attempt}, connection.Attempts...)
 	receipt := op.Receipt
 	receipt.SyncState, receipt.SourceObjectID, receipt.Reason = common.WorkbenchOperationConfirmed, targetID, ""
+	if strings.HasPrefix(requestID, "agent-") && op.Input.SourceObjectID != "" {
+		receipt.VerifiedTargetVersion = workbenchTaskTargetVersion(tasks[index])
+	}
 	if len(ambiguous) > 0 || missing {
 		partial, ok := s.store.(interface {
 			CommitWorkbenchTaskOperationPartial(common.WorkbenchConnection, []common.WorkbenchAttempt, []common.WorkbenchTask, []common.WorkbenchTask, time.Time, int64, common.WorkbenchTaskReceipt) error

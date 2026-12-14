@@ -28,6 +28,8 @@ type fixtureConfig struct {
 	DetailError       string `json:"detail_error"`
 	RemovedField      string `json:"removed_field"`
 	WriteResult       string `json:"write_result"`
+	RejectWriteTask   string `json:"reject_write_task"`
+	LoseWriteTask     string `json:"lose_write_task"`
 	LoginDelayMS      int    `json:"login_delay_ms"`
 	BrowserURL        string `json:"browser_url"`
 	LoginResult       string `json:"login_result"`

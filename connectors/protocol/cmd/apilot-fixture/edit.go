@@ -33,6 +33,10 @@ func fixtureEditMetadata(record protocol.SourceRecord) protocol.EditMetadataResu
 	}
 	switch record.State {
 	case "open", "in_progress":
+		if fixtureConnectorID == "github-issues" {
+			result.Actions = append(result.Actions, protocol.StateAction{ID: "close", Label: "Close"})
+			break
+		}
 		result.Actions = append(result.Actions, protocol.StateAction{ID: "resolve", Label: "Resolve", Required: []protocol.FieldDefinition{{ID: "resolution", Label: "Resolution", Type: protocol.FieldText}}})
 	case "done":
 		result.Actions = append(result.Actions, protocol.StateAction{ID: "reopen", Label: "Reopen"})
@@ -52,7 +56,7 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	for field, desired := range p.Patch {
 		matches = matches && protocol.FieldEqual(current.Fields[field], desired)
 	}
-	if p.Action == "resolve" {
+	if p.Action == "resolve" || p.Action == "close" {
 		matches = current.State == "done"
 	}
 	if p.Action == "reopen" {
@@ -64,7 +68,7 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 		}
 		return protocol.MutationResult{Status: "pending_confirmation"}, nil
 	}
-	if c.ReadOnlyTask == p.ScopeRef+"-"+p.SourceID {
+	if c.ReadOnlyTask == p.ScopeRef+"-"+p.SourceID || c.RejectWriteTask == p.ScopeRef+"-"+p.SourceID {
 		return protocol.MutationResult{Status: "not_executed"}, nil
 	}
 	if c.WriteResult == "unconfirmed" {
@@ -106,6 +110,8 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	}
 	if p.Action != "" {
 		switch {
+		case p.Action == "close" && fixtureConnectorID == "github-issues" && current.State != "done":
+			current.State, current.StateID, current.StateLabel = "done", "closed", "Closed"
 		case p.Action == "resolve" && current.State != "done":
 			var resolution string
 			if json.Unmarshal(p.ActionFields["resolution"].Value, &resolution) != nil || resolution == "" {
@@ -143,7 +149,7 @@ func (c fixtureConfig) mutation(ctx context.Context, p protocol.MutationParams, 
 	if writeErr != nil || closeErr != nil || os.Rename(file.Name(), target) != nil {
 		return nil, protocol.Problem(protocol.Temporary, "object", "Fixture write interrupted")
 	}
-	if c.WriteResult == "lost" {
+	if c.WriteResult == "lost" || c.LoseWriteTask == p.ScopeRef+"-"+p.SourceID {
 		return nil, protocol.Problem(protocol.Temporary, "object", "Fixture write response lost")
 	}
 	readback := fixtureCurrent(p.ScopeRef, p.SourceID)

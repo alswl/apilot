@@ -40,7 +40,7 @@ func main() {
 	if fixtureScopeMode != "" {
 		scopedFixtureDescription(&description)
 		handler = scopedFixture
-	} else if fixtureConnectorID != "fixture" {
+	} else if fixtureConnectorID != "fixture" && fixtureConnectorID != "github-issues" {
 		description.Capabilities = []string{"auth.login", "config.options", "tasks.sync.full", "fields.describe", "tasks.detail"}
 		description.SyncRateLimitBuckets = map[string][]string{"full": {"fixture-read"}}
 	}

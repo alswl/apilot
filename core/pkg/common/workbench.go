@@ -230,13 +230,14 @@ type WorkbenchFieldConflict struct {
 }
 
 type WorkbenchTaskReceipt struct {
-	Conflict       *WorkbenchFieldConflict    `json:"conflict,omitempty"`
-	Evidence       *protocol.MutationEvidence `json:"evidence,omitempty"`
-	RequestID      string                     `json:"request_id"`
-	ConnectionID   string                     `json:"connection_id"`
-	SourceObjectID string                     `json:"source_object_id,omitempty"`
-	SyncState      string                     `json:"sync_state"`
-	Reason         string                     `json:"reason,omitempty"`
+	VerifiedTargetVersion string                     `json:"verified_target_version,omitempty"`
+	Conflict              *WorkbenchFieldConflict    `json:"conflict,omitempty"`
+	Evidence              *protocol.MutationEvidence `json:"evidence,omitempty"`
+	RequestID             string                     `json:"request_id"`
+	ConnectionID          string                     `json:"connection_id"`
+	SourceObjectID        string                     `json:"source_object_id,omitempty"`
+	SyncState             string                     `json:"sync_state"`
+	Reason                string                     `json:"reason,omitempty"`
 }
 
 // Operation phases describe request processing, independently of task state.
