@@ -73,7 +73,7 @@ func parseSavedWorkbenchBYOK(config common.WorkbenchBYOKConfigRecord) (integrati
 
 func (s *Service) workbenchBYOKStatus(config common.WorkbenchBYOKConfigRecord) common.WorkbenchBYOKStatus {
 	out := common.WorkbenchBYOKStatus{State: "unconfigured", Protocol: "openai_chat_completions"}
-	if config.CredentialRef != "" {
+	if config.CredentialRef != "" && config.ConfigVersion != "" {
 		out.State = "configuration_invalid"
 		if target, err := parseSavedWorkbenchBYOK(config); err == nil {
 			settings := target.Config()
@@ -115,7 +115,7 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 	}
 	config := target.Config()
 	if input.Credential == "" {
-		if saved.CredentialRef == "" {
+		if saved.CredentialRef == "" || saved.ConfigVersion == "" {
 			return empty, common.Err("INVALID_ARGUMENT", "A Provider credential is required for setup")
 		}
 		prior, err := parseSavedWorkbenchBYOK(saved)
@@ -130,6 +130,12 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 			return empty, err
 		}
 	} else {
+		if saved.CredentialRef != "" && saved.ConfigVersion == "" {
+			if err := s.deleteRevokedWorkbenchBYOKCredential(ctx, saved.CredentialRef); err != nil {
+				return empty, err
+			}
+			saved.CredentialRef = ""
+		}
 		if err := s.saveWorkbenchBYOKCredential(ctx, store, &config, saved.CredentialRef, input.Credential); err != nil {
 			return empty, err
 		}
@@ -179,26 +185,38 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 	if err != nil {
 		return empty, err
 	}
-	var credentials integrations.WorkbenchCredentialStore
 	if config.CredentialRef != "" {
-		credentials, err = s.workbenchBYOKCredentials()
-		if err != nil {
+		// A record holding only the reference is revoked and may only be
+		// used for deletion. Persist it before calling the credential store.
+		if config.ConfigVersion != "" {
+			revoked := common.WorkbenchBYOKConfigRecord{CredentialRef: config.CredentialRef}
+			if err := store.SaveWorkbenchBYOKConfig(revoked); err != nil {
+				return empty, err
+			}
+			s.byok.run = common.WorkbenchBYOKRun{}
+			s.volatileRevision.Add(1)
+		}
+		if err := s.deleteRevokedWorkbenchBYOKCredential(ctx, config.CredentialRef); err != nil {
 			return empty, err
 		}
 	}
-	// Revoke the configuration before deleting its credential. If cleanup
-	// fails, the previously approved target remains unavailable.
 	if err := store.SaveWorkbenchBYOKConfig(common.WorkbenchBYOKConfigRecord{}); err != nil {
 		return empty, err
 	}
 	s.byok.run = common.WorkbenchBYOKRun{}
 	s.volatileRevision.Add(1)
-	if credentials != nil {
-		if err := credentials.Delete(ctx, config.CredentialRef); err != nil && !agentControlMissing(err) {
-			return empty, common.Err("SOURCE_UNAVAILABLE", "Could not clear the Provider credential")
-		}
-	}
 	return s.workbenchBYOKStatus(common.WorkbenchBYOKConfigRecord{}), nil
+}
+
+func (s *Service) deleteRevokedWorkbenchBYOKCredential(ctx context.Context, ref string) error {
+	credentials, err := s.workbenchBYOKCredentials()
+	if err != nil {
+		return err
+	}
+	if err := credentials.Delete(ctx, ref); err != nil && !agentControlMissing(err) {
+		return common.Err("SOURCE_UNAVAILABLE", "Could not clear the Provider credential")
+	}
+	return nil
 }
 
 type workbenchBYOKIntent struct {
@@ -322,7 +340,7 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 			return empty, err
 		}
 	}
-	if config.CredentialRef == "" {
+	if config.CredentialRef == "" || config.ConfigVersion == "" {
 		return empty, common.Err("CONFLICT", "Configure the Provider before starting inference")
 	}
 	target, err := parseSavedWorkbenchBYOK(config)
