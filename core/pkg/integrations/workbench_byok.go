@@ -7,9 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"mime"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -72,9 +72,10 @@ func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {
 	}
 }
 
-func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage) ([]byte, error) {
+func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage) (workbenchBYOKCompletion, error) {
+	var empty workbenchBYOKCompletion
 	if target.base.Host == "" {
-		return nil, BYOKEgressDenied
+		return empty, BYOKEgressDenied
 	}
 	if transport == nil {
 		transport = workbenchBYOKTransport(target)
@@ -90,35 +91,35 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	}
 	payload, err := json.Marshal(bodyFields)
 	if err != nil {
-		return nil, BYOKEgressDenied
+		return empty, BYOKEgressDenied
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.base.String()+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		return nil, BYOKEgressDenied
+		return empty, BYOKEgressDenied
 	}
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
 	res, err := client.Do(req)
 	if err != nil {
-		return nil, BYOKProviderUnavailable
+		return empty, BYOKProviderUnavailable
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, BYOKCredentialInvalid
+		return empty, BYOKCredentialInvalid
 	case http.StatusOK:
-		if !strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/event-stream") {
-			return nil, BYOKInvalidResponse
+		if media, _, err := mime.ParseMediaType(res.Header.Get("Content-Type")); err != nil || media != "text/event-stream" {
+			return empty, BYOKInvalidResponse
 		}
 	default:
-		return nil, BYOKProviderRejected
+		return empty, BYOKProviderRejected
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, workbenchBYOKMaxResponse+1))
 	if err != nil || len(body) > workbenchBYOKMaxResponse {
-		return nil, BYOKInvalidResponse
+		return empty, BYOKInvalidResponse
 	}
-	return body, nil
+	return parseWorkbenchBYOKStream(body)
 }
 
 func workbenchBYOKErrorCode(err error) WorkbenchBYOKError {

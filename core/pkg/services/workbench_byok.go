@@ -347,7 +347,7 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 }
 
 func (s *Service) workbenchBYOKPrompt(intent workbenchBYOKIntent) integrations.WorkbenchBYOKRequest {
-	system, user := "Return exactly the requested marker. Do not use tools.", "Return M3_PI_CONNECTION_OK."
+	system, user := "Reply with plain text. Do not use tools.", "Briefly acknowledge this connection check."
 	var check func(context.Context) bool
 	if intent.input.Purpose == "task_state" {
 		system = "Propose only one task state. Reply exactly open or done, with no other text and no tool calls."
@@ -381,7 +381,7 @@ func (s *Service) finishWorkbenchBYOK(ctx context.Context, run *common.Workbench
 		return
 	}
 	if intent.input.Purpose == "connection_check" {
-		if output == "M3_PI_CONNECTION_OK" {
+		if strings.TrimSpace(output) != "" {
 			run.Status, run.Code = "succeeded", "connection_verified"
 		} else {
 			run.Code = string(integrations.BYOKInvalidResponse)

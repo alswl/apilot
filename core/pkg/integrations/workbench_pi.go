@@ -63,7 +63,11 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	child, stopChild := context.WithCancel(ctx)
 	defer stopChild()
 	var used atomic.Bool
-	result := make(chan error, 1)
+	type gatewayResult struct {
+		text string
+		err  error
+	}
+	result := make(chan gatewayResult, 1)
 	server := &http.Server{
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 		ReadHeaderTimeout: 2 * time.Second, ReadTimeout: 5 * time.Second, MaxHeaderBytes: 8 << 10,
@@ -78,27 +82,28 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 				w.WriteHeader(http.StatusConflict)
 				return
 			}
-			var err error
+			var delivered gatewayResult
 			defer func() {
-				result <- err
-				if err != nil {
+				result <- delivered
+				if delivered.err != nil {
 					stopChild()
 				}
 			}()
 			if !verifyWorkbenchPiRequest(w, r, dir, approved.Messages) || (approved.Check != nil && !approved.Check(r.Context())) {
-				err = BYOKEgressDenied
+				delivered.err = BYOKEgressDenied
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			var body []byte
-			body, err = requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages)
+			completion, err := requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages)
 			if err != nil {
+				delivered.err = err
 				w.WriteHeader(http.StatusBadGateway)
 				return
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
-			if _, err = w.Write(body); err != nil {
-				err = BYOKInvalidResponse
+			delivered.text = completion.text
+			if _, err := w.Write(completion.body); err != nil {
+				delivered.err = BYOKInvalidResponse
 			}
 		}),
 	}
@@ -120,17 +125,18 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 		return "", BYOKRuntimeUnavailable
 	}
 	select {
-	case err := <-result:
-		if err != nil {
-			return "", workbenchBYOKErrorCode(err)
+	case delivered := <-result:
+		if delivered.err != nil {
+			return "", workbenchBYOKErrorCode(delivered.err)
 		}
+		reply := strings.TrimSpace(output.String())
+		if runErr != nil || reply == "" || reply != delivered.text {
+			return "", BYOKInvalidResponse
+		}
+		return reply, nil
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-	if runErr != nil {
-		return "", BYOKInvalidResponse
-	}
-	return strings.TrimSpace(output.String()), nil
 }
 
 func workbenchRuntimeVersion(ctx context.Context, dir string, env []string, program, version string) bool {

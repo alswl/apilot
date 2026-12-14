@@ -1,6 +1,6 @@
 # #300 Core/API BYOK 验收
 
-本轮从 #300 初版 `eecd52eaa5fab6cdc5fc3ac3a2571fb500219116` 续提交。正式候选以本文件所在的 Git 提交为准。DeepSeek 和 deepseek-flash 是 Captain 的真实验收样本。
+范围修正从 #300 初版 `eecd52eaa5fab6cdc5fc3ac3a2571fb500219116` 续提交。连接检查修复从自选 Provider 候选 `f2d6872340303832a646355ffaedf699a5414ff8` 续提交。正式候选以本文件所在的 Git 提交为准。DeepSeek 和 deepseek-flash 是 Captain 的真实验收样本。
 
 ## 运行依赖与外发约束
 
@@ -23,20 +23,20 @@
 | GET / DELETE | `/v1/workbench/byok/runs/{id}` | 查阅／取消当前 run |
 | GET | `/v1/workbench/events` | SSE change 通知，收到通知后重新读取状态 |
 
-`configured` 表示配置存在。真实连通用 `succeeded` 加 `connection_verified` 表示，只在 Pi 严格返回 `M3_PI_CONNECTION_OK` 后出现。失效凭据报告 `failed/credential_invalid`，原始错误和模型文本不进入 API。运行状态随宿主进程保留，配置与凭据可跨进程重启。
+`configured` 表示配置存在。真实连通用 `succeeded` 加 `connection_verified` 表示。宿主要求有界 SSE 含合法文本增量、`stop` 与完整的 `[DONE]`，Pi 正常退出并输出该非空回复。回复措辞可以变化。错误帧、空流和截断均报告 `failed/invalid_response`。任务提案仍严格匹配已批准的 `open` 或 `done`。失效凭据报告 `failed/credential_invalid`，原始错误和模型文本不进入 API。运行状态随宿主进程保留，配置与凭据可跨进程重启。 [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)
 
 ## 本地自测
 
 ```sh
 export PATH=/opt/homebrew/opt/go/bin:$PATH GOTOOLCHAIN=local
-APILOT_TEST_PI=1 go -C core test ./pkg/dal ./pkg/server ./pkg/integrations -run '^TestWorkbenchBYOK(AcceptsCompatibleProvider|TargetNormalization|ProviderMigration|UnixAPI|PiHTTPFixture)$' -count=1 -v
-APILOT_TEST_PI=1 go -C core test -race ./pkg/server ./pkg/integrations -run '^TestWorkbenchBYOK(UnixAPI|PiHTTPFixture)$' -count=1
+APILOT_TEST_PI=1 go -C core test ./pkg/dal ./pkg/server ./pkg/integrations -run '^TestWorkbenchBYOK(AcceptsCompatibleProvider|TargetNormalization|ProviderMigration|CompletionStream|UnixAPI|PiHTTPFixture)$' -count=1 -v
+APILOT_TEST_PI=1 go -C core test -race ./pkg/server ./pkg/integrations -run '^TestWorkbenchBYOK(CompletionStream|UnixAPI|PiHTTPFixture)$' -count=1
 APILOT_TEST_PI=1 make GOTOOLCHAIN=local TEST_FLAGS=-count=1 test-core
 make GOTOOLCHAIN=local check-openapi
 make GOTOOLCHAIN=local TEST_FLAGS=-count=1 test-connectors
 ```
 
-夹具运行真实 Pi 和本地 TLS HTTP 服务。先在初版复现自选 HTTPS 基地址和模型 ID 被拒。修正版验证两组 Provider 出站请求、参数隔离、切换地址时的凭据绑定、错误密钥和跨主机重定向阻断。兼顾旧版配置迁移、取消、超时、状态通知、外发范围、脱敏、清理及 #302 待审提案。该夹具使用合成密钥及临时凭据文件后端。真实 Provider 的证据目前为 Captain 的独立 Pi POC，固定候选的应用入口仍须复验。
+夹具运行真实 Pi 和本地 TLS HTTP 服务。先在初版复现自选 HTTPS 基地址和模型 ID 被拒。修正版验证两组 Provider 出站请求、参数隔离、切换地址时的凭据绑定、错误密钥和跨主机重定向阻断。兼顾旧版配置迁移、取消、超时、状态通知、外发范围、脱敏、清理及 #302 待审提案。该夹具使用合成密钥及临时凭据文件后端。连接检查回归用非固定的 17 字符合成文本复现旧版失败，再检验完整流通过，HTTP 200 空流、错误帧、缺少终止帧及 token 上限截断被拒绝。Captain 已在初版无窗口实际入口获得真实 SSE 推理但命中旧 marker 判定。修复候选的真实 Provider 复验仍由 Captain 执行。
 
 ## Captain 独立真实验收
 

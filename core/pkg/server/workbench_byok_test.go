@@ -66,6 +66,12 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	const privateResponse = "PRIVATE_PROVIDER_ERROR"
 	const invalidOutputKey = "synthetic-invalid-output-token"
 	const privateTitle = "PRIVATE_VAULT_TITLE"
+	const normalReply = "Connection ready."
+	const probePrompt = "Briefly acknowledge this connection check."
+	const emptyStreamKey = "synthetic-empty-stream"
+	const errorFrameKey = "synthetic-error-frame"
+	const missingDoneKey = "synthetic-missing-done"
+	const lengthStopKey = "synthetic-length-stop"
 	const customKey = "synthetic-custom-token"
 	const customRejected = "synthetic-custom-invalid"
 	const customRedirect = "synthetic-custom-redirect"
@@ -73,7 +79,7 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	const customPath = "/tenant/openai/v1/chat/completions"
 	const customModel = "organization/vendor-chat-2"
 	markers := []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token",
-		invalidOutputKey, customKey, customRejected, customRedirect}
+		invalidOutputKey, customKey, customRejected, customRedirect, normalReply, emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey}
 	observed := make(chan string, 8)
 	type providerRequest struct {
 		Model               string                              `json:"model"`
@@ -116,7 +122,7 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 		}
 		prompt := body.Messages[1].Content
 		observed <- prompt
-		response := "M3_PI_CONNECTION_OK"
+		response, finish, done := normalReply, "stop", true
 		switch auth {
 		case "Bearer " + rejectedKey, "Bearer " + customRejected:
 			w.WriteHeader(401)
@@ -133,10 +139,23 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 			return
 		case "Bearer " + invalidOutputKey:
 			response = privateResponse
+		case "Bearer " + emptyStreamKey:
+			w.Header().Set("Content-Type", "text/event-stream")
+			w.WriteHeader(http.StatusOK)
+			return
+		case "Bearer " + errorFrameKey:
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = fmt.Fprintf(w, `data: {"choices":[{"index":0,"delta":{"content":%q}}]}`+"\n\n", normalReply)
+			_, _ = fmt.Fprintf(w, `data: {"error":{"message":%q},"choices":[]}`+"\n\n", privateResponse)
+			return
+		case "Bearer " + missingDoneKey:
+			done = false
+		case "Bearer " + lengthStopKey:
+			finish = "length"
 		case "Bearer " + validKey, "Bearer " + customKey:
 			if prompt == "Current state: open. Requested state: done." {
 				response = "done"
-			} else if prompt != "Return M3_PI_CONNECTION_OK." {
+			} else if prompt != probePrompt {
 				t.Error("fixture received unapproved task data")
 				w.WriteHeader(400)
 				return
@@ -149,11 +168,12 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		_, _ = fmt.Fprintf(w, `data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"choices":[{"index":0,"delta":{"role":"assistant","content":%q},"finish_reason":null}]}
 
-data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"choices":[{"index":0,"delta":{},"finish_reason":%q}]}
 
-data: [DONE]
-
-`, body.Model, response, body.Model)
+`, body.Model, response, body.Model, finish)
+		if done {
+			_, _ = io.WriteString(w, "data: [DONE]\n\n")
+		}
 	}))
 	defer providerFixture.Close()
 	fixtureURL, err := url.Parse(providerFixture.URL)
@@ -276,7 +296,7 @@ data: [DONE]
 	configure(rejectedKey)
 	probe := common.WorkbenchBYOKRunInput{Purpose: "connection_check", AllowEgress: true}
 	finish(start(probe), "failed", "credential_invalid")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	var status common.WorkbenchBYOKStatus
 	request(http.MethodGet, workbenchBYOKConfigPath, nil, 200, &status)
 	if status.State != "credential_invalid" {
@@ -307,21 +327,24 @@ data: [DONE]
 		t.Fatal("missing status change event")
 	}
 	finish(run, "succeeded", "connection_verified")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 
-	configure(invalidOutputKey)
-	finish(start(probe), "failed", "invalid_response")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	for _, key := range []string{emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey} {
+		configure(key)
+		finish(start(probe), "failed", "invalid_response")
+		waitOutbound(probePrompt)
+	}
+	t.Log("connection check accepted an arbitrary completed reply; rejected empty, error, incomplete and token-limited streams")
 	configure("redirect-token")
 	finish(start(probe), "failed", "provider_rejected")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	configure("blocking-token")
 	run = start(probe)
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	request(http.MethodDelete, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, nil)
 	finish(run, "cancelled", "cancelled")
 	run = start(probe)
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	finish(run, "timed_out", "timed_out")
 
 	configure(validKey)
@@ -384,6 +407,13 @@ data: [DONE]
 	taskState := common.WorkbenchBYOKRunInput{Purpose: "task_state", AllowEgress: true, DelegationID: delegation, ObjectID: "outside-delegation", DesiredState: "done"}
 	request(http.MethodPost, workbenchBYOKRunsPath, taskState, 403, nil)
 	taskState.ObjectID = object
+	configure(invalidOutputKey)
+	invalid := finish(start(taskState), "failed", "invalid_response")
+	waitOutbound("Current state: open. Requested state: done.")
+	if invalid.ProposalID != "" {
+		t.Fatal("untyped model output created a task proposal")
+	}
+	configure(validKey)
 	run = finish(start(taskState), "succeeded", "")
 	waitOutbound("Current state: open. Requested state: done.")
 	proposal, err := service.WorkbenchAgentProposal(delegation, run.ProposalID)
@@ -407,15 +437,15 @@ data: [DONE]
 		t.Fatalf("configured target was not normalized: %+v", status)
 	}
 	finish(start(probe), "failed", "credential_invalid")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	custom.Credential = customRedirect
 	request(http.MethodPut, workbenchBYOKConfigPath, custom, 200, nil)
 	finish(start(probe), "failed", "provider_rejected")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	custom.Credential = customKey
 	request(http.MethodPut, workbenchBYOKConfigPath, custom, 200, nil)
 	finish(start(probe), "succeeded", "connection_verified")
-	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	waitOutbound(probePrompt)
 	t.Log("custom HTTPS origin, model, parameter profile and credential reached the TLS fixture; cross-origin redirect was blocked")
 	for _, marker := range markers {
 		if strings.Contains(log.String(), marker) {
