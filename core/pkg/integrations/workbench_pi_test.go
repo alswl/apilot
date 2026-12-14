@@ -61,7 +61,11 @@ data: [DONE]
 		{Role: "system", Content: "Return exactly the requested marker. Do not use tools."},
 		{Role: "user", Content: "Return M3_PI_CONNECTION_OK."},
 	}}
-	got, err := RunWorkbenchPi(ctx, transport, "synthetic-key", approved)
+	configured, err := ParseWorkbenchBYOKTarget("deepseek", "https://api.deepseek.com", "deepseek-flash", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := RunWorkbenchPi(ctx, transport, configured, "synthetic-key", approved)
 	if err != nil || got != "M3_PI_CONNECTION_OK" {
 		t.Fatalf("pinned Pi fixture: marker matched=%t err=%v", got == "M3_PI_CONNECTION_OK", err)
 	}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -51,7 +52,7 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	if os.Getenv("APILOT_TEST_PI") != "1" {
 		t.Skip("set APILOT_TEST_PI=1 to verify the pinned host Pi with a local TLS fixture")
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	dir, err := os.MkdirTemp("/tmp", "apilot-byok-http-")
 	if err != nil {
@@ -65,17 +66,27 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	const privateResponse = "PRIVATE_PROVIDER_ERROR"
 	const invalidOutputKey = "synthetic-invalid-output-token"
 	const privateTitle = "PRIVATE_VAULT_TITLE"
+	const customKey = "synthetic-custom-token"
+	const customRejected = "synthetic-custom-invalid"
+	const customRedirect = "synthetic-custom-redirect"
+	const customHost = "inference.example"
+	const customPath = "/tenant/openai/v1/chat/completions"
+	const customModel = "organization/vendor-chat-2"
+	markers := []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token",
+		invalidOutputKey, customKey, customRejected, customRedirect}
 	observed := make(chan string, 8)
 	type providerRequest struct {
-		Model           string                              `json:"model"`
-		Messages        []integrations.WorkbenchBYOKMessage `json:"messages"`
-		Stream          bool                                `json:"stream"`
-		ReasoningEffort string                              `json:"reasoning_effort"`
-		MaxTokens       int                                 `json:"max_tokens"`
+		Model               string                              `json:"model"`
+		Messages            []integrations.WorkbenchBYOKMessage `json:"messages"`
+		Stream              bool                                `json:"stream"`
+		ReasoningEffort     string                              `json:"reasoning_effort"`
+		MaxCompletionTokens int                                 `json:"max_completion_tokens"`
+		MaxTokens           int                                 `json:"max_tokens"`
 	}
 	var providerFixture *httptest.Server
 	providerFixture = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/chat/completions" || r.Method != http.MethodPost {
+		custom := r.URL.Path == customPath
+		if (!custom && r.URL.Path != "/chat/completions") || r.Method != http.MethodPost {
 			t.Error("fixture received an unapproved path or method")
 			w.WriteHeader(400)
 			return
@@ -83,19 +94,36 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 		var body providerRequest
 		decoder := json.NewDecoder(r.Body)
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&body) != nil || body.Model != "deepseek-flash" || !body.Stream || body.MaxTokens != 256 || body.ReasoningEffort != "none" || len(body.Messages) != 2 ||
+		if decoder.Decode(&body) != nil || !body.Stream || len(body.Messages) != 2 ||
 			body.Messages[0].Role != "system" || body.Messages[1].Role != "user" || strings.Contains(body.Messages[0].Content, "Current working directory:") {
 			t.Error("fixture received a non-whitelisted inference payload")
+			w.WriteHeader(400)
+			return
+		}
+		auth := r.Header.Get("Authorization")
+		if custom {
+			if body.Model != customModel || body.MaxCompletionTokens != 256 || body.MaxTokens != 0 || body.ReasoningEffort != "" ||
+				!strings.HasPrefix(auth, "Bearer synthetic-custom-") {
+				t.Error("custom Provider received an incompatible model, parameter or credential")
+				w.WriteHeader(400)
+				return
+			}
+		} else if body.Model != "deepseek-flash" || body.MaxTokens != 256 || body.MaxCompletionTokens != 0 ||
+			body.ReasoningEffort != "none" || strings.HasPrefix(auth, "Bearer synthetic-custom-") {
+			t.Error("DeepSeek fixture received incompatible request settings")
 			w.WriteHeader(400)
 			return
 		}
 		prompt := body.Messages[1].Content
 		observed <- prompt
 		response := "M3_PI_CONNECTION_OK"
-		switch r.Header.Get("Authorization") {
-		case "Bearer " + rejectedKey:
+		switch auth {
+		case "Bearer " + rejectedKey, "Bearer " + customRejected:
 			w.WriteHeader(401)
 			_, _ = io.WriteString(w, privateResponse+" "+rejectedKey)
+			return
+		case "Bearer " + customRedirect:
+			http.Redirect(w, r, "https://redirect.example/collect", 307)
 			return
 		case "Bearer redirect-token":
 			http.Redirect(w, r, providerFixture.URL+"/unapproved", 307)
@@ -105,7 +133,7 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 			return
 		case "Bearer " + invalidOutputKey:
 			response = privateResponse
-		case "Bearer " + validKey:
+		case "Bearer " + validKey, "Bearer " + customKey:
 			if prompt == "Current state: open. Requested state: done." {
 				response = "done"
 			} else if prompt != "Return M3_PI_CONNECTION_OK." {
@@ -119,13 +147,13 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
-		_, _ = fmt.Fprintf(w, `data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{"role":"assistant","content":%q},"finish_reason":null}]}
+		_, _ = fmt.Fprintf(w, `data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"choices":[{"index":0,"delta":{"role":"assistant","content":%q},"finish_reason":null}]}
 
-data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":"deepseek-flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
 
 data: [DONE]
 
-`, response)
+`, body.Model, response, body.Model)
 	}))
 	defer providerFixture.Close()
 	fixtureURL, err := url.Parse(providerFixture.URL)
@@ -133,8 +161,11 @@ data: [DONE]
 		t.Fatal(err)
 	}
 	transport := byokTestTransport(func(req *http.Request) (*http.Response, error) {
-		if req.URL.Host != "api.deepseek.com" || req.URL.Scheme != "https" {
-			t.Error("request did not target the approved TLS origin")
+		if req.URL.Scheme != "https" ||
+			!(req.URL.Host == "api.deepseek.com" && req.URL.Path == "/chat/completions" ||
+				req.URL.Host == customHost && req.URL.Path == customPath) {
+			t.Error("request escaped the configured HTTPS origin or base path")
+			return nil, errors.New("fixture rejected unexpected destination")
 		}
 		local := req.Clone(req.Context())
 		local.URL.Host = fixtureURL.Host
@@ -185,7 +216,7 @@ data: [DONE]
 		if e != nil || res.StatusCode != want {
 			t.Fatalf("%s %s: status %d want %d read=%v", method, path, res.StatusCode, want, e)
 		}
-		for _, secrets := range []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token", invalidOutputKey} {
+		for _, secrets := range markers {
 			if bytes.Contains(answer, []byte(secrets)) {
 				t.Fatal("BYOK API echoed restricted data")
 			}
@@ -239,7 +270,7 @@ data: [DONE]
 			t.Fatal("no Provider request observed")
 		}
 	}
-	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://api.deepseek.com.evil.invalid", "model": "deepseek-flash", "credential": rejectedKey}, 400, nil)
+	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://account@api.deepseek.com", "model": "deepseek-flash", "credential": rejectedKey}, 400, nil)
 	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://api.deepseek.com", "model": "deepseek-flash", "credential": strings.Repeat(rejectedKey, 80)}, 422, nil)
 	request(http.MethodPost, workbenchBYOKRunsPath, common.WorkbenchBYOKRunInput{Purpose: "connection_check"}, 403, nil)
 	configure(rejectedKey)
@@ -363,7 +394,30 @@ data: [DONE]
 	if err != nil || string(after) != original {
 		t.Fatal("inference mutated the vault")
 	}
-	for _, marker := range []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token", invalidOutputKey} {
+	custom := common.WorkbenchBYOKConfigInput{Provider: "fixture_vendor", Endpoint: "HTTPS://Inference.Example:443/tenant/openai/v1/", Model: customModel, TokenLimitField: "max_completion_tokens"}
+	request(http.MethodPut, workbenchBYOKConfigPath, custom, 400, nil)
+	request(http.MethodGet, workbenchBYOKConfigPath, nil, 200, &status)
+	if status.Provider != "deepseek" || status.Endpoint != "https://api.deepseek.com" {
+		t.Fatal("switching origin without a new credential changed the selected Provider")
+	}
+	custom.Credential = customRejected
+	request(http.MethodPut, workbenchBYOKConfigPath, custom, 200, &status)
+	if status.Provider != custom.Provider || status.Model != customModel ||
+		status.Endpoint != "https://"+customHost+"/tenant/openai/v1" || status.TokenLimitField != "max_completion_tokens" {
+		t.Fatalf("configured target was not normalized: %+v", status)
+	}
+	finish(start(probe), "failed", "credential_invalid")
+	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	custom.Credential = customRedirect
+	request(http.MethodPut, workbenchBYOKConfigPath, custom, 200, nil)
+	finish(start(probe), "failed", "provider_rejected")
+	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	custom.Credential = customKey
+	request(http.MethodPut, workbenchBYOKConfigPath, custom, 200, nil)
+	finish(start(probe), "succeeded", "connection_verified")
+	waitOutbound("Return M3_PI_CONNECTION_OK.")
+	t.Log("custom HTTPS origin, model, parameter profile and credential reached the TLS fixture; cross-origin redirect was blocked")
+	for _, marker := range markers {
 		if strings.Contains(log.String(), marker) {
 			t.Fatal("host log disclosed restricted data")
 		}

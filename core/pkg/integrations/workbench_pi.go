@@ -26,9 +26,11 @@ const (
 	piProvider           = "apilot-byok"
 )
 
+const piModel = "apilot-chat"
+
 // RunWorkbenchPi gives the pinned runtime only the approved prompt and a
 // one-shot loopback grant. The provider's credential remains in this process.
-func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, credential string, approved WorkbenchBYOKRequest) (string, error) {
+func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest) (string, error) {
 	if len(approved.Messages) != 2 || approved.Messages[0].Role != "system" || approved.Messages[1].Role != "user" {
 		return "", BYOKEgressDenied
 	}
@@ -89,7 +91,7 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, credential
 				return
 			}
 			var body []byte
-			body, err = requestWorkbenchBYOK(r.Context(), transport, credential, approved.Messages)
+			body, err = requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages)
 			if err != nil {
 				w.WriteHeader(http.StatusBadGateway)
 				return
@@ -104,7 +106,7 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, credential
 	defer server.Close()
 	args := []string{"--offline", "--no-approve", "--no-tools", "--no-extensions", "--no-skills",
 		"--no-prompt-templates", "--no-themes", "--no-context-files", "--no-session", "--thinking", "off",
-		"--provider", piProvider, "--model", WorkbenchBYOKModel, "--system-prompt", approved.Messages[0].Content, "--print"}
+		"--provider", piProvider, "--model", piModel, "--system-prompt", approved.Messages[0].Content, "--print"}
 	cmd := exec.CommandContext(child, WorkbenchPiPath, args...)
 	cmd.Dir, cmd.Env, cmd.Stdin = dir, env, strings.NewReader(approved.Messages[1].Content)
 	cmd.WaitDelay = 2 * time.Second
@@ -143,7 +145,7 @@ func workbenchRuntimeVersion(ctx context.Context, dir string, env []string, prog
 
 func writeWorkbenchPiModels(dir, base, token string) error {
 	// This file holds a random loopback-only grant, never a Provider secret.
-	model := map[string]any{"id": WorkbenchBYOKModel, "name": WorkbenchBYOKModel,
+	model := map[string]any{"id": piModel, "name": piModel,
 		"reasoning": false, "input": []string{"text"}, "contextWindow": 8192, "maxTokens": 256}
 	provider := map[string]any{"baseUrl": base, "api": "openai-completions", "apiKey": token, "models": []any{model},
 		"compat": map[string]bool{"supportsDeveloperRole": false, "supportsStore": false, "supportsReasoningEffort": false}}
@@ -165,7 +167,7 @@ func verifyWorkbenchPiRequest(w http.ResponseWriter, r *http.Request, dir string
 		Tools  []json.RawMessage `json:"tools"`
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<10))
-	if err != nil || json.Unmarshal(data, &request) != nil || request.Model != WorkbenchBYOKModel ||
+	if err != nil || json.Unmarshal(data, &request) != nil || request.Model != piModel ||
 		!request.Stream || len(request.Tools) != 0 || len(request.Messages) != 2 ||
 		request.Messages[0].Role != "system" || request.Messages[1].Role != "user" {
 		return false

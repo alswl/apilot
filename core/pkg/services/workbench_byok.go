@@ -67,12 +67,18 @@ func (s *Service) WorkbenchBYOKStatus() (common.WorkbenchBYOKStatus, error) {
 	return s.workbenchBYOKStatus(config), nil
 }
 
+func parseSavedWorkbenchBYOK(config common.WorkbenchBYOKConfigRecord) (integrations.WorkbenchBYOKTarget, error) {
+	return integrations.ParseWorkbenchBYOKTarget(config.Provider, config.Endpoint, config.Model, config.TokenLimitField)
+}
+
 func (s *Service) workbenchBYOKStatus(config common.WorkbenchBYOKConfigRecord) common.WorkbenchBYOKStatus {
-	out := common.WorkbenchBYOKStatus{State: "unconfigured", Provider: "deepseek", Protocol: "openai_chat_completions"}
+	out := common.WorkbenchBYOKStatus{State: "unconfigured", Protocol: "openai_chat_completions"}
 	if config.CredentialRef != "" {
 		out.State = "configuration_invalid"
-		if integrations.WorkbenchBYOKEndpointConfig(config.Endpoint, config.Model) {
-			out.State, out.Endpoint, out.Model = "configured", integrations.WorkbenchBYOKEndpoint, integrations.WorkbenchBYOKModel
+		if target, err := parseSavedWorkbenchBYOK(config); err == nil {
+			settings := target.Config()
+			out.State, out.Provider, out.Endpoint, out.Model = "configured", settings.Provider, settings.Endpoint, settings.Model
+			out.TokenLimitField = settings.TokenLimitField
 		}
 	}
 	if s.byok.run.ID != "" {
@@ -87,8 +93,12 @@ func (s *Service) workbenchBYOKStatus(config common.WorkbenchBYOKConfigRecord) c
 
 func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchBYOKConfigInput) (common.WorkbenchBYOKStatus, error) {
 	var empty common.WorkbenchBYOKStatus
-	if !integrations.WorkbenchBYOKEndpointConfig(input.Endpoint, input.Model) {
-		return empty, common.Err("INVALID_ARGUMENT", "Use the approved DeepSeek HTTPS endpoint and deepseek-flash model")
+	target, err := integrations.ParseWorkbenchBYOKTarget(input.Provider, input.Endpoint, input.Model, input.TokenLimitField)
+	if err != nil {
+		return empty, common.Err("INVALID_ARGUMENT", err.Error())
+	}
+	if len(input.Credential) > 1024 || strings.ContainsFunc(input.Credential, func(c rune) bool { return c <= 32 || c > 126 }) {
+		return empty, common.Err("INVALID_ARGUMENT", "Provider credential has invalid characters or length")
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
@@ -99,47 +109,45 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 	if err != nil {
 		return empty, err
 	}
-	config, err := store.WorkbenchBYOKConfig()
+	saved, err := store.WorkbenchBYOKConfig()
 	if err != nil {
 		return empty, err
 	}
+	config := target.Config()
 	if input.Credential == "" {
-		if config.CredentialRef == "" {
+		if saved.CredentialRef == "" {
 			return empty, common.Err("INVALID_ARGUMENT", "A Provider credential is required for setup")
 		}
-		return s.workbenchBYOKStatus(config), nil
+		prior, err := parseSavedWorkbenchBYOK(saved)
+		if err != nil || prior.Config().Provider != config.Provider || prior.Config().Endpoint != config.Endpoint {
+			return empty, common.Err("INVALID_ARGUMENT", "Enter a credential when changing the Provider or base URL")
+		}
+		config.CredentialRef = saved.CredentialRef
+		if config == saved {
+			return s.workbenchBYOKStatus(config), nil
+		}
+		if err := store.SaveWorkbenchBYOKConfig(config); err != nil {
+			return empty, err
+		}
+	} else {
+		if err := s.saveWorkbenchBYOKCredential(ctx, store, &config, saved.CredentialRef, input.Credential); err != nil {
+			return empty, err
+		}
 	}
-	if len(input.Credential) > 1024 || strings.ContainsFunc(input.Credential, func(c rune) bool { return c <= 32 || c > 126 }) {
-		return empty, common.Err("INVALID_ARGUMENT", "Provider credential has invalid characters or length")
-	}
+	s.byok.run = common.WorkbenchBYOKRun{}
+	s.volatileRevision.Add(1)
+	return s.workbenchBYOKStatus(config), nil
+}
+
+func (s *Service) saveWorkbenchBYOKCredential(ctx context.Context, store workbenchBYOKStore, config *common.WorkbenchBYOKConfigRecord, priorRef, secret string) error {
 	credentials, err := s.workbenchBYOKCredentials()
 	if err != nil {
-		return empty, err
-	}
-	if config.CredentialRef != "" {
-		if !integrations.WorkbenchBYOKEndpointConfig(config.Endpoint, config.Model) {
-			return empty, common.Err("CONFLICT", "Clear the invalid Provider configuration before setup")
-		}
-		updater, ok := credentials.(integrations.WorkbenchCredentialUpdater)
-		if !ok {
-			return empty, common.Err("SOURCE_UNAVAILABLE", "Provider credential replacement is unavailable")
-		}
-		err := updater.Replace(ctx, config.CredentialRef, input.Credential)
-		if agentControlMissing(err) {
-			err = credentials.Put(ctx, config.CredentialRef, input.Credential)
-		}
-		if err != nil {
-			return empty, common.Err("SOURCE_UNAVAILABLE", "Could not replace the Provider credential")
-		}
-		s.byok.run = common.WorkbenchBYOKRun{}
-		s.volatileRevision.Add(1)
-		return s.workbenchBYOKStatus(config), nil
+		return err
 	}
 	ref := common.ID()
-	if err := credentials.Put(ctx, ref, input.Credential); err != nil {
-		return empty, common.Err("SOURCE_UNAVAILABLE", "Could not store the Provider credential")
+	if err := credentials.Put(ctx, ref, secret); err != nil {
+		return common.Err("SOURCE_UNAVAILABLE", "Could not store the Provider credential")
 	}
-	config = common.WorkbenchBYOKConfigRecord{Endpoint: integrations.WorkbenchBYOKEndpoint, Model: input.Model, CredentialRef: ref}
 	cleanup := func(ref string) {
 		if ref != "" {
 			cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
@@ -147,13 +155,13 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 			_ = credentials.Delete(cleanupCtx, ref)
 		}
 	}
-	if err := store.SaveWorkbenchBYOKConfig(config); err != nil {
+	config.CredentialRef = ref
+	if err := store.SaveWorkbenchBYOKConfig(*config); err != nil {
 		cleanup(ref)
-		return empty, err
+		return err
 	}
-	s.byok.run = common.WorkbenchBYOKRun{}
-	s.volatileRevision.Add(1)
-	return s.workbenchBYOKStatus(config), nil
+	cleanup(priorRef)
+	return nil
 }
 
 func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKStatus, error) {
@@ -269,7 +277,8 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	if config.CredentialRef == "" {
 		return empty, common.Err("CONFLICT", "Configure the Provider before starting inference")
 	}
-	if !integrations.WorkbenchBYOKEndpointConfig(config.Endpoint, config.Model) {
+	target, err := parseSavedWorkbenchBYOK(config)
+	if err != nil {
 		return empty, common.Err("FORBIDDEN", "Saved Provider target is outside the approved scope")
 	}
 	credentials, err := s.workbenchBYOKCredentials()
@@ -290,7 +299,7 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	s.byok.run, s.byok.cancel = run, cancel
 	s.volatileRevision.Add(1)
 	s.wg.Add(1)
-	go s.executeWorkbenchBYOK(ctx, cancel, run, credentials, config.CredentialRef, intent)
+	go s.executeWorkbenchBYOK(ctx, cancel, run, credentials, config.CredentialRef, target, intent)
 	return run, nil
 }
 
@@ -320,7 +329,7 @@ func (s *Service) CancelWorkbenchBYOK(id string) (common.WorkbenchBYOKRun, error
 	return run, err
 }
 
-func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.CancelFunc, run common.WorkbenchBYOKRun, credentials integrations.WorkbenchCredentialStore, ref string, intent workbenchBYOKIntent) {
+func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.CancelFunc, run common.WorkbenchBYOKRun, credentials integrations.WorkbenchCredentialStore, ref string, target integrations.WorkbenchBYOKTarget, intent workbenchBYOKIntent) {
 	defer s.wg.Done()
 	defer cancel()
 	key, err := credentials.Get(ctx, ref)
@@ -328,7 +337,7 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 	if err != nil || key == "" {
 		err = integrations.BYOKCredentialInvalid
 	} else {
-		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, key, s.workbenchBYOKPrompt(intent))
+		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, s.workbenchBYOKPrompt(intent))
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()

@@ -670,10 +670,18 @@ components:
           type: string
           writeOnly: true
         endpoint:
-          maxLength: 128
+          maxLength: 512
           type: string
         model:
+          maxLength: 128
+          type: string
+        provider:
           maxLength: 64
+          type: string
+        token_limit_field:
+          enum:
+            - max_tokens
+            - max_completion_tokens
           type: string
       required:
         - endpoint
@@ -754,6 +762,8 @@ components:
         provider:
           type: string
         state:
+          type: string
+        token_limit_field:
           type: string
       required:
         - state

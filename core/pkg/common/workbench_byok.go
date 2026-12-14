@@ -1,26 +1,31 @@
 package common
 
 type WorkbenchBYOKConfigInput struct {
-	Endpoint   string `json:"endpoint" maxLength:"128"`
-	Model      string `json:"model" maxLength:"64"`
-	Credential string `json:"credential,omitempty" writeOnly:"true" maxLength:"1024"`
+	Provider        string `json:"provider,omitempty" maxLength:"64"`
+	Endpoint        string `json:"endpoint" maxLength:"512"`
+	TokenLimitField string `json:"token_limit_field,omitempty" enum:"max_tokens,max_completion_tokens"`
+	Model           string `json:"model" maxLength:"128"`
+	Credential      string `json:"credential,omitempty" writeOnly:"true" maxLength:"1024"`
 }
 
 // WorkbenchBYOKConfigRecord is storage-only. The credential reference is never
 // projected through the Workbench API.
 type WorkbenchBYOKConfigRecord struct {
-	Endpoint      string
-	Model         string
-	CredentialRef string
+	Provider        string
+	TokenLimitField string
+	Endpoint        string
+	Model           string
+	CredentialRef   string
 }
 
 type WorkbenchBYOKStatus struct {
-	State     string            `json:"state"`
-	Provider  string            `json:"provider"`
-	Protocol  string            `json:"protocol"`
-	Endpoint  string            `json:"endpoint,omitempty"`
-	Model     string            `json:"model,omitempty"`
-	LatestRun *WorkbenchBYOKRun `json:"latest_run,omitempty"`
+	TokenLimitField string            `json:"token_limit_field,omitempty"`
+	State           string            `json:"state"`
+	Provider        string            `json:"provider"`
+	Protocol        string            `json:"protocol"`
+	Endpoint        string            `json:"endpoint,omitempty"`
+	Model           string            `json:"model,omitempty"`
+	LatestRun       *WorkbenchBYOKRun `json:"latest_run,omitempty"`
 }
 
 type WorkbenchBYOKRunInput struct {

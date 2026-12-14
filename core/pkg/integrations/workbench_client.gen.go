@@ -92,6 +92,24 @@ func (e WorkbenchAttemptScope) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchBYOKConfigInputTokenLimitField.
+const (
+	MaxCompletionTokens WorkbenchBYOKConfigInputTokenLimitField = "max_completion_tokens"
+	MaxTokens           WorkbenchBYOKConfigInputTokenLimitField = "max_tokens"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchBYOKConfigInputTokenLimitField enum.
+func (e WorkbenchBYOKConfigInputTokenLimitField) Valid() bool {
+	switch e {
+	case MaxCompletionTokens:
+		return true
+	case MaxTokens:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkbenchBYOKRunInputDesiredState.
 const (
 	WorkbenchBYOKRunInputDesiredStateDone WorkbenchBYOKRunInputDesiredState = "done"
@@ -789,11 +807,16 @@ type WorkbenchBYOKConfigInput struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKConfigInput.json
-	Schema     *string `json:"$schema,omitempty"`
-	Credential *string `json:"credential,omitempty"`
-	Endpoint   string  `json:"endpoint"`
-	Model      string  `json:"model"`
+	Schema          *string                                  `json:"$schema,omitempty"`
+	Credential      *string                                  `json:"credential,omitempty"`
+	Endpoint        string                                   `json:"endpoint"`
+	Model           string                                   `json:"model"`
+	Provider        *string                                  `json:"provider,omitempty"`
+	TokenLimitField *WorkbenchBYOKConfigInputTokenLimitField `json:"token_limit_field,omitempty"`
 }
+
+// WorkbenchBYOKConfigInputTokenLimitField defines model for WorkbenchBYOKConfigInput.TokenLimitField.
+type WorkbenchBYOKConfigInputTokenLimitField string
 
 // WorkbenchBYOKRun defines model for WorkbenchBYOKRun.
 type WorkbenchBYOKRun struct {
@@ -831,13 +854,14 @@ type WorkbenchBYOKStatus struct {
 	// Schema A URL to the JSON Schema for this object.
 	//
 	// Examples: http://apilot/schemas/WorkbenchBYOKStatus.json
-	Schema    *string           `json:"$schema,omitempty"`
-	Endpoint  *string           `json:"endpoint,omitempty"`
-	LatestRun *WorkbenchBYOKRun `json:"latest_run,omitempty"`
-	Model     *string           `json:"model,omitempty"`
-	Protocol  string            `json:"protocol"`
-	Provider  string            `json:"provider"`
-	State     string            `json:"state"`
+	Schema          *string           `json:"$schema,omitempty"`
+	Endpoint        *string           `json:"endpoint,omitempty"`
+	LatestRun       *WorkbenchBYOKRun `json:"latest_run,omitempty"`
+	Model           *string           `json:"model,omitempty"`
+	Protocol        string            `json:"protocol"`
+	Provider        string            `json:"provider"`
+	State           string            `json:"state"`
+	TokenLimitField *string           `json:"token_limit_field,omitempty"`
 }
 
 // WorkbenchCapabilities defines model for WorkbenchCapabilities.

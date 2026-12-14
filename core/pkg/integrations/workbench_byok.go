@@ -3,32 +3,17 @@ package integrations
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 )
 
-const (
-	WorkbenchBYOKEndpoint    = "https://api.deepseek.com"
-	WorkbenchBYOKModel       = "deepseek-flash"
-	workbenchBYOKMaxResponse = 128 << 10
-)
-
-// WorkbenchBYOKEndpointConfig accepts only the reviewed DeepSeek target and
-// canonicalizes its root URL. No caller-supplied headers or URL parts survive.
-func WorkbenchBYOKEndpointConfig(endpoint, model string) bool {
-	switch endpoint {
-	case WorkbenchBYOKEndpoint, WorkbenchBYOKEndpoint + "/", WorkbenchBYOKEndpoint + "/v1", WorkbenchBYOKEndpoint + "/v1/":
-		return model == WorkbenchBYOKModel
-	default:
-		return false
-	}
-}
+const workbenchBYOKMaxResponse = 128 << 10
 
 type WorkbenchBYOKMessage struct {
 	Role    string `json:"role"`
@@ -53,52 +38,61 @@ const (
 	BYOKInvalidResponse     WorkbenchBYOKError = "invalid_response"
 )
 
-func workbenchBYOKTransport() *http.Transport {
+func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	hostname := target.base.Hostname()
+	port := target.base.Port()
+	if port == "" {
+		port = "443"
+	}
+	expected := net.JoinHostPort(hostname, port)
 	return &http.Transport{
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-			if addr != "api.deepseek.com:443" {
+			if addr != expected {
 				return nil, BYOKEgressDenied
 			}
-			addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", "api.deepseek.com")
+			addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", hostname)
 			if err != nil {
 				return nil, err
 			}
 			for _, ip := range addrs {
 				ip = ip.Unmap()
-				if !ip.IsGlobalUnicast() || ip.IsPrivate() || netip.MustParsePrefix("100.64.0.0/10").Contains(ip) {
+				if !workbenchBYOKPublicIP(ip) {
 					continue
 				}
-				conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), "443"))
+				conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
 				if err == nil {
 					return conn, nil
 				}
 			}
 			return nil, BYOKProviderUnavailable
 		},
+		TLSClientConfig:     &tls.Config{MinVersion: tls.VersionTLS12, ServerName: hostname},
 		TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 25 * time.Second, DisableKeepAlives: true,
 	}
 }
 
-func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, credential string, approved []WorkbenchBYOKMessage) ([]byte, error) {
+func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage) ([]byte, error) {
+	if target.base.Host == "" {
+		return nil, BYOKEgressDenied
+	}
 	if transport == nil {
-		transport = workbenchBYOKTransport()
+		transport = workbenchBYOKTransport(target)
 	}
 	client := http.Client{
 		Transport:     transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	payload, err := json.Marshal(struct {
-		Model           string                 `json:"model"`
-		Messages        []WorkbenchBYOKMessage `json:"messages"`
-		Stream          bool                   `json:"stream"`
-		MaxTokens       int                    `json:"max_tokens"`
-		ReasoningEffort string                 `json:"reasoning_effort"`
-	}{WorkbenchBYOKModel, approved, true, 256, "none"})
+	settings := target.settings
+	bodyFields := map[string]any{"model": settings.Model, "messages": approved, "stream": true, settings.TokenLimitField: 256}
+	if settings.Provider == "deepseek" && target.base.Host == "api.deepseek.com" {
+		bodyFields["reasoning_effort"] = "none"
+	}
+	payload, err := json.Marshal(bodyFields)
 	if err != nil {
 		return nil, BYOKEgressDenied
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, WorkbenchBYOKEndpoint+"/chat/completions", bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.base.String()+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
 		return nil, BYOKEgressDenied
 	}
