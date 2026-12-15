@@ -134,6 +134,14 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 		"startWorkbenchBYOKRun",
 		"getWorkbenchBYOKRun",
 		"cancelWorkbenchBYOKRun",
+		"createWorkbenchConversation",
+		"listWorkbenchConversations",
+		"getWorkbenchConversation",
+		"deleteWorkbenchConversation",
+		"sendWorkbenchConversationMessage",
+		"getWorkbenchConversationRequest",
+		"renewWorkbenchConversationRequest",
+		"cancelWorkbenchConversationRequest",
 	}
 	for _, operation := range hostOperations {
 		if !bytes.Contains(schema, []byte("operationId: "+operation+"\n")) {

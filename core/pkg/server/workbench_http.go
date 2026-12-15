@@ -121,7 +121,7 @@ func workbenchRouter(s *services.Service) (http.Handler, huma.API) {
 
 func workbenchRouterWithEvents(s *services.Service, events *workbenchEvents) (http.Handler, huma.API) {
 	router := chi.NewRouter()
-	router.Use(middleware.RequestID, workbenchRequestLog, middleware.Recoverer, workbenchAPIVersion, redactWorkbenchConnectionErrors)
+	router.Use(middleware.RequestID, workbenchRequestLog, middleware.Recoverer, workbenchAPIVersion, redactWorkbenchConnectionErrors, redactWorkbenchConversationErrors)
 	config := huma.DefaultConfig("Apilot Local Workbench", "1.0.0")
 	config.Transformers = nil
 	config.Servers = []*huma.Server{{URL: "http://apilot", Description: "HTTP over the Apilot Unix domain socket"}}
@@ -129,6 +129,7 @@ func workbenchRouterWithEvents(s *services.Service, events *workbenchEvents) (ht
 	registerWorkbenchHTTP(api, s)
 	registerWorkbenchAgentControl(api, s)
 	registerWorkbenchBYOK(api, s)
+	registerWorkbenchConversations(api, s)
 	registerWorkbenchEventHTTP(router, api, events)
 	return router, api
 }

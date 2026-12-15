@@ -266,7 +266,11 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 			if ui.Button(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
 				m.openLiveAssistantDialog(object.ID)
 			}
-			m.liveAssistantMessages(c, &thread.live)
+			if m.conversations.api != nil {
+				m.storedTaskConversations(c.Key("stored"), object)
+			} else {
+				m.liveAssistantMessages(c, &thread.live)
+			}
 			return
 		}
 		for i, turn := range thread.turns {

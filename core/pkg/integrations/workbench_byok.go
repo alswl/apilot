@@ -43,6 +43,7 @@ type WorkbenchBYOKRequest struct {
 	Sending     func(bool)
 	Tools       []WorkbenchBYOKTool
 	ToolHandler WorkbenchBYOKToolHandler
+	maxTokens   int
 }
 
 type WorkbenchBYOKError string
@@ -97,6 +98,18 @@ func RunWorkbenchAssistant(ctx context.Context, transport http.RoundTripper, tar
 	return completion.text, err
 }
 
+// RunWorkbenchConversationTitle sends one bounded, tool-free title request.
+func RunWorkbenchConversationTitle(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential, instruction, excerpt string, check func(context.Context) bool) (string, error) {
+	if len(excerpt) == 0 || len(excerpt) > 512 || check == nil {
+		return "", BYOKEgressDenied
+	}
+	completion, err := requestWorkbenchBYOK(ctx, transport, target, credential, WorkbenchBYOKRequest{
+		Messages: []WorkbenchBYOKMessage{{Role: "system", Content: instruction}, {Role: "user", Content: excerpt}},
+		Check:    check, maxTokens: 64,
+	}, true, nil)
+	return completion.text, err
+}
+
 func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, assistant bool, assistantAudit func(string, string, []string)) (workbenchBYOKCompletion, error) {
 	var empty workbenchBYOKCompletion
 	if target.base.Host == "" {
@@ -113,6 +126,9 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	maxTokens := 256
 	if assistant {
 		maxTokens = 1024
+	}
+	if approved.maxTokens > 0 {
+		maxTokens = approved.maxTokens
 	}
 	messages := make([]workbenchWireMessage, 0, len(approved.Messages)+8)
 	for _, message := range approved.Messages {
