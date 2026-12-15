@@ -50,11 +50,7 @@ func (s *Service) workbenchGitHubCredentials() (integrations.WorkbenchCredential
 	if s.githubCredentials != nil {
 		return s.githubCredentials, nil
 	}
-	namespace, err := integrations.WorkbenchCredentialNamespace(s.dir)
-	if err != nil {
-		return nil, err
-	}
-	return integrations.NewWorkbenchKeychain(namespace), nil
+	return nil, common.Err("SOURCE_UNAVAILABLE", "GitHub credential storage is unavailable")
 }
 
 // The caller holds githubCredentialMu while changing the set of references.

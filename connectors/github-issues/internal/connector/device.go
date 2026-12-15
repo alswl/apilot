@@ -171,6 +171,12 @@ func (c *GitHubDeviceClient) Poll(ctx context.Context, attempt GitHubDeviceAutho
 
 // Refresh exchanges a device-flow refresh token once. A lost response must not
 // be retried blindly because GitHub rotates and invalidates both old tokens.
+// An explicit temporary OAuth rejection has no issued token. Transport errors
+// and malformed replies do not prove that the old refresh token is reusable.
+type retryableRefreshRejection struct{ *protocol.RPCError }
+
+func (e *retryableRefreshRejection) Unwrap() error { return e.RPCError }
+
 func (c *GitHubDeviceClient) Refresh(ctx context.Context, refreshToken string) (GitHubUserCredential, error) {
 	if refreshToken == "" {
 		return GitHubUserCredential{}, protocol.Problem(protocol.InvalidConfig, "account", "GitHub refresh token is missing")
@@ -184,6 +190,8 @@ func (c *GitHubDeviceClient) Refresh(ctx context.Context, refreshToken string) (
 		return payload.credential()
 	case "bad_refresh_token", "invalid_grant":
 		return GitHubUserCredential{}, renewAuthorization()
+	case "temporarily_unavailable", "server_error":
+		return GitHubUserCredential{}, &retryableRefreshRejection{protocol.Problem(protocol.Temporary, "account", "GitHub authorization is temporarily unavailable")}
 	default:
 		return GitHubUserCredential{}, protocol.Problem(protocol.Temporary, "account", "GitHub authorization is temporarily unavailable")
 	}

@@ -28,6 +28,7 @@ func TestUC01GitHubLoginMatchesAccountAndRotatesCredential(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
 	connector := New(t.TempDir())
+	connector.stageRefresh = nil
 	connector.transport = transportFunc(func(req *http.Request) (*http.Response, error) {
 		if req.URL.Host != "api.github.com" || req.URL.Path != "/user" || req.Header.Get("Authorization") != "Bearer test-access" {
 			t.Fatalf("unexpected API identity request: %s %s", req.Method, req.URL)
@@ -158,6 +159,7 @@ func TestGitHubRefreshHTTP200ErrorPreservesCredential(t *testing.T) {
 	} {
 		t.Run(code, func(t *testing.T) {
 			c := New(t.TempDir())
+			c.stageRefresh = nil
 			c.device, _ = NewGitHubDeviceClient("https://github.test", "client", transportFunc(func(req *http.Request) (*http.Response, error) {
 				if req.URL.Host != "github.test" || req.URL.Path != "/login/oauth/access_token" {
 					t.Fatalf("unexpected refresh request %s", req.URL)

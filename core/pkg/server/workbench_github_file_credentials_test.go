@@ -25,6 +25,11 @@ type rejectedGitHubCredentialStore struct {
 	calls atomic.Int32
 }
 
+func (s *rejectedGitHubCredentialStore) Get(context.Context, string) (string, error) {
+	s.calls.Add(1)
+	return "", common.Err("SOURCE_UNAVAILABLE", "Fixture fallback called")
+}
+
 func (s *rejectedGitHubCredentialStore) List(context.Context) ([]string, error) {
 	s.calls.Add(1)
 	return nil, common.Err("SOURCE_UNAVAILABLE", "Fixture fallback called")
@@ -36,6 +41,11 @@ func (s *rejectedGitHubCredentialStore) Put(context.Context, string, string) err
 }
 
 func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
+	t.Run("legacy_file", func(t *testing.T) { testWorkbenchGitHubCredentialUpgrade(t, true) })
+	t.Run("synthetic_legacy_keychain", func(t *testing.T) { testWorkbenchGitHubCredentialUpgrade(t, false) })
+}
+
+func testWorkbenchGitHubCredentialUpgrade(t *testing.T, fileHint bool) {
 	const fixtureToken = "synthetic-profile-file-token"
 	fixture := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -74,8 +84,10 @@ func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
 
 	dir := t.TempDir()
 	settings := filepath.Join(dir, "github-credentials.json")
-	if err := os.WriteFile(settings, []byte(`{"backend":"file"}`), 0600); err != nil {
-		t.Fatal(err)
+	if fileHint {
+		if err := os.WriteFile(settings, []byte(`{"backend":"file"}`), 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	fallback := &rejectedGitHubCredentialStore{}
 	t.Cleanup(func() {
@@ -83,11 +95,19 @@ func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
 			t.Errorf("file mode used the fallback credential backend %d times", fallback.calls.Load())
 		}
 	})
-	open := func() (*Runtime, *services.Remote) {
+	legacy := integrations.NewWorkbenchCredentialFiles(dir)
+	open := func(legacyFixture, allowOld bool) (*Runtime, *services.Remote) {
 		t.Helper()
-		r, err := openRuntime(dir, services.WorkbenchGitHubDependencies{
-			Credentials: fallback, APIURL: fixture.URL, AuthURL: fixture.URL, Transport: fixture.Client().Transport,
-		})
+		deps := services.WorkbenchGitHubDependencies{
+			LegacyCredentials: fallback, APIURL: fixture.URL, AuthURL: fixture.URL, Transport: fixture.Client().Transport,
+		}
+		if legacyFixture {
+			deps.Credentials = legacy
+		}
+		if allowOld && !fileHint {
+			deps.LegacyCredentials = legacy
+		}
+		r, err := openRuntime(dir, deps)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +123,7 @@ func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
 		}
 		t.Fatalf("%s did not complete", label)
 	}
-	r, remote := open()
+	r, remote := open(true, false)
 	auth, err := remote.StartGitHubAuthorization()
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +164,8 @@ func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
 		t.Fatal("credential was persisted to SQLite")
 	}
 
-	_, remote = open()
+	rewindCredentialFixtureSchema(t, dir)
+	candidate, remote := open(false, true)
 	repositories, err = remote.ListGitHubRepositories("")
 	if err != nil || !slices.Equal(repositories, []string{"fixture/first", "fixture/second"}) {
 		t.Fatal("stored authorization was not reusable after restart")
@@ -159,4 +180,17 @@ func TestWorkbenchGitHubProfileFileCredentials(t *testing.T) {
 	if second.WriteEnabled {
 		t.Fatal("second connection is writable")
 	}
+	if err := candidate.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Completed profiles ignore the old selector and the legacy adapter.
+	if err := os.WriteFile(settings, []byte("invalid legacy config"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, remote = open(false, false)
+	repositories, err = remote.ListGitHubRepositories("")
+	if err != nil || !slices.Equal(repositories, []string{"fixture/first", "fixture/second"}) {
+		t.Fatal("committed authorization did not survive with legacy storage unavailable", err)
+	}
+
 }

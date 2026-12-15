@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"time"
@@ -26,11 +27,21 @@ type Connector struct {
 	transport       http.RoundTripper
 	loadCredential  func(string, string) ([]byte, error)
 	storeCredential func(string, string, []byte) error
+	stageRefresh    func(string, string, []byte) error
 }
 
-func New(dir string) *Connector {
+func New(dir string) *Connector { return NewWithLegacyAccounts(dir, nil) }
+
+func NewWithLegacyAccounts(dir string, accounts []string) *Connector {
 	device, _ := NewGitHubDeviceClient("https://github.com", appClientID, nil)
-	return &Connector{dir: dir, device: device, loadCredential: readCredential, storeCredential: writeCredential}
+	legacy := make(map[string]bool, len(accounts))
+	for _, account := range accounts {
+		if positiveID(account) {
+			legacy[account] = true
+		}
+	}
+	files := runtimeCredentials{dir: dir, legacy: legacy, readOld: readCredential}
+	return &Connector{dir: dir, device: device, loadCredential: files.load, storeCredential: files.save, stageRefresh: files.save}
 }
 
 func (c *Connector) Handle(ctx context.Context, req protocol.Request, notify protocol.Notify) (any, *protocol.RPCError) {
@@ -149,6 +160,7 @@ type storedCredential struct {
 	Refresh        string
 	Expires        time.Time
 	RefreshExpires time.Time
+	Refreshing     bool `json:",omitempty"`
 }
 
 func (c *Connector) namespace() string {
@@ -156,7 +168,7 @@ func (c *Connector) namespace() string {
 }
 
 func (c *Connector) saveCredential(account string, credential GitHubUserCredential) error {
-	payload, err := json.Marshal(storedCredential{credential.AccessToken, credential.RefreshToken, credential.ExpiresAt, credential.RefreshExpiresAt})
+	payload, err := json.Marshal(storedCredential{Access: credential.AccessToken, Refresh: credential.RefreshToken, Expires: credential.ExpiresAt, RefreshExpires: credential.RefreshExpiresAt})
 	if err != nil {
 		return err
 	}
@@ -183,14 +195,30 @@ func (c *Connector) token(ctx context.Context, account, site string) (string, *p
 	if json.Unmarshal(raw, &stored) != nil || stored.Access == "" {
 		return "", renewAuthorization()
 	}
+	if stored.Refreshing {
+		return "", renewAuthorization()
+	}
 	if stored.Expires.IsZero() || time.Until(stored.Expires) > time.Minute {
 		return stored.Access, nil
 	}
 	if stored.Refresh == "" || (!stored.RefreshExpires.IsZero() && time.Now().After(stored.RefreshExpires)) {
 		return "", renewAuthorization()
 	}
+	if c.stageRefresh != nil {
+		stored.Refreshing = true
+		pending, err := json.Marshal(stored)
+		if err != nil || c.stageRefresh(c.namespace(), account, pending) != nil {
+			return "", authProblem(os.ErrPermission)
+		}
+	}
 	refreshed, err := c.device.Refresh(ctx, stored.Refresh)
 	if err != nil {
+		var rejection *retryableRefreshRejection
+		if c.stageRefresh != nil && errors.As(err, &rejection) {
+			if persistErr := c.stageRefresh(c.namespace(), account, raw); persistErr != nil {
+				return "", authProblem(persistErr)
+			}
+		}
 		return "", authProblem(err)
 	}
 	if err := c.saveCredential(account, refreshed); err != nil {

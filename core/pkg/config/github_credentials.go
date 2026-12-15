@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 )
 
-// UseGitHubCredentialFiles reads the profile's explicit Core credential backend.
+// UseGitHubCredentialFiles reads the source hint for a pending legacy GitHub credential import.
 func UseGitHubCredentialFiles(dir string) (bool, error) {
 	const name = "github-credentials.json"
 	path := filepath.Join(dir, name)
@@ -17,7 +17,7 @@ func UseGitHubCredentialFiles(dir string) (bool, error) {
 	if os.IsNotExist(err) {
 		return false, nil
 	}
-	if err != nil || !info.Mode().IsRegular() {
+	if err != nil || info.Mode() != 0600 {
 		return false, invalid
 	}
 	file, err := os.Open(path)
@@ -25,6 +25,10 @@ func UseGitHubCredentialFiles(dir string) (bool, error) {
 		return false, invalid
 	}
 	defer file.Close()
+	actual, err := file.Stat()
+	if err != nil || !os.SameFile(info, actual) || actual.Mode() != 0600 {
+		return false, invalid
+	}
 	var settings struct {
 		Backend string `json:"backend"`
 	}
