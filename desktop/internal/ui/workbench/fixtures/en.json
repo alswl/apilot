@@ -25,6 +25,7 @@
   "清空提示": "Clear prompt",
   "正在更新设置…": "Updating settings…",
   "设置已变化，请重新读取提示。": "Settings changed. Reload the prompt.",
+  "重新读取配置": "Reload configuration",
   "重新读取提示": "Reload prompt",
   "提示必须是有效文本，且不能超过 4 KiB。": "Enter a valid text prompt up to 4 KiB.",
   "无法更新助理设置，请重试。": "Could not update assistant settings. Try again.",

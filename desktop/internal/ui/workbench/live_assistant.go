@@ -242,7 +242,7 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 		}
 		provider := ui.Button(c.Key("provider"), tr("提供商设置"))
 		d := &m.delegation
-		if d.settingsFocus && !d.settingsOpen && d.settingsAssistantEntry == entry {
+		if d.settingsFocus && d.settingsAssistantEntry == entry {
 			provider.Focus()
 			d.settingsAssistantEntry, d.settingsFocus = assistantEntry{}, false
 		}

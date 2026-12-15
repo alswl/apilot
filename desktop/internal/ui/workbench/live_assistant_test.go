@@ -137,10 +137,9 @@ func TestLiveAssistantSurfaces(t *testing.T) {
 			t.Fatal("Now lacks unconfigured feedback")
 		}
 		click(t, now, tr("提供商设置"))
-		if !m.delegation.settingsOpen {
+		if m.settingsTab != aiPreferenceTab {
 			t.Fatal("Now did not open existing provider settings")
 		}
-		m.delegation.settingsOpen = false
 		m.delegation.provider = common.WorkbenchBYOKStatus{State: "configured", ConfigVersion: "fixture-version", Provider: "fixture", Model: "fixture-model"}
 		session := m.nowSession()
 		session.liveThread().draft = "Synthetic question"
@@ -163,7 +162,7 @@ func TestLiveAssistantSurfaces(t *testing.T) {
 			t.Fatal("settings lacks system prompt field")
 		}
 		click(t, settings, tr("提供商设置"))
-		if !m.delegation.settingsOpen || !m.delegation.settingsInPreferences {
+		if m.settingsTab != aiPreferenceTab || !settings.HasText(tr("模型 ID")) {
 			t.Fatal("settings did not open the provider editor in its window")
 		}
 	}

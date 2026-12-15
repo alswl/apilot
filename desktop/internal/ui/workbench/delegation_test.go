@@ -62,37 +62,45 @@ func TestDevWorkbenchDelegationFlow(t *testing.T) {
 
 func TestDevWorkbenchDelegationProvider(t *testing.T) {
 	m := newDevDelegationScenario()
+	m.devDelegation.config = common.WorkbenchBYOKStatus{
+		State: "configured", Provider: "Fixture", Endpoint: "https://provider.example/v1", Model: "fixture-model",
+	}
 	m.openProviderSettings()
-	m.delegation.providerID = "Fixture"
-	m.delegation.endpoint = "https://provider.example/v1"
-	m.delegation.model = "fixture-model"
-	tester := ui.NewTester(m.providerDialog, 680, 580)
-	click := func(label string) {
-		t.Helper()
-		if err := tester.Click(label); err != nil {
-			t.Fatal(err)
-		}
-		tester.Frame()
+	tester := ui.NewTester(m.settings, 620, 480)
+	if m.settingsTab != aiPreferenceTab || m.delegation.model != "fixture-model" || m.delegation.password != "" {
+		t.Fatal("the AI tab must load the saved profile without reading the credential into the form")
 	}
-	click("保存配置")
-	if m.delegation.provider.State != "configured" {
-		t.Fatal("saved config did not reach the redacted provider state")
-	}
-	click("测试连接")
+	click(t, tester, "测试连接")
 	if !tester.HasText("推理验证通过") {
 		t.Fatal("probe status is missing")
 	}
-	click("删除配置")
+	m.delegation.model = "revised-model"
+	m.delegation.password = "unsaved-synthetic-marker"
+	click(t, tester, "常规", "AI")
+	if m.delegation.model != "revised-model" || m.delegation.password != "" {
+		t.Fatal("switching tabs must keep the model draft and discard the credential draft")
+	}
+	click(t, tester, "保存配置")
+	if m.devDelegation.config.Model != "revised-model" {
+		t.Fatal("an empty credential field must allow saving an edit to the existing provider")
+	}
+	m.delegation.model = "unsaved-model"
+	m.resetProviderSettings()
+	tester = ui.NewTester(m.settings, 620, 480)
+	if m.delegation.model != "revised-model" || m.delegation.password != "" {
+		t.Fatal("reopening the settings must reload the saved model")
+	}
+	m.delegation.model = "fixture-rejected"
+	click(t, tester, "保存配置", "测试连接")
+	if !tester.HasText("凭据无效或不可用") || tester.HasText("synthetic-private-diagnostic") {
+		t.Fatal("the failed test must show only the safe diagnostic")
+	}
+	click(t, tester, "删除配置")
 	if m.delegation.provider.State != "configured" {
 		t.Fatal("delete should require a separate confirmation")
 	}
-	click("确认删除")
+	click(t, tester, "确认删除")
 	if m.delegation.provider.State != "unconfigured" {
 		t.Fatal("provider settings must show the unconfigured result")
-	}
-	tester.TypeKey(0, ui.KeyEscape, "")
-	tester.Frame()
-	if m.delegation.settingsOpen {
-		t.Fatal("Escape must dismiss the provider editor")
 	}
 }
