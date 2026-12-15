@@ -35,7 +35,8 @@ func TestLiveAssistantHistoryByEntry(t *testing.T) {
 	} {
 		for i, question := range []string{"Remember this marker", "What was it?"} {
 			entry.thread.draft = question
-			input, trimmed, ok := entry.thread.request(question, entry.objectID())
+			entry.thread.lookupTasks = i == 1
+			input, trimmed, ok := entry.request(question)
 			if !ok || trimmed || !input.AllowEgress || input.Purpose != "assistant_chat" || input.ObjectID != entry.objectID() || len(input.Messages) != 2*i+1 {
 				t.Fatalf("unexpected input for entry %q: %+v", entry.taskID, input)
 			}
@@ -48,7 +49,7 @@ func TestLiveAssistantHistoryByEntry(t *testing.T) {
 				switch method {
 				case "workbench.byok.start":
 					sent := value.(common.WorkbenchBYOKRunInput)
-					if sent.ConfigVersion != config.ConfigVersion || sent.ObjectID != entry.objectID() {
+					if sent.ConfigVersion != config.ConfigVersion || sent.ObjectID != entry.objectID() || sent.AllowTaskLookup != (i == 1 && entry.taskID == "") {
 						t.Fatalf("unexpected egress binding: %+v", sent)
 					}
 					return json.Marshal(common.WorkbenchBYOKRun{ID: "fixture-run", Status: "running"})
@@ -61,7 +62,7 @@ func TestLiveAssistantHistoryByEntry(t *testing.T) {
 			})
 			run, err := runLiveAssistant(fixture, input, config, active.stop)
 			m.finishLiveAssistant(active, question, &ui.ScrollState{}, run, err)
-			if len(entry.thread.turns) != i+1 || entry.thread.draft != "" {
+			if len(entry.thread.turns) != i+1 || entry.thread.draft != "" || entry.thread.lookupTasks {
 				t.Fatal("successful result did not commit the turn")
 			}
 		}
@@ -90,7 +91,7 @@ func TestLiveAssistantCancelAndStaleReply(t *testing.T) {
 		}
 	})
 	m.nowSessions = append(m.nowSessions, nowSession{})
-	input, _, _ := entry.thread.request(entry.thread.draft, "")
+	input, _, _ := entry.request(entry.thread.draft)
 	_, err := runLiveAssistant(caller, input, config, active.stop)
 	if err != nil || !cancelled {
 		t.Fatalf("task switch did not cancel the run returned late: %v", err)
@@ -113,11 +114,11 @@ func TestLiveAssistantHistoryByteLimits(t *testing.T) {
 	for range 8 {
 		thread.turns = append(thread.turns, assistantTurn{question: boundary, reply: boundary})
 	}
-	input, trimmed, ok := thread.request(boundary, "")
+	input, trimmed, ok := (assistantEntry{thread: thread}).request(boundary)
 	if !ok || !trimmed || len(input.Messages) != 5 {
 		t.Fatalf("unexpected bounded history: count=%d trimmed=%v valid=%v", len(input.Messages), trimmed, ok)
 	}
-	if _, _, ok := thread.request(boundary+"a", ""); ok {
+	if _, _, ok := (assistantEntry{thread: thread}).request(boundary + "a"); ok {
 		t.Fatal("accepted a multibyte message beyond 8 KiB")
 	}
 }
@@ -244,8 +245,36 @@ func TestLiveAssistantTaskDetailEntry(t *testing.T) {
 		if item.Kind == common.WorkbenchObsidianTasks {
 			label = "发送即允许将对话和任务标题、状态及位置发送给 %s。"
 		}
-		if !view.HasText(fmt.Sprintf(tr(label), "fixture · fixture-model")) {
+		if !view.HasText(fmt.Sprintf(tr(label), "fixture · fixture-model")) || view.HasText(tr("允许本次查询工作台任务")) {
 			t.Fatalf("incorrect egress help for %s", item.ID)
+		}
+	}
+}
+
+func TestLiveAssistantTaskLookupDisclosureAtWindowSizes(t *testing.T) {
+	previous := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(previous) })
+	for _, locale := range []struct {
+		english              bool
+		checkbox, disclosure string
+	}{
+		{false, "允许本次查询工作台任务", "查询会共享任务标题和状态、来源类型和临时编号。"},
+		{true, "Allow task lookup for this message", "Lookup shares task titles and states, source types, and temporary source references."},
+	} {
+		englishUI.Store(locale.english)
+		for _, size := range [][2]int{{680, 580}, {1190, 730}} {
+			m := newFramework()
+			m.hosted = true
+			m.devDelegation = &devDelegationScenario{}
+			m.delegation.provider = common.WorkbenchBYOKStatus{
+				State: "configured", Endpoint: "https://fixture.example/v1", Model: "fixture-model", ConfigVersion: "fixture-version",
+			}
+			view := ui.NewTester(m.nowChat, size[0], size[1])
+			click(t, view, locale.checkbox)
+			view.Frame()
+			if !view.HasText(locale.disclosure) {
+				t.Fatalf("at %v missing %q in %v", size, locale.disclosure, view.Texts())
+			}
 		}
 	}
 }
@@ -268,11 +297,21 @@ func TestLiveAssistantGlobalFromTaskDetails(t *testing.T) {
 			m.visibleLiveAssistant.taskID != "" || m.visibleLiveAssistant.objectID() != "" {
 			t.Fatalf("global assistant from task detail is bound to task %q", m.visibleLiveAssistant.taskID)
 		}
-		if !view.HasText(fmt.Sprintf(tr("发送即允许将对话发送给 %s。"), "https://fixture.example/v1 · fixture-model")) {
-			t.Fatal("global egress label did not describe conversation-only scope")
+		if !view.HasText(fmt.Sprintf(tr("发送即允许将对话发送给 %s。"), "https://fixture.example/v1 · fixture-model")) ||
+			!view.HasText(tr("允许本次查询工作台任务")) {
+			t.Fatal("global assistant is missing its egress notice or optional task lookup")
 		}
 	}
 	assertGlobal()
+	if input, _, _ := m.visibleLiveAssistant.request("fixture"); input.AllowTaskLookup {
+		t.Fatal("task lookup should start unchecked")
+	}
+	click(t, view, tr("允许本次查询工作台任务"))
+	view.Frame()
+	if input, _, _ := m.visibleLiveAssistant.request("fixture"); !input.AllowTaskLookup ||
+		!view.HasText(tr("查询会共享任务标题和状态、来源类型和临时编号。")) {
+		t.Fatal("checking task lookup did not authorize and disclose the additional fields")
+	}
 
 	m.assistantOpen, m.assistantTaskID = false, "obsidian-fixture"
 	menu := m.windowMenu()
@@ -320,7 +359,7 @@ func TestLiveAssistantSendsApprovedConfigVersion(t *testing.T) {
 		}
 	})
 	thread := &liveAssistantThread{draft: "keep this"}
-	input, _, _ := thread.request(thread.draft, "")
+	input, _, _ := (assistantEntry{thread: thread}).request(thread.draft)
 	_, err := runLiveAssistant(fixture, input, approved, make(chan struct{}))
 	if err == nil || common.ProtocolError(err).Code != "STALE_REVISION" || calls != 1 {
 		t.Fatalf("expected one rejected submission, got %d calls and %v", calls, err)
@@ -360,7 +399,7 @@ func TestLiveAssistantStaleRefreshKeepsDraftUntilResend(t *testing.T) {
 		active := &liveAssistantRun{entry: entry, stop: make(chan struct{})}
 		m.liveAssistantRun = active
 		prompt := entry.thread.draft
-		input, _, _ := entry.thread.request(prompt, "")
+		input, _, _ := entry.request(prompt)
 		run, err := runLiveAssistant(fixture, input, config, active.stop)
 		m.finishLiveAssistant(active, prompt, &ui.ScrollState{}, run, err)
 	}
@@ -412,7 +451,7 @@ func TestLiveAssistantTaskDialogHistoryIsolated(t *testing.T) {
 		if object.Kind == common.WorkbenchObsidianTasks {
 			wantID = object.ID
 		}
-		input, _, _ := entry.thread.request("next", entry.objectID())
+		input, _, _ := entry.request("next")
 		if input.ObjectID != wantID || len(input.Messages) != 3 || input.Messages[1].Content != "dialog-only "+object.ID {
 			t.Fatalf("dialog payload mixes context or history: %+v", input)
 		}

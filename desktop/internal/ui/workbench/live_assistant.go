@@ -17,6 +17,7 @@ type liveAssistantThread struct {
 	draft, problem string
 	turns          []assistantTurn
 	historyTrimmed bool
+	lookupTasks    bool
 }
 
 type assistantEntry struct {
@@ -41,6 +42,10 @@ func (entry assistantEntry) objectID() string {
 	return ""
 }
 
+func (entry assistantEntry) canLookUpTasks() bool {
+	return entry.taskID == ""
+}
+
 type liveAssistantRun struct {
 	entry         assistantEntry
 	stop          chan struct{}
@@ -51,9 +56,12 @@ func (m *mockup) liveAssistantEnabled() bool {
 	return m.hosted && m.delegationCaller() != nil
 }
 
-func (t *liveAssistantThread) request(prompt, taskID string) (common.WorkbenchBYOKRunInput, bool, bool) {
+func (entry assistantEntry) request(prompt string) (common.WorkbenchBYOKRunInput, bool, bool) {
 	const messageLimit, historyLimit, turnLimit = 8 << 10, 48 << 10, 11
-	input := common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", ObjectID: taskID, AllowEgress: true}
+	t := entry.thread
+	input := common.WorkbenchBYOKRunInput{
+		Purpose: "assistant_chat", ObjectID: entry.objectID(), AllowEgress: true, AllowTaskLookup: entry.canLookUpTasks() && t.lookupTasks,
+	}
 	if !utf8.ValidString(prompt) || len(prompt) > messageLimit || strings.TrimSpace(prompt) == "" {
 		return input, false, false
 	}
@@ -132,7 +140,7 @@ func (m *mockup) startLiveAssistant(entry assistantEntry, prompt string, scroll 
 		return
 	}
 	thread := entry.thread
-	input, trimmed, valid := thread.request(prompt, entry.objectID())
+	input, trimmed, valid := entry.request(prompt)
 	if !valid {
 		thread.problem = "消息必须是有效文本，且不能超过 8 KiB。"
 		return
@@ -167,6 +175,7 @@ func (m *mockup) finishLiveAssistant(active *liveAssistantRun, prompt string, sc
 	thread := active.entry.thread
 
 	m.liveAssistantRun = nil
+	thread.lookupTasks = false
 	select {
 	case <-active.stop:
 		return
@@ -224,6 +233,12 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 				target = config.Provider
 			}
 			components.Muted(c.Key("egress"), fmt.Sprintf(tr(label), target+" · "+config.Model))
+			if entry.canLookUpTasks() {
+				ui.Checkbox(c.Key("task-lookup"), &thread.lookupTasks, tr("允许本次查询工作台任务")).Disabled(m.liveAssistantRun != nil)
+				if thread.lookupTasks {
+					components.Muted(c.Key("lookup-egress"), tr("查询会共享任务标题和状态、来源类型和临时编号。"))
+				}
+			}
 		}
 		provider := ui.Button(c.Key("provider"), tr("提供商设置"))
 		d := &m.delegation
@@ -247,7 +262,11 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 			// frames, and stops when the run is rendered as finished.
 			now := c.Now()
 			if active.feedbackUntil.IsZero() {
-				active.feedbackUntil = now.Add(45 * time.Second)
+				timeout := 45 * time.Second
+				if active.entry.canLookUpTasks() && active.entry.thread.lookupTasks {
+					timeout = 95 * time.Second
+				}
+				active.feedbackUntil = now.Add(timeout)
 			}
 			if remaining := active.feedbackUntil.Sub(now); remaining > 0 {
 				c.After(min(250*time.Millisecond, remaining))

@@ -36,14 +36,15 @@ type AssistantMessage struct {
 }
 
 type WorkbenchBYOKRunInput struct {
-	ConfigVersion string             `json:"config_version,omitempty" maxLength:"32" doc:"Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION."`
-	Messages      []AssistantMessage `json:"messages,omitempty" maxItems:"24"`
-	Purpose       string             `json:"purpose" enum:"connection_check,task_state,short_intent,assistant_chat"`
-	AllowEgress   bool               `json:"allow_egress"`
-	DelegationID  string             `json:"delegation_id,omitempty" maxLength:"128"`
-	ObjectID      string             `json:"object_id,omitempty" maxLength:"128"`
-	Intent        string             `json:"intent,omitempty"`
-	DesiredState  string             `json:"desired_state,omitempty" enum:"open,done"`
+	ConfigVersion   string             `json:"config_version,omitempty" maxLength:"32" doc:"Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION."`
+	Messages        []AssistantMessage `json:"messages,omitempty" maxItems:"24"`
+	Purpose         string             `json:"purpose" enum:"connection_check,task_state,short_intent,assistant_chat"`
+	AllowEgress     bool               `json:"allow_egress"`
+	AllowTaskLookup bool               `json:"allow_task_lookup,omitempty" doc:"For assistant_chat without object_id. Approves sharing queried task titles, states, source types and temporary source references with the approved Provider."`
+	DelegationID    string             `json:"delegation_id,omitempty" maxLength:"128"`
+	ObjectID        string             `json:"object_id,omitempty" maxLength:"128"`
+	Intent          string             `json:"intent,omitempty"`
+	DesiredState    string             `json:"desired_state,omitempty" enum:"open,done"`
 }
 
 type WorkbenchIntentQuestion struct {

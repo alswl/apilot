@@ -885,6 +885,9 @@ type WorkbenchBYOKRunInput struct {
 	Schema      *string `json:"$schema,omitempty"`
 	AllowEgress bool    `json:"allow_egress"`
 
+	// AllowTaskLookup For assistant_chat without object_id. Approves sharing queried task titles, states, source types and temporary source references with the approved Provider.
+	AllowTaskLookup *bool `json:"allow_task_lookup,omitempty"`
+
 	// ConfigVersion Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION.
 	ConfigVersion *string                            `json:"config_version,omitempty"`
 	DelegationId  *string                            `json:"delegation_id,omitempty"`

@@ -12,7 +12,10 @@ import (
 	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
-const byokTimeout = 40 * time.Second
+const (
+	byokTimeout          = 40 * time.Second
+	assistantBYOKTimeout = 90 * time.Second
+)
 
 // WorkbenchBYOKDependencies injects test transports and isolated credential
 // storage. The normal application uses Keychain and the fixed HTTPS transport.
@@ -272,8 +275,8 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 		return empty, common.Err("FORBIDDEN", "Explicit approval is required to send data to the Provider")
 	}
 	intent := workbenchBYOKIntent{input: input}
-	if input.Purpose != "assistant_chat" && input.Messages != nil {
-		return empty, common.Err("INVALID_ARGUMENT", "Messages require assistant_chat")
+	if input.Purpose != "assistant_chat" && (input.Messages != nil || input.AllowTaskLookup) {
+		return empty, common.Err("INVALID_ARGUMENT", "Messages and task lookup require assistant_chat")
 	}
 	switch input.Purpose {
 	case "assistant_chat":
@@ -357,6 +360,9 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 		return empty, common.Err("CONFLICT", "App is stopping")
 	}
 	timeout := byokTimeout
+	if input.AllowTaskLookup {
+		timeout = assistantBYOKTimeout
+	}
 	if limit := s.byok.dependencies.Timeout; limit > 0 && limit < timeout {
 		timeout = limit
 	}

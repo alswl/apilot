@@ -8,6 +8,8 @@
   "助理未能回复，请检查提供商设置后重试。": "The assistant could not reply. Check provider settings and try again.",
   "助理仅提供文本回复。": "The assistant can only reply with text.",
   "发送即允许将对话发送给 %s。": "Send shares this conversation with %s.",
+  "允许本次查询工作台任务": "Allow task lookup for this message",
+  "查询会共享任务标题和状态、来源类型和临时编号。": "Lookup shares task titles and states, source types, and temporary source references.",
   "发送即允许将对话和任务标题、状态及位置发送给 %s。": "Send shares this conversation and the task title, status, and location with %s.",
   "早期轮次已从发送上下文中省略。": "Earlier turns are omitted from the context sent to the provider.",
   "正在取消助理请求…": "Cancelling assistant request…",

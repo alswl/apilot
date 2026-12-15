@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -708,7 +709,7 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		Messages []common.AssistantMessage
 	}
 	outbound := make(chan capture, 8)
-	var failBeforeWrite atomic.Bool
+	var failBeforeWrite, failToolFollowup atomic.Bool
 	var transportCalls atomic.Int64
 	transport := byokTestTransport(func(req *http.Request) (*http.Response, error) {
 		transportCalls.Add(1)
@@ -725,6 +726,10 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		if err := json.Unmarshal(payload.Fields["messages"], &payload.Messages); err != nil {
 			return nil, err
 		}
+		last := payload.Messages[len(payload.Messages)-1]
+		if last.Role == "tool" && failToolFollowup.Load() {
+			return nil, errors.New("synthetic dial failure before tool results were written")
+		}
 		trace := httptrace.ContextClientTrace(req.Context())
 		if trace == nil || trace.WroteRequest == nil {
 			return nil, errors.New("missing write callback")
@@ -733,10 +738,14 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		trace.WroteRequest(httptrace.WroteRequestInfo{})
 		outbound <- payload
 		delta := `data: {"choices":[{"delta":{"content":"合成回复"},"finish_reason":"stop"}]}`
-		switch payload.Messages[len(payload.Messages)-1].Content {
-		case "tool":
+		switch {
+		case last.Content == "lookup":
+			delta = `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"fixture-sources","type":"function","function":{"name":"task_sources","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`
+		case last.Role == "tool" && strings.Contains(last.Content, "source_ref"):
+			delta = `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"fixture-search","type":"function","function":{"name":"task_search","arguments":"{\"source_ref\":3,\"keyword\":\"synthetic\",\"limit\":20}"}},{"index":1,"id":"fixture-private-search","type":"function","function":{"name":"task_search","arguments":"{\"keyword\":\"fixture-private-assignee\",\"limit\":20}"}}]},"finish_reason":"tool_calls"}]}`
+		case last.Content == "tool":
 			delta = `data: {"choices":[{"delta":{"content":"partial","tool_calls":[{"id":"fixture"}]},"finish_reason":"stop"}]}`
-		case "truncated":
+		case last.Content == "truncated":
 			delta = strings.Replace(delta, `"stop"`, "null", 1)
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(delta + "\n\n"))}, nil
@@ -757,18 +766,18 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer service.Close()
-	obsidian := common.WorkbenchConnection{ID: "obsidian", Kind: common.WorkbenchObsidianTasks, Scope: "notes", Version: 1}
+	obsidian := common.WorkbenchConnection{ID: "obsidian", Kind: common.WorkbenchObsidianTasks, Name: "fixture-private-name", Scope: "notes", Version: 1}
 	local := common.WorkbenchConnection{ID: "local-fixture", Kind: common.WorkbenchLocal, Version: 1}
 	for _, c := range []common.WorkbenchConnection{obsidian, local} {
 		if err := store.SaveWorkbench(c, false); err != nil {
 			t.Fatal(err)
 		}
 		task := common.WorkbenchTask{ID: c.ID + "-task", ConnectionID: c.ID, Kind: c.Kind, SourceKey: "fixture", Title: "Synthetic task",
-			State: "open", Summary: "PRIVATE_BODY", NativeFields: map[string]string{"path": "notes/private-folder/fixture.md", "line": "3"}}
+			State: "open", Summary: "PRIVATE_BODY", Locator: "fixture-private-location", Assignees: []string{"fixture-private-assignee"}, NativeFields: map[string]string{"path": "notes/private-folder/fixture.md", "line": "3"}}
 		tasks := []common.WorkbenchTask{task}
 		if c.ID == obsidian.ID {
 			outside := task
-			outside.ID, outside.SourceKey = "outside-task", "outside"
+			outside.ID, outside.SourceKey, outside.Title = "outside-task", "outside", "Synthetic outside scope"
 			outside.NativeFields = map[string]string{"path": "other/fixture.md", "line": "3"}
 			tasks = append(tasks, outside)
 		}
@@ -961,6 +970,95 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 			t.Fatal("valid output rejected")
 		}
 	}
+	lookup := common.WorkbenchBYOKRunInput{
+		Purpose: "assistant_chat", AllowEgress: true, AllowTaskLookup: true, ConfigVersion: status.ConfigVersion,
+		Messages: []common.AssistantMessage{{Role: "user", Content: "lookup"}},
+	}
+	submitLookup := func(input common.WorkbenchBYOKRunInput) common.WorkbenchBYOKRun {
+		t.Helper()
+		body, err := json.Marshal(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var run common.WorkbenchBYOKRun
+		request(http.MethodPost, workbenchBYOKRunsPath, body, 200, &run)
+		return run
+	}
+	finishLookup := func(run common.WorkbenchBYOKRun) common.WorkbenchBYOKRun {
+		t.Helper()
+		for run.Status == "running" {
+			select {
+			case <-time.After(10 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			request(http.MethodGet, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, &run)
+		}
+		return run
+	}
+	captureLookup := func() capture {
+		t.Helper()
+		select {
+		case sent := <-outbound:
+			return sent
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+			return capture{}
+		}
+	}
+	lookup.ObjectID = "obsidian-task"
+	invalidLookup, err := json.Marshal(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPost, workbenchBYOKRunsPath, invalidLookup, 400, nil)
+	lookup.ObjectID = ""
+
+	run := submitLookup(lookup)
+	initialLookup, sourcesLookup, tasksLookup := captureLookup(), captureLookup(), captureLookup()
+	if len(initialLookup.Messages) != 2 || string(initialLookup.Fields["tool_choice"]) != `"auto"` ||
+		!strings.Contains(initialLookup.Messages[0].Content, "task_search") {
+		t.Fatal("task lookup was not offered for the approved run")
+	}
+	if got := sourcesLookup.Messages[len(sourcesLookup.Messages)-1]; got != (common.AssistantMessage{
+		Role: "tool", Content: `[{"source_ref":1,"source_type":"local"},{"source_ref":2,"source_type":"local"},{"source_ref":3,"source_type":"obsidian_tasks"}]`,
+	}) {
+		t.Fatalf("source projection changed: %+v", got)
+	}
+	lastMessages := []struct {
+		Role       string `json:"role"`
+		Content    string `json:"content"`
+		ToolCallID string `json:"tool_call_id"`
+	}{}
+	if err := json.Unmarshal(tasksLookup.Fields["messages"], &lastMessages); err != nil || len(lastMessages) != 7 {
+		t.Fatal("missing tool messages in follow-up")
+	}
+	last := lastMessages[len(lastMessages)-2]
+	if last.Role != "tool" || last.ToolCallID != "fixture-search" ||
+		last.Content != `[{"title":"Synthetic task","state":"open"}]` {
+		t.Fatalf("task projection or tool correlation changed: %+v", last)
+	}
+	private := lastMessages[len(lastMessages)-1]
+	if private.Role != "tool" || private.ToolCallID != "fixture-private-search" || private.Content != "[]" {
+		t.Fatal("private task fields affected search results")
+	}
+	run = finishLookup(run)
+	if run.Status != "succeeded" || run.AssistantAudit == nil ||
+		!slices.Contains(run.AssistantAudit.Fields, "tool_results[].title") ||
+		!slices.Contains(run.AssistantAudit.Fields, "tool_results[].source_ref") {
+		t.Fatalf("expected successful audited lookup, got %+v", run)
+	}
+
+	failToolFollowup.Store(true)
+	run = submitLookup(lookup)
+	captureLookup()
+	run = finishLookup(run)
+	if run.Status != "failed" || run.AssistantAudit == nil ||
+		slices.Contains(run.AssistantAudit.Fields, "tool_results[].source_ref") {
+		t.Fatalf("audit recorded results that were never written: %+v", run)
+	}
+	failToolFollowup.Store(false)
+
 	failBeforeWrite.Store(true)
 	var failed common.WorkbenchBYOKRun
 	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, ""), 200, &failed)
