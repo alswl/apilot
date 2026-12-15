@@ -15,17 +15,17 @@ type delegationCaller interface {
 }
 
 type delegationWorkspace struct {
-	settingsAssistantEntry                                    assistantEntry
-	settingsInPreferences                                     bool
-	tasks                                                     map[string]*taskDelegation
-	active, returnFocus                                       string
-	focusInput                                                bool
-	provider                                                  common.WorkbenchBYOKStatus
-	providerError                                             string
-	settingsOpen, settingsBusy, settingsFocus, confirmRemoval bool
-	endpoint, model, providerID, tokenField                   string
-	revision                                                  uint64
-	refreshing, queued, polling                               bool
+	settingsAssistantEntry                               assistantEntry
+	settingsLoaded, settingsLoading, settingsReturnFocus bool
+	tasks                                                map[string]*taskDelegation
+	active, returnFocus                                  string
+	focusInput                                           bool
+	provider                                             common.WorkbenchBYOKStatus
+	providerError                                        string
+	settingsBusy, settingsFocus, confirmRemoval          bool
+	endpoint, model, providerID, tokenField, password    string
+	revision                                             uint64
+	refreshing, queued, polling                          bool
 }
 
 type taskDelegation struct {
@@ -76,7 +76,7 @@ func delegationRequest[T any](m *mockup, work func(delegationCaller) (T, error),
 		mygo.RunOnMain(func() {
 			done(value, err)
 			m.invalidateLiveWindow()
-			if m.delegation.settingsInPreferences && m.preferences != nil && !m.preferences.IsDestroyed() {
+			if m.settingsTab == aiPreferenceTab && m.preferences != nil && !m.preferences.IsDestroyed() {
 				m.preferences.Invalidate()
 			}
 		})
@@ -304,7 +304,14 @@ func (m *mockup) refreshDelegation() {
 	}, func(snap snapshot, err error) {
 		d.refreshing = false
 		if revision == d.revision {
-			d.providerError = delegationError(err)
+			if d.settingsLoading {
+				d.settingsLoading = false
+				d.providerError = delegationError(err)
+				if err == nil {
+					d.settingsLoaded = true
+					d.providerID, d.endpoint, d.model, d.tokenField = snap.config.Provider, snap.config.Endpoint, snap.config.Model, snap.config.TokenLimitField
+				}
+			}
 			if err == nil {
 				d.provider = snap.config
 				for _, item := range targets {
@@ -345,7 +352,7 @@ func (m *mockup) readDelegationResult(s *taskDelegation, result common.Workbench
 
 func (m *mockup) pollDelegation() {
 	d := &m.delegation
-	if d.polling || m.win == nil || m.devDelegation != nil {
+	if d.polling || m.devDelegation != nil {
 		return
 	}
 	waiting := d.inferenceActive()
@@ -359,7 +366,9 @@ func (m *mockup) pollDelegation() {
 	time.AfterFunc(750*time.Millisecond, func() {
 		mygo.RunOnMain(func() {
 			d.polling = false
-			if m.win != nil && !m.win.IsDestroyed() {
+			workbenchOpen := m.win != nil && !m.win.IsDestroyed()
+			settingsOpen := m.preferences != nil && !m.preferences.IsDestroyed()
+			if workbenchOpen || settingsOpen {
 				m.refreshDelegation()
 			}
 		})

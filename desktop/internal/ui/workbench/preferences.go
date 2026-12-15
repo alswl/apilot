@@ -74,27 +74,29 @@ func (m *mockup) openSettings() {
 		Content: ui.View(func(c *ui.Context) {
 			components.ApplyTheme(c)
 			ui.Column(c).Fill().Padding(16).Gap(16).Background(c.Theme().Surface).Children(func() { m.settings(c) })
-			if m.delegation.settingsInPreferences {
-				m.providerDialog(c.Key("provider-dialog"))
-			}
 		}),
 	})
 	m.preferences.OnClosed(func() {
 		m.assistantPrompt.loaded = false
 		m.assistantPrompt.problem = ""
-		if m.delegation.settingsInPreferences {
-			m.delegation.settingsOpen, m.delegation.settingsInPreferences = false, false
-		}
+		d := &m.delegation
+		m.resetProviderSettings()
+		d.settingsFocus, d.settingsReturnFocus = d.settingsReturnFocus, false
+		m.invalidateLiveWindow()
 	})
 	m.preferences.Show()
 }
 
 func (m *mockup) settings(c *ui.Context) {
-	tabs := []string{tr("常规"), tr("助理"), tr("扩展"), tr("快捷键")}
+	tabs := []string{tr("常规"), tr("助理"), tr("扩展"), tr("快捷键"), "AI"}
 	for _, panel := range m.hostPanels.PreferencePanels {
 		tabs = append(tabs, panel.Title())
 	}
-	ui.Tabs(c.Key("settings-tabs"), &m.settingsTab, tabs...).FillWidth()
+	ui.Tabs(c.Key("settings-tabs"), &m.settingsTab, tabs...).FillWidth().Wrap()
+	if m.settingsTab != aiPreferenceTab {
+		m.delegation.password = ""
+		m.delegation.confirmRemoval = false
+	}
 	if m.settingsTab >= builtinPreferenceTabs {
 		index := m.settingsTab - builtinPreferenceTabs
 		if index < len(m.hostPanels.PreferencePanels) {
@@ -158,6 +160,8 @@ func (m *mockup) settings(c *ui.Context) {
 				}
 			case 3:
 				m.keyboardSettings(c)
+			case aiPreferenceTab:
+				m.providerSettings(c)
 			}
 		})
 	})
@@ -291,14 +295,9 @@ type assistantPromptEditor struct {
 
 func (m *mockup) assistantPromptSettings(c *ui.Context) {
 	editor := &m.assistantPrompt
-	provider := ui.Button(c.Key("provider"), tr("提供商设置"))
-	if m.delegation.settingsInPreferences && !m.delegation.settingsOpen && m.delegation.settingsFocus {
-		provider.Focus()
-		m.delegation.settingsFocus = false
-	}
-	if provider.Clicked() {
-		m.openProviderSettings()
-		m.delegation.settingsInPreferences = true
+	if ui.Button(c.Key("provider"), tr("提供商设置")).Clicked() {
+		m.settingsTab = aiPreferenceTab
+		c.Invalidate()
 	}
 	if !editor.loaded && !editor.busy && editor.problem == "" {
 		m.loadAssistantPrompt()

@@ -49,7 +49,7 @@ func (f *devDelegationScenario) Call(method string, input any) (json.RawMessage,
 		return json.Marshal(f.config)
 	case "workbench.byok.save":
 		in := input.(common.WorkbenchBYOKConfigInput)
-		f.config = common.WorkbenchBYOKStatus{State: "configured", Provider: in.Provider, Endpoint: in.Endpoint, Model: in.Model}
+		f.config = common.WorkbenchBYOKStatus{State: "configured", Provider: in.Provider, Endpoint: in.Endpoint, Model: in.Model, TokenLimitField: in.TokenLimitField}
 		return json.Marshal(f.config)
 	case "workbench.agent.create":
 		return json.Marshal(map[string]string{"id": "synthetic-delegation"})
@@ -87,6 +87,10 @@ func (f *devDelegationScenario) Call(method string, input any) (json.RawMessage,
 func (f *devDelegationScenario) start(input common.WorkbenchBYOKRunInput) common.WorkbenchBYOKRun {
 	f.next++
 	run := common.WorkbenchBYOKRun{ID: fmt.Sprintf("run-%d", f.next), Status: "succeeded"}
+	if input.Purpose == "connection_check" && f.config.Model == "fixture-rejected" {
+		run.Status, run.Code = "failed", "credential_invalid"
+		run.Reply = "synthetic-private-diagnostic"
+	}
 	if input.Purpose == "short_intent" {
 		run.Audit = &common.WorkbenchIntentAudit{Provider: f.config.Provider, ObservedState: f.state, SourceFields: []string{"state"}}
 		var desired string
@@ -168,11 +172,14 @@ func (m *mockup) captureDevDelegation(dir string) error {
 				m.objects[0].State = "open"
 				s := &taskDelegation{intent: "Update this task."}
 				d.tasks[scenarioTaskID] = s
-				d.settingsOpen = false
 				d.provider = f.config
 				if stage == "provider" {
+					d.settingsLoaded = false
 					m.openProviderSettings()
 				} else {
+					if m.preferences != nil && !m.preferences.IsDestroyed() {
+						m.preferences.Close()
+					}
 					if stage != "clarify" {
 						s.intent = "Complete this task."
 					}
@@ -190,7 +197,11 @@ func (m *mockup) captureDevDelegation(dir string) error {
 			})
 			<-ready
 			time.Sleep(220 * time.Millisecond)
-			png, err := m.win.CapturePage()
+			window := m.win
+			if stage == "provider" {
+				window = m.preferences
+			}
+			png, err := window.CapturePage()
 			if err != nil {
 				return err
 			}

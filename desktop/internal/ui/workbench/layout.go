@@ -235,7 +235,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 				title.Focus()
 				m.layout.focusDetail = false
 			}
-			if m.inspector && (m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && m.delegation.active != object.ID && !m.delegation.settingsOpen && title.Shortcut(0, ui.KeyEscape) {
+			if m.inspector && (m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && m.delegation.active != object.ID && title.Shortcut(0, ui.KeyEscape) {
 				m.escapeTaskDetail()
 				c.Invalidate()
 			}

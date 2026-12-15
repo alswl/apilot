@@ -13,7 +13,10 @@ import (
 // HostedWorkspace is the production workbench presented by the native App lifecycle.
 type HostedWorkspace struct{ model *mockup }
 
-const builtinPreferenceTabs = 4
+const (
+	aiPreferenceTab       = 4
+	builtinPreferenceTabs = 5
+)
 
 const workbenchMinWidth, workbenchMinFrameHeight = 680, 580
 

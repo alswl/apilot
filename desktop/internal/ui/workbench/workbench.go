@@ -543,7 +543,7 @@ func (m *mockup) view(c *ui.Context) {
 			m.stopLiveAssistant()
 		}
 		d := &m.delegation
-		if !d.settingsOpen && d.settingsAssistantEntry.thread != nil && d.settingsAssistantEntry != m.visibleLiveAssistant {
+		if d.settingsFocus && d.settingsAssistantEntry.thread != nil && d.settingsAssistantEntry != m.visibleLiveAssistant {
 			d.settingsAssistantEntry = assistantEntry{}
 		}
 	}()
@@ -630,9 +630,6 @@ func (m *mockup) view(c *ui.Context) {
 	m.dispatchKeyboard(c, commands)
 	m.commandPalette(c.Key("command-palette"), commands)
 	m.assistantDialog(c.Key("assistant-dialog"))
-	if !m.delegation.settingsInPreferences {
-		m.providerDialog(c.Key("provider-dialog"))
-	}
 	m.connectorDialog(c.Key("connector-dialog"))
 	m.syncLogDialog(c.Key("sync-log-dialog"))
 	m.newTaskDialog(c.Key("new-task-dialog"))
