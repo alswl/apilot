@@ -77,6 +77,7 @@ type Service struct {
 	runs                  map[string]common.Run
 	running               map[string]active
 	settings              common.Settings
+	conversations         workbenchConversationJobs
 	stopping              bool
 	lastError             string
 
@@ -152,6 +153,11 @@ func NewWithWorkbenchBYOKDependencies(dir string, openStore func(string) (Store,
 		db.Close()
 		lock.Close()
 		return nil, e
+	}
+	if conversations, ok := db.(workbenchConversationStore); ok {
+		if err := conversations.RecoverWorkbenchConversationRequests(); err != nil {
+			return fail(err)
+		}
 	}
 	if err := s.registerBundledWorkbenchConnector(); err != nil {
 		return fail(err)

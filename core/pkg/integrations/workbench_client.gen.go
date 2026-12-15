@@ -218,6 +218,69 @@ func (e WorkbenchConnectorScopeUpdateResultSyncStatus) Valid() bool {
 	}
 }
 
+// Defines values for WorkbenchConversationContext.
+const (
+	WorkbenchConversationContextTask      WorkbenchConversationContext = "task"
+	WorkbenchConversationContextWorkbench WorkbenchConversationContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchConversationContext enum.
+func (e WorkbenchConversationContext) Valid() bool {
+	switch e {
+	case WorkbenchConversationContextTask:
+		return true
+	case WorkbenchConversationContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkbenchConversationCreateContext.
+const (
+	WorkbenchConversationCreateContextTask      WorkbenchConversationCreateContext = "task"
+	WorkbenchConversationCreateContextWorkbench WorkbenchConversationCreateContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchConversationCreateContext enum.
+func (e WorkbenchConversationCreateContext) Valid() bool {
+	switch e {
+	case WorkbenchConversationCreateContextTask:
+		return true
+	case WorkbenchConversationCreateContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkbenchConversationRequestStatus.
+const (
+	WorkbenchConversationRequestStatusCancelled   WorkbenchConversationRequestStatus = "cancelled"
+	WorkbenchConversationRequestStatusFailed      WorkbenchConversationRequestStatus = "failed"
+	WorkbenchConversationRequestStatusInterrupted WorkbenchConversationRequestStatus = "interrupted"
+	WorkbenchConversationRequestStatusRunning     WorkbenchConversationRequestStatus = "running"
+	WorkbenchConversationRequestStatusSucceeded   WorkbenchConversationRequestStatus = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the WorkbenchConversationRequestStatus enum.
+func (e WorkbenchConversationRequestStatus) Valid() bool {
+	switch e {
+	case WorkbenchConversationRequestStatusCancelled:
+		return true
+	case WorkbenchConversationRequestStatusFailed:
+		return true
+	case WorkbenchConversationRequestStatusInterrupted:
+		return true
+	case WorkbenchConversationRequestStatusRunning:
+		return true
+	case WorkbenchConversationRequestStatusSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WorkbenchQueryDisplayLayout.
 const (
 	Board WorkbenchQueryDisplayLayout = "board"
@@ -341,6 +404,132 @@ const (
 func (e WorkbenchTaskQueryResultSortOverride) Valid() bool {
 	switch e {
 	case UpdatedDesc:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListWorkbenchConversationsParamsContext.
+const (
+	ListWorkbenchConversationsParamsContextTask      ListWorkbenchConversationsParamsContext = "task"
+	ListWorkbenchConversationsParamsContextWorkbench ListWorkbenchConversationsParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the ListWorkbenchConversationsParamsContext enum.
+func (e ListWorkbenchConversationsParamsContext) Valid() bool {
+	switch e {
+	case ListWorkbenchConversationsParamsContextTask:
+		return true
+	case ListWorkbenchConversationsParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeleteWorkbenchConversationParamsContext.
+const (
+	DeleteWorkbenchConversationParamsContextTask      DeleteWorkbenchConversationParamsContext = "task"
+	DeleteWorkbenchConversationParamsContextWorkbench DeleteWorkbenchConversationParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the DeleteWorkbenchConversationParamsContext enum.
+func (e DeleteWorkbenchConversationParamsContext) Valid() bool {
+	switch e {
+	case DeleteWorkbenchConversationParamsContextTask:
+		return true
+	case DeleteWorkbenchConversationParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkbenchConversationParamsContext.
+const (
+	GetWorkbenchConversationParamsContextTask      GetWorkbenchConversationParamsContext = "task"
+	GetWorkbenchConversationParamsContextWorkbench GetWorkbenchConversationParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkbenchConversationParamsContext enum.
+func (e GetWorkbenchConversationParamsContext) Valid() bool {
+	switch e {
+	case GetWorkbenchConversationParamsContextTask:
+		return true
+	case GetWorkbenchConversationParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SendWorkbenchConversationMessageParamsContext.
+const (
+	SendWorkbenchConversationMessageParamsContextTask      SendWorkbenchConversationMessageParamsContext = "task"
+	SendWorkbenchConversationMessageParamsContextWorkbench SendWorkbenchConversationMessageParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the SendWorkbenchConversationMessageParamsContext enum.
+func (e SendWorkbenchConversationMessageParamsContext) Valid() bool {
+	switch e {
+	case SendWorkbenchConversationMessageParamsContextTask:
+		return true
+	case SendWorkbenchConversationMessageParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CancelWorkbenchConversationRequestParamsContext.
+const (
+	CancelWorkbenchConversationRequestParamsContextTask      CancelWorkbenchConversationRequestParamsContext = "task"
+	CancelWorkbenchConversationRequestParamsContextWorkbench CancelWorkbenchConversationRequestParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the CancelWorkbenchConversationRequestParamsContext enum.
+func (e CancelWorkbenchConversationRequestParamsContext) Valid() bool {
+	switch e {
+	case CancelWorkbenchConversationRequestParamsContextTask:
+		return true
+	case CancelWorkbenchConversationRequestParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkbenchConversationRequestParamsContext.
+const (
+	GetWorkbenchConversationRequestParamsContextTask      GetWorkbenchConversationRequestParamsContext = "task"
+	GetWorkbenchConversationRequestParamsContextWorkbench GetWorkbenchConversationRequestParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkbenchConversationRequestParamsContext enum.
+func (e GetWorkbenchConversationRequestParamsContext) Valid() bool {
+	switch e {
+	case GetWorkbenchConversationRequestParamsContextTask:
+		return true
+	case GetWorkbenchConversationRequestParamsContextWorkbench:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RenewWorkbenchConversationRequestParamsContext.
+const (
+	RenewWorkbenchConversationRequestParamsContextTask      RenewWorkbenchConversationRequestParamsContext = "task"
+	RenewWorkbenchConversationRequestParamsContextWorkbench RenewWorkbenchConversationRequestParamsContext = "workbench"
+)
+
+// Valid indicates whether the value is a known member of the RenewWorkbenchConversationRequestParamsContext enum.
+func (e RenewWorkbenchConversationRequestParamsContext) Valid() bool {
+	switch e {
+	case RenewWorkbenchConversationRequestParamsContextTask:
+		return true
+	case RenewWorkbenchConversationRequestParamsContextWorkbench:
 		return true
 	default:
 		return false
@@ -922,6 +1111,14 @@ type WorkbenchBYOKStatus struct {
 	TokenLimitField *string           `json:"token_limit_field,omitempty"`
 }
 
+// WorkbenchBodyStructBody defines model for WorkbenchBodyStruct {}Body.
+type WorkbenchBodyStructBody struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchBodyStruct {}Body.json
+	Schema *string `json:"$schema,omitempty"`
+}
+
 // WorkbenchCapabilities defines model for WorkbenchCapabilities.
 type WorkbenchCapabilities struct {
 	Create      bool `json:"create"`
@@ -1165,6 +1362,97 @@ type WorkbenchConnectorSelection struct {
 	WriteEnabled *bool                  `json:"write_enabled,omitempty"`
 }
 
+// WorkbenchConversation defines model for WorkbenchConversation.
+type WorkbenchConversation struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchConversation.json
+	Schema       *string                      `json:"$schema,omitempty"`
+	Context      WorkbenchConversationContext `json:"context"`
+	Id           string                       `json:"id"`
+	Revision     int64                        `json:"revision"`
+	TaskId       *string                      `json:"task_id,omitempty"`
+	Title        *string                      `json:"title,omitempty"`
+	TitlePending bool                         `json:"title_pending"`
+
+	// UpdatedAt Last activity in Unix milliseconds.
+	UpdatedAt int64 `json:"updated_at"`
+}
+
+// WorkbenchConversationContext defines model for WorkbenchConversation.Context.
+type WorkbenchConversationContext string
+
+// WorkbenchConversationCreate defines model for WorkbenchConversationCreate.
+type WorkbenchConversationCreate struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchConversationCreate.json
+	Schema  *string                            `json:"$schema,omitempty"`
+	Context WorkbenchConversationCreateContext `json:"context"`
+	TaskId  *string                            `json:"task_id,omitempty"`
+}
+
+// WorkbenchConversationCreateContext defines model for WorkbenchConversationCreate.Context.
+type WorkbenchConversationCreateContext string
+
+// WorkbenchConversationDetail defines model for WorkbenchConversationDetail.
+type WorkbenchConversationDetail struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchConversationDetail.json
+	Schema *string `json:"$schema,omitempty"`
+
+	// Before Cursor for older turns; omit when history is exhausted.
+	Before       *int64                       `json:"before,omitempty"`
+	Conversation WorkbenchConversation        `json:"conversation"`
+	Turns        *[]WorkbenchConversationTurn `json:"turns"`
+}
+
+// WorkbenchConversationRequest defines model for WorkbenchConversationRequest.
+type WorkbenchConversationRequest struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchConversationRequest.json
+	Schema *string `json:"$schema,omitempty"`
+	Code   *string `json:"code,omitempty"`
+	Id     string  `json:"id"`
+
+	// LeaseUntil Unix milliseconds. Renew the lease before this time while the originating UI still owns the reply.
+	LeaseUntil *int64                             `json:"lease_until,omitempty"`
+	Revision   int64                              `json:"revision"`
+	Status     WorkbenchConversationRequestStatus `json:"status"`
+}
+
+// WorkbenchConversationRequestStatus defines model for WorkbenchConversationRequest.Status.
+type WorkbenchConversationRequestStatus string
+
+// WorkbenchConversationSend defines model for WorkbenchConversationSend.
+type WorkbenchConversationSend struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchConversationSend.json
+	Schema          *string `json:"$schema,omitempty"`
+	AllowEgress     bool    `json:"allow_egress"`
+	AllowTaskLookup *bool   `json:"allow_task_lookup,omitempty"`
+
+	// AllowTitleEgress Permit one title attempt using a bounded excerpt of this first message with the same approved provider.
+	AllowTitleEgress *bool `json:"allow_title_egress,omitempty"`
+
+	// ClientId Opaque owner for polling, cancellation and lease renewal.
+	ClientId         string `json:"client_id"`
+	ConfigVersion    string `json:"config_version"`
+	ExpectedRevision int64  `json:"expected_revision"`
+	Message          string `json:"message"`
+	RequestId        string `json:"request_id"`
+}
+
+// WorkbenchConversationTurn defines model for WorkbenchConversationTurn.
+type WorkbenchConversationTurn struct {
+	Question string `json:"question"`
+	Reply    string `json:"reply"`
+	Sequence int64  `json:"sequence"`
+}
+
 // WorkbenchFieldConflict defines model for WorkbenchFieldConflict.
 type WorkbenchFieldConflict struct {
 	Action        *string                `json:"action,omitempty"`
@@ -1284,6 +1572,15 @@ type WorkbenchItemsWorkbenchConnectorScopeResult struct {
 	// Examples: http://apilot/schemas/WorkbenchItemsWorkbenchConnectorScopeResult.json
 	Schema *string                          `json:"$schema,omitempty"`
 	Items  *[]WorkbenchConnectorScopeResult `json:"items"`
+}
+
+// WorkbenchItemsWorkbenchConversation defines model for WorkbenchItemsWorkbenchConversation.
+type WorkbenchItemsWorkbenchConversation struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchItemsWorkbenchConversation.json
+	Schema *string                  `json:"$schema,omitempty"`
+	Items  *[]WorkbenchConversation `json:"items"`
 }
 
 // WorkbenchItemsWorkbenchHeading defines model for WorkbenchItemsWorkbenchHeading.
@@ -1893,6 +2190,80 @@ type WorkbenchTaskWrite struct {
 	Title             *string                `json:"title,omitempty"`
 }
 
+// ListWorkbenchConversationsParams defines parameters for ListWorkbenchConversations.
+type ListWorkbenchConversationsParams struct {
+	Context ListWorkbenchConversationsParamsContext `form:"context" json:"context"`
+	TaskId  *string                                 `form:"task_id,omitempty" json:"task_id,omitempty"`
+	Q       *string                                 `form:"q,omitempty" json:"q,omitempty"`
+	Limit   *int64                                  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset  *int64                                  `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// ListWorkbenchConversationsParamsContext defines parameters for ListWorkbenchConversations.
+type ListWorkbenchConversationsParamsContext string
+
+// DeleteWorkbenchConversationParams defines parameters for DeleteWorkbenchConversation.
+type DeleteWorkbenchConversationParams struct {
+	Context DeleteWorkbenchConversationParamsContext `form:"context" json:"context"`
+	TaskId  *string                                  `form:"task_id,omitempty" json:"task_id,omitempty"`
+}
+
+// DeleteWorkbenchConversationParamsContext defines parameters for DeleteWorkbenchConversation.
+type DeleteWorkbenchConversationParamsContext string
+
+// GetWorkbenchConversationParams defines parameters for GetWorkbenchConversation.
+type GetWorkbenchConversationParams struct {
+	Context GetWorkbenchConversationParamsContext `form:"context" json:"context"`
+	TaskId  *string                               `form:"task_id,omitempty" json:"task_id,omitempty"`
+	Before  *int64                                `form:"before,omitempty" json:"before,omitempty"`
+	Limit   *int64                                `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetWorkbenchConversationParamsContext defines parameters for GetWorkbenchConversation.
+type GetWorkbenchConversationParamsContext string
+
+// SendWorkbenchConversationMessageParams defines parameters for SendWorkbenchConversationMessage.
+type SendWorkbenchConversationMessageParams struct {
+	Context SendWorkbenchConversationMessageParamsContext `form:"context" json:"context"`
+	TaskId  *string                                       `form:"task_id,omitempty" json:"task_id,omitempty"`
+}
+
+// SendWorkbenchConversationMessageParamsContext defines parameters for SendWorkbenchConversationMessage.
+type SendWorkbenchConversationMessageParamsContext string
+
+// CancelWorkbenchConversationRequestParams defines parameters for CancelWorkbenchConversationRequest.
+type CancelWorkbenchConversationRequestParams struct {
+	Context  CancelWorkbenchConversationRequestParamsContext `form:"context" json:"context"`
+	TaskId   *string                                         `form:"task_id,omitempty" json:"task_id,omitempty"`
+	ClientId string                                          `form:"client_id" json:"client_id"`
+	Revision int64                                           `form:"revision" json:"revision"`
+}
+
+// CancelWorkbenchConversationRequestParamsContext defines parameters for CancelWorkbenchConversationRequest.
+type CancelWorkbenchConversationRequestParamsContext string
+
+// GetWorkbenchConversationRequestParams defines parameters for GetWorkbenchConversationRequest.
+type GetWorkbenchConversationRequestParams struct {
+	Context  GetWorkbenchConversationRequestParamsContext `form:"context" json:"context"`
+	TaskId   *string                                      `form:"task_id,omitempty" json:"task_id,omitempty"`
+	ClientId string                                       `form:"client_id" json:"client_id"`
+	Revision int64                                        `form:"revision" json:"revision"`
+}
+
+// GetWorkbenchConversationRequestParamsContext defines parameters for GetWorkbenchConversationRequest.
+type GetWorkbenchConversationRequestParamsContext string
+
+// RenewWorkbenchConversationRequestParams defines parameters for RenewWorkbenchConversationRequest.
+type RenewWorkbenchConversationRequestParams struct {
+	Context  RenewWorkbenchConversationRequestParamsContext `form:"context" json:"context"`
+	TaskId   *string                                        `form:"task_id,omitempty" json:"task_id,omitempty"`
+	ClientId string                                         `form:"client_id" json:"client_id"`
+	Revision int64                                          `form:"revision" json:"revision"`
+}
+
+// RenewWorkbenchConversationRequestParamsContext defines parameters for RenewWorkbenchConversationRequest.
+type RenewWorkbenchConversationRequestParamsContext string
+
 // ListWorkbenchHeadingsParams defines parameters for ListWorkbenchHeadings.
 type ListWorkbenchHeadingsParams struct {
 	NotePath string `form:"note_path" json:"note_path"`
@@ -2018,6 +2389,12 @@ type RecoverWorkbenchAgentItemJSONRequestBody = WorkbenchAgentRecoveryInputBody
 
 // ReviseWorkbenchAgentProposalJSONRequestBody defines body for ReviseWorkbenchAgentProposal for application/json ContentType.
 type ReviseWorkbenchAgentProposalJSONRequestBody = WorkbenchAgentRevisionInputBody
+
+// CreateWorkbenchConversationJSONRequestBody defines body for CreateWorkbenchConversation for application/json ContentType.
+type CreateWorkbenchConversationJSONRequestBody = WorkbenchConversationCreate
+
+// SendWorkbenchConversationMessageJSONRequestBody defines body for SendWorkbenchConversationMessage for application/json ContentType.
+type SendWorkbenchConversationMessageJSONRequestBody = WorkbenchConversationSend
 
 // SaveWorkbenchBYOKConfigJSONRequestBody defines body for SaveWorkbenchBYOKConfig for application/json ContentType.
 type SaveWorkbenchBYOKConfigJSONRequestBody = WorkbenchBYOKConfigInput
@@ -2239,6 +2616,64 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 	ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWorkbenchConversations List or search conversations in one context
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations (the `ListWorkbenchConversations` operationId).
+	ListWorkbenchConversations(ctx context.Context, params *ListWorkbenchConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkbenchConversationWithBody Create a workbench or task conversation
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+	CreateWorkbenchConversationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWorkbenchConversation Create a workbench or task conversation
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+	CreateWorkbenchConversation(ctx context.Context, body CreateWorkbenchConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteWorkbenchConversation Delete committed conversation history and fence pending work
+	//
+	// Corresponds with DELETE /v1/workbench/assistant-conversations/{id} (the `DeleteWorkbenchConversation` operationId).
+	DeleteWorkbenchConversation(ctx context.Context, id string, params *DeleteWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchConversation Read a conversation and a bounded page of committed history
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations/{id} (the `GetWorkbenchConversation` operationId).
+	GetWorkbenchConversation(ctx context.Context, id string, params *GetWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SendWorkbenchConversationMessageWithBody Start an approved, leased assistant reply
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+	SendWorkbenchConversationMessageWithBody(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SendWorkbenchConversationMessage Start an approved, leased assistant reply
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+	SendWorkbenchConversationMessage(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, body SendWorkbenchConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelWorkbenchConversationRequest Cancel an owned reply and fence later results
+	//
+	// Corresponds with DELETE /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `CancelWorkbenchConversationRequest` operationId).
+	CancelWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *CancelWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchConversationRequest Read the owning client's reply status
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `GetWorkbenchConversationRequest` operationId).
+	GetWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *GetWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewWorkbenchConversationRequest Renew the originating client's reply lease
+	//
+	// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
+	RenewWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ClearWorkbenchBYOKConfig Remove the configured Provider credential
 	//
@@ -2947,6 +3382,164 @@ func (c *Client) ReviseWorkbenchAgentProposalWithBody(ctx context.Context, deleg
 // Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 func (c *Client) ReviseWorkbenchAgentProposal(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReviseWorkbenchAgentProposalRequest(c.Server, delegationId, proposalId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWorkbenchConversations List or search conversations in one context
+//
+// Corresponds with GET /v1/workbench/assistant-conversations (the `ListWorkbenchConversations` operationId).
+func (c *Client) ListWorkbenchConversations(ctx context.Context, params *ListWorkbenchConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWorkbenchConversationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkbenchConversationWithBody Create a workbench or task conversation
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+func (c *Client) CreateWorkbenchConversationWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkbenchConversationRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWorkbenchConversation Create a workbench or task conversation
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+func (c *Client) CreateWorkbenchConversation(ctx context.Context, body CreateWorkbenchConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWorkbenchConversationRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteWorkbenchConversation Delete committed conversation history and fence pending work
+//
+// Corresponds with DELETE /v1/workbench/assistant-conversations/{id} (the `DeleteWorkbenchConversation` operationId).
+func (c *Client) DeleteWorkbenchConversation(ctx context.Context, id string, params *DeleteWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteWorkbenchConversationRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchConversation Read a conversation and a bounded page of committed history
+//
+// Corresponds with GET /v1/workbench/assistant-conversations/{id} (the `GetWorkbenchConversation` operationId).
+func (c *Client) GetWorkbenchConversation(ctx context.Context, id string, params *GetWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchConversationRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SendWorkbenchConversationMessageWithBody Start an approved, leased assistant reply
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+func (c *Client) SendWorkbenchConversationMessageWithBody(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendWorkbenchConversationMessageRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SendWorkbenchConversationMessage Start an approved, leased assistant reply
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+func (c *Client) SendWorkbenchConversationMessage(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, body SendWorkbenchConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendWorkbenchConversationMessageRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelWorkbenchConversationRequest Cancel an owned reply and fence later results
+//
+// Corresponds with DELETE /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `CancelWorkbenchConversationRequest` operationId).
+func (c *Client) CancelWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *CancelWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelWorkbenchConversationRequestRequest(c.Server, id, requestId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchConversationRequest Read the owning client's reply status
+//
+// Corresponds with GET /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `GetWorkbenchConversationRequest` operationId).
+func (c *Client) GetWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *GetWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchConversationRequestRequest(c.Server, id, requestId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewWorkbenchConversationRequest Renew the originating client's reply lease
+//
+// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
+func (c *Client) RenewWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewWorkbenchConversationRequestRequest(c.Server, id, requestId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -4651,6 +5244,664 @@ func NewReviseWorkbenchAgentProposalRequestWithBody(server string, delegationId 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListWorkbenchConversationsRequest constructs an http.Request for the ListWorkbenchConversations method
+func NewListWorkbenchConversationsRequest(server string, params *ListWorkbenchConversationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateWorkbenchConversationRequest calls the generic CreateWorkbenchConversation builder with application/json body
+func NewCreateWorkbenchConversationRequest(server string, body CreateWorkbenchConversationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWorkbenchConversationRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateWorkbenchConversationRequestWithBody constructs an http.Request for the CreateWorkbenchConversation method, with any body, and a specified content type
+func NewCreateWorkbenchConversationRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteWorkbenchConversationRequest constructs an http.Request for the DeleteWorkbenchConversation method
+func NewDeleteWorkbenchConversationRequest(server string, id string, params *DeleteWorkbenchConversationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkbenchConversationRequest constructs an http.Request for the GetWorkbenchConversation method
+func NewGetWorkbenchConversationRequest(server string, id string, params *GetWorkbenchConversationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSendWorkbenchConversationMessageRequest calls the generic SendWorkbenchConversationMessage builder with application/json body
+func NewSendWorkbenchConversationMessageRequest(server string, id string, params *SendWorkbenchConversationMessageParams, body SendWorkbenchConversationMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSendWorkbenchConversationMessageRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewSendWorkbenchConversationMessageRequestWithBody constructs an http.Request for the SendWorkbenchConversationMessage method, with any body, and a specified content type
+func NewSendWorkbenchConversationMessageRequestWithBody(server string, id string, params *SendWorkbenchConversationMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s/requests", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewCancelWorkbenchConversationRequestRequest constructs an http.Request for the CancelWorkbenchConversationRequest method
+func NewCancelWorkbenchConversationRequestRequest(server string, id string, requestId string, params *CancelWorkbenchConversationRequestParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s/requests/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "client_id", params.ClientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "revision", params.Revision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkbenchConversationRequestRequest constructs an http.Request for the GetWorkbenchConversationRequest method
+func NewGetWorkbenchConversationRequestRequest(server string, id string, requestId string, params *GetWorkbenchConversationRequestParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s/requests/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "client_id", params.ClientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "revision", params.Revision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRenewWorkbenchConversationRequestRequest constructs an http.Request for the RenewWorkbenchConversationRequest method
+func NewRenewWorkbenchConversationRequestRequest(server string, id string, requestId string, params *RenewWorkbenchConversationRequestParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "request_id", requestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-conversations/%s/requests/%s/lease", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "context", params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.TaskId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "task_id", *params.TaskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "client_id", params.ClientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "revision", params.Revision, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -7790,6 +9041,76 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/workbench/agent-delegations/{delegation_id}/proposals/{proposal_id}/revision (the `ReviseWorkbenchAgentProposal` operationId).
 	ReviseWorkbenchAgentProposalWithResponse(ctx context.Context, delegationId string, proposalId string, body ReviseWorkbenchAgentProposalJSONRequestBody, reqEditors ...RequestEditorFn) (*ReviseWorkbenchAgentProposalResponse, error)
 
+	// ListWorkbenchConversationsWithResponse List or search conversations in one context
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations (the `ListWorkbenchConversations` operationId).
+	ListWorkbenchConversationsWithResponse(ctx context.Context, params *ListWorkbenchConversationsParams, reqEditors ...RequestEditorFn) (*ListWorkbenchConversationsResponse, error)
+
+	// CreateWorkbenchConversationWithBodyWithResponse Create a workbench or task conversation
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+	CreateWorkbenchConversationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkbenchConversationResponse, error)
+
+	// CreateWorkbenchConversationWithResponse Create a workbench or task conversation
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+	CreateWorkbenchConversationWithResponse(ctx context.Context, body CreateWorkbenchConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkbenchConversationResponse, error)
+
+	// DeleteWorkbenchConversationWithResponse Delete committed conversation history and fence pending work
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/workbench/assistant-conversations/{id} (the `DeleteWorkbenchConversation` operationId).
+	DeleteWorkbenchConversationWithResponse(ctx context.Context, id string, params *DeleteWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*DeleteWorkbenchConversationResponse, error)
+
+	// GetWorkbenchConversationWithResponse Read a conversation and a bounded page of committed history
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations/{id} (the `GetWorkbenchConversation` operationId).
+	GetWorkbenchConversationWithResponse(ctx context.Context, id string, params *GetWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*GetWorkbenchConversationResponse, error)
+
+	// SendWorkbenchConversationMessageWithBodyWithResponse Start an approved, leased assistant reply
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+	SendWorkbenchConversationMessageWithBodyWithResponse(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendWorkbenchConversationMessageResponse, error)
+
+	// SendWorkbenchConversationMessageWithResponse Start an approved, leased assistant reply
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+	SendWorkbenchConversationMessageWithResponse(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, body SendWorkbenchConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*SendWorkbenchConversationMessageResponse, error)
+
+	// CancelWorkbenchConversationRequestWithResponse Cancel an owned reply and fence later results
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `CancelWorkbenchConversationRequest` operationId).
+	CancelWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *CancelWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*CancelWorkbenchConversationRequestResponse, error)
+
+	// GetWorkbenchConversationRequestWithResponse Read the owning client's reply status
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `GetWorkbenchConversationRequest` operationId).
+	GetWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *GetWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*GetWorkbenchConversationRequestResponse, error)
+
+	// RenewWorkbenchConversationRequestWithResponse Renew the originating client's reply lease
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
+	RenewWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*RenewWorkbenchConversationRequestResponse, error)
+
 	// ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -9043,6 +10364,628 @@ func (r ReviseWorkbenchAgentProposalResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReviseWorkbenchAgentProposalResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWorkbenchConversationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchItemsWorkbenchConversation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWorkbenchConversationsResponse) GetJSON200() *WorkbenchItemsWorkbenchConversation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListWorkbenchConversationsResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListWorkbenchConversationsResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ListWorkbenchConversationsResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListWorkbenchConversationsResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListWorkbenchConversationsResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWorkbenchConversationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWorkbenchConversationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWorkbenchConversationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWorkbenchConversationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWorkbenchConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversation
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateWorkbenchConversationResponse) GetJSON200() *WorkbenchConversation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CreateWorkbenchConversationResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CreateWorkbenchConversationResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CreateWorkbenchConversationResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CreateWorkbenchConversationResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateWorkbenchConversationResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWorkbenchConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWorkbenchConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWorkbenchConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWorkbenchConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteWorkbenchConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchBodyStructBody
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteWorkbenchConversationResponse) GetJSON200() *WorkbenchBodyStructBody {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteWorkbenchConversationResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteWorkbenchConversationResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DeleteWorkbenchConversationResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DeleteWorkbenchConversationResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteWorkbenchConversationResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteWorkbenchConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteWorkbenchConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteWorkbenchConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteWorkbenchConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversationDetail
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchConversationResponse) GetJSON200() *WorkbenchConversationDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetWorkbenchConversationResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkbenchConversationResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetWorkbenchConversationResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchConversationResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetWorkbenchConversationResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SendWorkbenchConversationMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversationRequest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SendWorkbenchConversationMessageResponse) GetJSON200() *WorkbenchConversationRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON403() *ErrorModel {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON409() *ErrorModel {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r SendWorkbenchConversationMessageResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r SendWorkbenchConversationMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SendWorkbenchConversationMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SendWorkbenchConversationMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SendWorkbenchConversationMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelWorkbenchConversationRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversationRequest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelWorkbenchConversationRequestResponse) GetJSON200() *WorkbenchConversationRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r CancelWorkbenchConversationRequestResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r CancelWorkbenchConversationRequestResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r CancelWorkbenchConversationRequestResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r CancelWorkbenchConversationRequestResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CancelWorkbenchConversationRequestResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelWorkbenchConversationRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelWorkbenchConversationRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelWorkbenchConversationRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelWorkbenchConversationRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchConversationRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversationRequest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchConversationRequestResponse) GetJSON200() *WorkbenchConversationRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetWorkbenchConversationRequestResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetWorkbenchConversationRequestResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetWorkbenchConversationRequestResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchConversationRequestResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetWorkbenchConversationRequestResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchConversationRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchConversationRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchConversationRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchConversationRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RenewWorkbenchConversationRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchConversationRequest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenewWorkbenchConversationRequestResponse) GetJSON200() *WorkbenchConversationRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RenewWorkbenchConversationRequestResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RenewWorkbenchConversationRequestResponse) GetApplicationproblemJSON404() *ErrorModel {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RenewWorkbenchConversationRequestResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RenewWorkbenchConversationRequestResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RenewWorkbenchConversationRequestResponse) GetApplicationproblemJSON503() *ErrorModel {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RenewWorkbenchConversationRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewWorkbenchConversationRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewWorkbenchConversationRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenewWorkbenchConversationRequestResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13851,6 +15794,136 @@ func (c *ClientWithResponses) ReviseWorkbenchAgentProposalWithResponse(ctx conte
 	return ParseReviseWorkbenchAgentProposalResponse(rsp)
 }
 
+// ListWorkbenchConversationsWithResponse List or search conversations in one context
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/assistant-conversations (the `ListWorkbenchConversations` operationId).
+func (c *ClientWithResponses) ListWorkbenchConversationsWithResponse(ctx context.Context, params *ListWorkbenchConversationsParams, reqEditors ...RequestEditorFn) (*ListWorkbenchConversationsResponse, error) {
+	rsp, err := c.ListWorkbenchConversations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWorkbenchConversationsResponse(rsp)
+}
+
+// CreateWorkbenchConversationWithBodyWithResponse Create a workbench or task conversation
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+func (c *ClientWithResponses) CreateWorkbenchConversationWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWorkbenchConversationResponse, error) {
+	rsp, err := c.CreateWorkbenchConversationWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkbenchConversationResponse(rsp)
+}
+
+// CreateWorkbenchConversationWithResponse Create a workbench or task conversation
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/assistant-conversations (the `CreateWorkbenchConversation` operationId).
+func (c *ClientWithResponses) CreateWorkbenchConversationWithResponse(ctx context.Context, body CreateWorkbenchConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWorkbenchConversationResponse, error) {
+	rsp, err := c.CreateWorkbenchConversation(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWorkbenchConversationResponse(rsp)
+}
+
+// DeleteWorkbenchConversationWithResponse Delete committed conversation history and fence pending work
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/workbench/assistant-conversations/{id} (the `DeleteWorkbenchConversation` operationId).
+func (c *ClientWithResponses) DeleteWorkbenchConversationWithResponse(ctx context.Context, id string, params *DeleteWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*DeleteWorkbenchConversationResponse, error) {
+	rsp, err := c.DeleteWorkbenchConversation(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteWorkbenchConversationResponse(rsp)
+}
+
+// GetWorkbenchConversationWithResponse Read a conversation and a bounded page of committed history
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/assistant-conversations/{id} (the `GetWorkbenchConversation` operationId).
+func (c *ClientWithResponses) GetWorkbenchConversationWithResponse(ctx context.Context, id string, params *GetWorkbenchConversationParams, reqEditors ...RequestEditorFn) (*GetWorkbenchConversationResponse, error) {
+	rsp, err := c.GetWorkbenchConversation(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchConversationResponse(rsp)
+}
+
+// SendWorkbenchConversationMessageWithBodyWithResponse Start an approved, leased assistant reply
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+func (c *ClientWithResponses) SendWorkbenchConversationMessageWithBodyWithResponse(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SendWorkbenchConversationMessageResponse, error) {
+	rsp, err := c.SendWorkbenchConversationMessageWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendWorkbenchConversationMessageResponse(rsp)
+}
+
+// SendWorkbenchConversationMessageWithResponse Start an approved, leased assistant reply
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/workbench/assistant-conversations/{id}/requests (the `SendWorkbenchConversationMessage` operationId).
+func (c *ClientWithResponses) SendWorkbenchConversationMessageWithResponse(ctx context.Context, id string, params *SendWorkbenchConversationMessageParams, body SendWorkbenchConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*SendWorkbenchConversationMessageResponse, error) {
+	rsp, err := c.SendWorkbenchConversationMessage(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendWorkbenchConversationMessageResponse(rsp)
+}
+
+// CancelWorkbenchConversationRequestWithResponse Cancel an owned reply and fence later results
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `CancelWorkbenchConversationRequest` operationId).
+func (c *ClientWithResponses) CancelWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *CancelWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*CancelWorkbenchConversationRequestResponse, error) {
+	rsp, err := c.CancelWorkbenchConversationRequest(ctx, id, requestId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelWorkbenchConversationRequestResponse(rsp)
+}
+
+// GetWorkbenchConversationRequestWithResponse Read the owning client's reply status
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/assistant-conversations/{id}/requests/{request_id} (the `GetWorkbenchConversationRequest` operationId).
+func (c *ClientWithResponses) GetWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *GetWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*GetWorkbenchConversationRequestResponse, error) {
+	rsp, err := c.GetWorkbenchConversationRequest(ctx, id, requestId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchConversationRequestResponse(rsp)
+}
+
+// RenewWorkbenchConversationRequestWithResponse Renew the originating client's reply lease
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
+func (c *ClientWithResponses) RenewWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*RenewWorkbenchConversationRequestResponse, error) {
+	rsp, err := c.RenewWorkbenchConversationRequest(ctx, id, requestId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewWorkbenchConversationRequestResponse(rsp)
+}
+
 // ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
 //
 // Returns a wrapper object for the known response body format(s).
@@ -15460,6 +17533,508 @@ func ParseReviseWorkbenchAgentProposalResponse(rsp *http.Response) (*ReviseWorkb
 			return nil, err
 		}
 		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWorkbenchConversationsResponse parses an HTTP response from a ListWorkbenchConversationsWithResponse call
+func ParseListWorkbenchConversationsResponse(rsp *http.Response) (*ListWorkbenchConversationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWorkbenchConversationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchItemsWorkbenchConversation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWorkbenchConversationResponse parses an HTTP response from a CreateWorkbenchConversationWithResponse call
+func ParseCreateWorkbenchConversationResponse(rsp *http.Response) (*CreateWorkbenchConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWorkbenchConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversation
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteWorkbenchConversationResponse parses an HTTP response from a DeleteWorkbenchConversationWithResponse call
+func ParseDeleteWorkbenchConversationResponse(rsp *http.Response) (*DeleteWorkbenchConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteWorkbenchConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchBodyStructBody
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchConversationResponse parses an HTTP response from a GetWorkbenchConversationWithResponse call
+func ParseGetWorkbenchConversationResponse(rsp *http.Response) (*GetWorkbenchConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversationDetail
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSendWorkbenchConversationMessageResponse parses an HTTP response from a SendWorkbenchConversationMessageWithResponse call
+func ParseSendWorkbenchConversationMessageResponse(rsp *http.Response) (*SendWorkbenchConversationMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SendWorkbenchConversationMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversationRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelWorkbenchConversationRequestResponse parses an HTTP response from a CancelWorkbenchConversationRequestWithResponse call
+func ParseCancelWorkbenchConversationRequestResponse(rsp *http.Response) (*CancelWorkbenchConversationRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelWorkbenchConversationRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversationRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchConversationRequestResponse parses an HTTP response from a GetWorkbenchConversationRequestWithResponse call
+func ParseGetWorkbenchConversationRequestResponse(rsp *http.Response) (*GetWorkbenchConversationRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchConversationRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversationRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewWorkbenchConversationRequestResponse parses an HTTP response from a RenewWorkbenchConversationRequestWithResponse call
+func ParseRenewWorkbenchConversationRequestResponse(rsp *http.Response) (*RenewWorkbenchConversationRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewWorkbenchConversationRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchConversationRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

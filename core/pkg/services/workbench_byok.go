@@ -26,10 +26,11 @@ type WorkbenchBYOKDependencies struct {
 }
 
 type workbenchBYOKState struct {
-	mu           sync.Mutex
-	dependencies WorkbenchBYOKDependencies
-	run          common.WorkbenchBYOKRun
-	cancel       context.CancelFunc
+	mu                sync.Mutex
+	dependencies      WorkbenchBYOKDependencies
+	run               common.WorkbenchBYOKRun
+	cancel            context.CancelFunc
+	conversationReply bool
 }
 
 type workbenchBYOKStore interface {
@@ -105,7 +106,7 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
-	if s.byok.cancel != nil {
+	if s.byok.cancel != nil || s.byok.conversationReply {
 		return empty, common.Err("CONFLICT", "Wait for or cancel the active inference before changing configuration")
 	}
 	store, err := s.workbenchBYOKStore()
@@ -177,7 +178,7 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 	var empty common.WorkbenchBYOKStatus
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
-	if s.byok.cancel != nil {
+	if s.byok.cancel != nil || s.byok.conversationReply {
 		return empty, common.Err("CONFLICT", "Wait for or cancel the active inference before clearing configuration")
 	}
 	store, err := s.workbenchBYOKStore()
@@ -313,7 +314,7 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
-	if input.Purpose != "assistant_chat" && s.byok.cancel != nil {
+	if input.Purpose != "assistant_chat" && (s.byok.cancel != nil || s.byok.conversationReply) {
 		return empty, common.Err("CONFLICT", "An inference is already active")
 	}
 	if intent.question != nil {
@@ -335,7 +336,7 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 		if input.ConfigVersion != config.ConfigVersion || config.CredentialRef == "" {
 			return empty, common.Err("STALE_REVISION", "Provider configuration changed. Review it before sending again")
 		}
-		if s.byok.cancel != nil {
+		if s.byok.cancel != nil || s.byok.conversationReply {
 			return empty, common.Err("CONFLICT", "An inference is already active")
 		}
 		intent, err = s.prepareWorkbenchAssistant(input)
