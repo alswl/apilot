@@ -29,7 +29,7 @@ func (m *mockup) workspaceBreadcrumb(c *ui.Context) {
 			return
 		}
 		components.Symbol(c.Key("page-chevron"), "chevron.right", c.Theme().TextMuted)
-		page := tr(pages[m.page])
+		page := pageTitle(m.page)
 		current := ""
 		var back func()
 		switch m.page {

@@ -15,7 +15,8 @@ func TestEmptyFrameworkNavigationAndConnectorScaffolds(t *testing.T) {
 	m.useAdaptiveLayout()
 	preview := ui.NewTester(m.view, 680, 580)
 
-	for index, page := range pages {
+	for index := range pages {
+		page := pageTitle(index)
 		click(t, preview, page)
 		if m.page != index {
 			t.Fatalf("selected page %d, want %s (%d)", m.page, page, index)
@@ -31,8 +32,8 @@ func TestEmptyFrameworkNavigationAndConnectorScaffolds(t *testing.T) {
 	if !preview.HasText("在 Apilot 默认模式中管理定时任务和运行历史。") {
 		t.Fatal("scheduled tasks should explain where to find existing automation")
 	}
-	click(t, preview, "Now")
-	if !preview.HasText("暂无简报") || !preview.HasText("来源同步后，Now 会汇集值得关注的变化。") {
+	click(t, preview, "AI")
+	if !preview.HasText("暂无简报") || !preview.HasText("来源同步后，AI 会汇集值得关注的变化。") {
 		t.Fatal("Now should explain what powers the brief")
 	}
 	click(t, preview, "查看连接器")

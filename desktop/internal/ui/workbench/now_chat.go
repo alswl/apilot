@@ -54,7 +54,7 @@ func (m *mockup) nowChatContent(c *ui.Context) {
 		if len(thread.turns) == 0 && (m.liveAssistantRun == nil || m.liveAssistantRun.entry.thread != thread) {
 			components.ChatReply(c.Key("start"), "Apilot", "", func() {
 				components.Body(c, tr("暂无简报"))
-				m.connectionGuidance(c.Key("guidance"), tr("来源同步后，Now 会汇集值得关注的变化。"))
+				m.connectionGuidance(c.Key("guidance"), tr("来源同步后，AI 会汇集值得关注的变化。"))
 			})
 		}
 		m.liveAssistantMessages(c, thread)
@@ -70,7 +70,7 @@ func (m *mockup) nowChatContent(c *ui.Context) {
 					components.Muted(c, tr("接入推理服务后，可在这里提问。"))
 				} else {
 					components.Body(c, tr("暂无简报"))
-					m.connectionGuidance(c.Key("guidance"), tr("来源同步后，Now 会汇集值得关注的变化。"))
+					m.connectionGuidance(c.Key("guidance"), tr("来源同步后，AI 会汇集值得关注的变化。"))
 				}
 			} else {
 				components.Body(c, tr("想跟进哪项工作？"))
@@ -108,7 +108,7 @@ func (m *mockup) nowComposer(c *ui.Context, focus bool) {
 
 func (m *mockup) nowBrief(c *ui.Context) {
 	components.ChatReply(c, "Apilot", tr("今天 09:42"), func() {
-		m.changeTag(c, "prepared", tr("打开 Now 即可看到事先准备好的简报。"))
+		m.changeTag(c, "prepared", tr("打开 AI 即可看到事先准备好的简报。"))
 		if m.variant == 1 {
 			components.Body(c, tr("暂无需要处理的新变化"))
 			return
@@ -283,15 +283,15 @@ func (m *mockup) newNowSession() {
 
 func (m *mockup) nowSidebar(c *ui.Context) {
 	ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-		disclosure, label := "chevron.down", "收起 Now 会话"
+		disclosure, label := "chevron.down", "收起 AI 会话"
 		if m.nowSessionsHidden {
-			disclosure, label = "chevron.right", "展开 Now 会话"
+			disclosure, label = "chevron.right", "展开 AI 会话"
 		}
 		if components.IconButton(c.Key("sessions"), disclosure, tr(label), false).Clicked() {
 			m.nowSessionsHidden = !m.nowSessionsHidden
 		}
-		name := ui.ButtonBase(c.Key("now")).Label("Now").Grow(1).MinHeight(30).Justify(ui.Start).Radius(6)
-		name.Children(func() { components.DataText(c, "Now").FontWeight(600) })
+		name := ui.ButtonBase(c.Key("now")).Label(aiPageTitle).Grow(1).MinHeight(30).Justify(ui.Start).Radius(6)
+		name.Children(func() { components.DataText(c, aiPageTitle).FontWeight(600) })
 		if m.keyboard.focusNavigation && m.page == nowPage {
 			name.Focus()
 			m.keyboard.focusNavigation = false

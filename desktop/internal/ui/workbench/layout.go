@@ -79,7 +79,7 @@ func (m *mockup) layoutBrief(c *ui.Context) {
 
 	ui.Row(c).Height(layoutBriefSize).Shrink(0).FillWidth().AlignItems(ui.Center).Padding(0, 16).Gap(12).
 		Background(c.Theme().Background).Children(func() {
-		ui.Text(c.Key("now"), "Now").FontWeight(600)
+		ui.Text(c.Key("now"), aiPageTitle).FontWeight(600)
 		components.DataText(c.Key("summary"), tr(summary)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 		if action != "" && ui.Button(c.Key("task"), tr(action)).Clicked() {
 			m.openFullTask(target)

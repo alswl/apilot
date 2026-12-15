@@ -76,7 +76,7 @@ func TestNowOpensPreparedAndAcceptsFollowUp(t *testing.T) {
 		!slices.Contains(preview.Texts(), m.nowSession().turns[0].reply) {
 		t.Fatal("sending must preserve the question and show the reply")
 	}
-	click(t, preview, "连接", "Now")
+	click(t, preview, "连接", "AI")
 	if len(m.nowSession().turns) != 1 || !slices.Contains(preview.Texts(), m.nowSession().turns[0].reply) {
 		t.Fatal("switching pages must preserve the conversation")
 	}

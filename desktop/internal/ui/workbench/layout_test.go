@@ -84,7 +84,7 @@ func TestAdaptiveNowNavigationOpensBriefAndPreservesTasks(t *testing.T) {
 	m.search = "退款"
 	p := ui.NewTester(m.view, 1190, 730)
 	click(t, p, "验证老订单退款")
-	click(t, p, "Now")
+	click(t, p, "AI")
 	if m.page != nowPage || !p.HasText("周五答复客户前，退款验收仍在进行") {
 		t.Fatal("the sidebar Now action should open the briefing page")
 	}
@@ -359,7 +359,7 @@ func TestMockTasksReclaimsNowBannerSpace(t *testing.T) {
 	if m.tasksPanel != tasksViewPanel || p.HasText(summary) || p.HasText(action) {
 		t.Fatal("compact View should omit the banner")
 	}
-	click(t, p, "Now")
+	click(t, p, "AI")
 	if m.page != nowPage || !p.HasText(summary) {
 		t.Fatal("the Now page should retain its briefing")
 	}
