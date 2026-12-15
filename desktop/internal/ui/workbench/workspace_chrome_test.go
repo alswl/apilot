@@ -50,13 +50,49 @@ func TestNowSessionsKeepDraftsAndUseFlatSidebar(t *testing.T) {
 	if m.nowSession().draft != "先核对退款" || len(m.nowSession().turns) != 0 {
 		t.Fatal("switching back should restore the briefing draft and its own history")
 	}
-	click(t, p, "收起 Now 会话")
+	click(t, p, "收起 AI 会话")
 	if p.HasText("每日简报") && p.HasText("发布检查") {
 		t.Fatal("collapsing Now should hide the session list")
 	}
-	click(t, p, "展开 Now 会话")
+	click(t, p, "展开 AI 会话")
 	if p.HasText("展开会话来源 · 每日简报") || !p.HasText("发布检查") {
 		t.Fatal("the expanded sidebar should list sessions without nesting task links")
+	}
+}
+
+func TestAIPresentationInBothLanguages(t *testing.T) {
+	previous := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(previous) })
+
+	for _, locale := range []struct {
+		name, brief, composer, collapse, expand, back, library string
+	}{
+		{"zh-Hans", "每日简报", "追问这份简报", "收起 AI 会话", "展开 AI 会话", "返回 AI", "所有会话"},
+		{"en", "Daily briefing", "Ask about this briefing", "Collapse AI conversations", "Expand AI conversations", "Back to AI", "All conversations"},
+	} {
+		t.Run(locale.name, func(t *testing.T) {
+			englishUI.Store(locale.name == "en")
+			m := newMockup()
+			m.useAdaptiveLayout()
+			p := ui.NewTester(m.view, 1190, 730)
+			click(t, p, "AI")
+			if m.page != nowPage || !p.HasText(locale.brief) {
+				t.Fatal("AI should open the daily briefing")
+			}
+			click(t, p, locale.collapse, locale.expand, locale.composer)
+			p.Key(0, ui.KeyEscape)
+			if !p.Focused("AI") {
+				t.Fatal("Escape from the composer should return focus to AI")
+			}
+			p.Key(0, ui.KeyEnter)
+			if m.page != nowPage || m.nowLibraryOpen {
+				t.Fatal("activating the focused AI sidebar entry should open the current conversation")
+			}
+			click(t, p, locale.back)
+			if !m.nowLibraryOpen || !p.HasText(locale.library) {
+				t.Fatal("the named AI breadcrumb should open the existing conversation library")
+			}
+		})
 	}
 }
 
@@ -127,7 +163,7 @@ func TestNowConversationThresholdAndLibrary(t *testing.T) {
 	}
 	m.newNowSession()
 	p.Frame()
-	click(t, p, "展开 Now 会话")
+	click(t, p, "展开 AI 会话")
 	if p.HasText("发布检查") {
 		t.Fatal("older conversations should be outside the ten recent sidebar entries")
 	}

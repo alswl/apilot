@@ -164,7 +164,7 @@ func (m *mockup) selectTask(index int) {
 func (m *mockup) activeCommands() []command {
 	items := []command{
 		{"command.palette", tr("打开命令面板"), func() { m.showPalette(false) }},
-		{pageCommands[nowPage], tr("前往 Now"), func() { m.navigate(nowPage) }},
+		{pageCommands[nowPage], tr("前往 AI"), func() { m.navigate(nowPage) }},
 		{pageCommands[tasksPage], tr("前往任务"), func() { m.navigate(tasksPage) }},
 		{pageCommands[connectionsPage], tr("前往连接"), func() { m.navigate(connectionsPage) }},
 		{pageCommands[scheduledPage], tr("前往定时任务"), func() { m.navigate(scheduledPage) }},
@@ -461,7 +461,7 @@ func (m *mockup) commandPalette(c *ui.Context, commands []command) {
 
 func shortcutTitle(id string) string {
 	return map[string]string{
-		"command.palette": "打开命令面板", "navigation.now": "前往 Now", "navigation.tasks": "前往任务",
+		"command.palette": "打开命令面板", "navigation.now": "前往 AI", "navigation.tasks": "前往任务",
 		"navigation.connections": "前往连接", "navigation.scheduled": "前往定时任务", "navigation.usage": "前往用量",
 		"tasks.next": "下一项任务（任务表）", "tasks.previous": "上一项任务（任务表）",
 		"tasks.first": "首项任务（任务表）", "tasks.last": "末项任务（任务表）", "tasks.insert": "输入任务搜索",

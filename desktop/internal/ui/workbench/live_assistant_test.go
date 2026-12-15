@@ -336,7 +336,7 @@ func TestLiveAssistantInitialNowRetainsBriefGuidance(t *testing.T) {
 	m.devDelegation = &devDelegationScenario{}
 	m.page = nowPage
 	view := ui.NewTester(m.nowChat, 680, 580)
-	if !view.HasText(tr("暂无简报")) || !view.HasText(tr("来源同步后，Now 会汇集值得关注的变化。")) {
+	if !view.HasText(tr("暂无简报")) || !view.HasText(tr("来源同步后，AI 会汇集值得关注的变化。")) {
 		t.Fatalf("empty Now lost its brief guidance: %v", view.Texts())
 	}
 }

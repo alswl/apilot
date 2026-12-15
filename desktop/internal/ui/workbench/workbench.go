@@ -30,6 +30,15 @@ const (
 
 var pages = [...]string{"Now", "任务", "连接", "定时任务", "用量"}
 
+const aiPageTitle = "AI"
+
+func pageTitle(page int) string {
+	if page == nowPage {
+		return aiPageTitle
+	}
+	return tr(pages[page])
+}
+
 type mockup struct {
 	liveAssistantRun     *liveAssistantRun
 	visibleLiveAssistant assistantEntry
@@ -649,14 +658,15 @@ func (m *mockup) sidebar(c *ui.Context) {
 	ui.Scroll(c).Width(sidebarWidth).Shrink(0).FillHeight().
 		Background(t.Background).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
-			for i, title := range pages {
+			for i, key := range pages {
 				if i == nowPage && m.adaptiveLayout() {
 					m.nowSidebar(c.Key("now-section"))
 					continue
 				}
-				entry := ui.ButtonBase(c.Key(title)).Label(tr(title)).FillWidth().Height(34).Radius(6).Justify(ui.Start).Padding(8)
+				title := pageTitle(i)
+				entry := ui.ButtonBase(c.Key(key)).Label(title).FillWidth().Height(34).Radius(6).Justify(ui.Start).Padding(8)
 				if keys := m.keyboard.display(pageCommands[i]); keys != "" {
-					entry.Tooltip(tr(title) + " · " + keys)
+					entry.Tooltip(title + " · " + keys)
 					for _, item := range m.keyboard.bindings {
 						if item.command == pageCommands[i] && item.second.key == 0 {
 							entry.KeyShortcuts(item.first.mods, item.first.key)
@@ -674,7 +684,7 @@ func (m *mockup) sidebar(c *ui.Context) {
 				entry.Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						components.Symbol(c, []string{"bolt.circle", "checklist", "point.3.connected.trianglepath.dotted", "clock", "chart.bar"}[i], color)
-						label := components.DataText(c, tr(title))
+						label := components.DataText(c, title)
 						if selected {
 							label.FontWeight(600)
 						}
@@ -710,7 +720,7 @@ func (m *mockup) pageContent(c *ui.Context) {
 			return
 		}
 		if !m.adaptiveLayout() && m.page == tasksPage {
-			components.Title(c, tr(pages[m.page]))
+			components.Title(c, pageTitle(m.page))
 		}
 		ui.Scroll(c.Key(pages[m.page])).Grow(1).FillWidth().TrackScroll(&m.pageScroll[m.page]).Children(func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
@@ -758,7 +768,7 @@ func (m *mockup) inspectorPane(c *ui.Context, width float32) {
 	object := &m.objects[m.selected]
 	components.Inspector(c, components.InspectorOptions{
 		Title: tr("任务详情"), DetailID: object.ID, Width: width,
-		BackLabel: tr("返回") + tr(pages[m.page]), CloseLabel: tr("收起任务详情"),
+		BackLabel: tr("返回") + pageTitle(m.page), CloseLabel: tr("收起任务详情"),
 	}, m.closeInspector, func() { m.taskDetail(c, object) })
 }
 

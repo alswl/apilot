@@ -24,7 +24,7 @@ func (m *mockup) debugPane(c *ui.Context) {
 				m.gallery.show()
 			}
 			ui.Divider(c)
-			ui.Text(c, tr("Now 场景")).FontSize(12)
+			ui.Text(c, tr("AI 场景")).FontSize(12)
 			if ui.Tabs(c.Key("now"), &m.variant, tr("已加载"), tr("空结果"), tr("来源过期")).Changed() {
 				m.page, m.inspector = nowPage, false
 				if m.variant == 2 {
