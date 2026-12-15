@@ -42,6 +42,7 @@ func pageTitle(page int) string {
 type mockup struct {
 	liveAssistantRun     *liveAssistantRun
 	visibleLiveAssistant assistantEntry
+	conversations        storedConversations
 	assistantTaskID      string
 	globalAssistant      liveAssistantThread
 	assistantPrompt      assistantPromptEditor
@@ -547,7 +548,11 @@ func (m *mockup) capture(dir string) error {
 
 func (m *mockup) view(c *ui.Context) {
 	m.visibleLiveAssistant = assistantEntry{}
+	m.conversations.visible = nil
 	defer func() {
+		if run := m.conversations.run; run != nil && run.session != m.conversations.visible {
+			m.stopStoredConversation()
+		}
 		if active := m.liveAssistantRun; active != nil && active.entry != m.visibleLiveAssistant {
 			m.stopLiveAssistant()
 		}
@@ -639,6 +644,7 @@ func (m *mockup) view(c *ui.Context) {
 	m.dispatchKeyboard(c, commands)
 	m.commandPalette(c.Key("command-palette"), commands)
 	m.assistantDialog(c.Key("assistant-dialog"))
+	m.storedConversationDeleteDialog(c.Key("stored-conversation-delete"))
 	m.connectorDialog(c.Key("connector-dialog"))
 	m.syncLogDialog(c.Key("sync-log-dialog"))
 	m.newTaskDialog(c.Key("new-task-dialog"))
@@ -1601,6 +1607,16 @@ func (m *mockup) assistantView(c *ui.Context) {
 
 func (m *mockup) taskAssistantComposer(c *ui.Context, object *sourceObject, thread *assistantThread, inline bool) {
 	if m.liveAssistantEnabled() {
+		if inline && m.conversations.api != nil {
+			group := m.conversationGroup(taskConversationScope(object))
+			if group.active != nil && !group.showTaskList {
+				if m.layout.focusAssistant {
+					group.focusComposer, m.layout.focusAssistant = true, false
+				}
+				m.storedConversationComposer(c.Key(group.active.meta.ID), group, group.active)
+			}
+			return
+		}
 		m.liveAssistantComposer(c, taskAssistantEntry(object, thread, !inline), &thread.scroll, m.layout.focusAssistant)
 		m.layout.focusAssistant = false
 		return

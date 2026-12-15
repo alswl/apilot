@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/core/pkg/config"
 	"github.com/alswl/apilot/core/pkg/services"
 	"github.com/egoist/mygo"
@@ -43,6 +44,8 @@ func NewHostedWorkspace(service *services.Remote, keybindingsPath, language stri
 	m.connectionsData = nil
 	m.live = service
 	m.hosted = true
+	m.conversations.api = newConversationRemote(config.HTTPSocketPath(config.DataDir()))
+	m.conversations.clientID = common.ID()
 	m.taskList.state = "open"
 	m.fixtureConnector = localConnectorFixture()
 	m.hostPanels = panels
@@ -71,6 +74,7 @@ func (w *HostedWorkspace) Open() *mygo.Window {
 			Title: m.windowTitle(), Width: 1190, Height: 730, MinWidth: workbenchMinWidth, MinHeight: workbenchMinimumHeight(), StateKey: "workbench",
 			TitleBarStyle: mygo.TitleBarHiddenInset, Content: ui.View(m.view),
 		})
+		m.win.OnClosed(m.closeStoredConversations)
 		m.win.OnBlur(func() { m.keyboard.prefix = keystroke{} })
 		m.win.OnFocus(func() {
 			if result := m.taskList.result; result != nil && taskListDateChanged(m.taskList.input.Timezone, result.AsOfDate, time.Now()) {

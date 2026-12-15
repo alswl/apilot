@@ -39,6 +39,9 @@ func (m *mockup) workspaceBreadcrumb(c *ui.Context) {
 					current, back = tr("所有会话"), func() { m.navigate(nowPage) }
 				} else {
 					current, back = tr(m.nowSession().title), m.openNowLibrary
+					if m.conversations.api != nil {
+						current = m.conversationGroup(workbenchConversationScope).active.title()
+					}
 				}
 			}
 		case tasksPage:

@@ -20,6 +20,10 @@ type nowTurn struct {
 }
 
 func (m *mockup) nowChat(c *ui.Context) {
+	if m.conversations.api != nil {
+		m.storedNowConversation(c)
+		return
+	}
 	m.nowConversation(c, &m.nowSession().scroll, m.layout.focusAssistant, true)
 }
 
@@ -265,6 +269,12 @@ func (m *mockup) nowSession() *nowSession {
 }
 
 func (m *mockup) newNowSession() {
+	if m.conversations.api != nil {
+		m.stopStoredConversation()
+		m.conversationGroup(workbenchConversationScope).newDraft()
+		m.navigate(nowPage)
+		return
+	}
 	for _, i := range m.nowSessionOrder() {
 		session := &m.nowSessions[i]
 		if !session.briefing && len(session.turns) == 0 && strings.TrimSpace(session.draft) == "" && (session.assistant == nil || (len(session.assistant.turns) == 0 && strings.TrimSpace(session.assistant.draft) == "")) {
@@ -282,6 +292,10 @@ func (m *mockup) newNowSession() {
 }
 
 func (m *mockup) nowSidebar(c *ui.Context) {
+	if m.conversations.api != nil {
+		m.storedNowSidebar(c)
+		return
+	}
 	ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
 		disclosure, label := "chevron.down", "收起 AI 会话"
 		if m.nowSessionsHidden {
@@ -324,6 +338,12 @@ const nowRecentLimit = 10
 func (m *mockup) openNowLibrary() {
 	m.navigate(nowPage)
 	m.nowLibraryOpen = true
+	if m.conversations.api != nil {
+		m.stopStoredConversation()
+		group := m.conversationGroup(workbenchConversationScope)
+		group.focusSearch = true
+		m.loadConversationPage(group, &group.search, group.query, false)
+	}
 	m.stopLiveAssistant()
 	m.clearNowReviews()
 }
@@ -349,6 +369,10 @@ func (m *mockup) nowSessionOrder() []int {
 }
 
 func (m *mockup) nowLibrary(c *ui.Context) {
+	if m.conversations.api != nil {
+		m.storedConversationLibrary(c)
+		return
+	}
 	search := ui.SearchField(c.Key("query"), &m.nowQuery).Label(tr("搜索会话")).Placeholder(tr("搜索会话")).FillWidth()
 	m.keyboard.editingText = search.Focused()
 	query := strings.ToLower(strings.TrimSpace(m.nowQuery))
