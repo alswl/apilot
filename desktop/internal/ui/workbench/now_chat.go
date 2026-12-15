@@ -34,13 +34,32 @@ func (m *mockup) nowConversation(c *ui.Context, scroll *ui.ScrollState, focusCom
 			})
 		})
 	})
-	if !m.framework {
+	if m.liveAssistantEnabled() {
+		session := m.nowSession()
+		ui.Row(c.Key("live-composer")).FillWidth().Justify(ui.Center).Children(func() {
+			ui.Column(c).FillWidth().MaxWidth(688).Children(func() {
+				m.liveAssistantComposer(c, assistantEntry{thread: session.liveThread(), dialog: !showReviews}, scroll, focusComposer)
+			})
+		})
+		m.layout.focusAssistant = false
+	} else if !m.framework {
 		m.nowComposer(c.Key("composer-region"), focusComposer)
 	}
 }
 
 func (m *mockup) nowChatContent(c *ui.Context) {
 	session := m.nowSession()
+	if m.liveAssistantEnabled() {
+		thread := session.liveThread()
+		if len(thread.turns) == 0 && (m.liveAssistantRun == nil || m.liveAssistantRun.entry.thread != thread) {
+			components.ChatReply(c.Key("start"), "Apilot", "", func() {
+				components.Body(c, tr("暂无简报"))
+				m.connectionGuidance(c.Key("guidance"), tr("来源同步后，Now 会汇集值得关注的变化。"))
+			})
+		}
+		m.liveAssistantMessages(c, thread)
+		return
+	}
 	if session.briefing {
 		m.nowBrief(c.Key("brief"))
 	} else if len(session.turns) == 0 {
@@ -225,12 +244,20 @@ func (m *mockup) openNowTask(index int) {
 }
 
 type nowSession struct {
-	title    string
-	briefing bool
-	draft    string
-	turns    []nowTurn
-	lastUsed time.Time
-	scroll   ui.ScrollState
+	assistant *liveAssistantThread
+	title     string
+	briefing  bool
+	draft     string
+	turns     []nowTurn
+	lastUsed  time.Time
+	scroll    ui.ScrollState
+}
+
+func (s *nowSession) liveThread() *liveAssistantThread {
+	if s.assistant == nil {
+		s.assistant = &liveAssistantThread{}
+	}
+	return s.assistant
 }
 
 func (m *mockup) nowSession() *nowSession {
@@ -240,7 +267,7 @@ func (m *mockup) nowSession() *nowSession {
 func (m *mockup) newNowSession() {
 	for _, i := range m.nowSessionOrder() {
 		session := &m.nowSessions[i]
-		if !session.briefing && len(session.turns) == 0 && strings.TrimSpace(session.draft) == "" {
+		if !session.briefing && len(session.turns) == 0 && strings.TrimSpace(session.draft) == "" && (session.assistant == nil || (len(session.assistant.turns) == 0 && strings.TrimSpace(session.assistant.draft) == "")) {
 			m.openNowSession(i)
 			m.layout.focusAssistant = true
 			return
@@ -297,10 +324,14 @@ const nowRecentLimit = 10
 func (m *mockup) openNowLibrary() {
 	m.navigate(nowPage)
 	m.nowLibraryOpen = true
+	m.stopLiveAssistant()
 	m.clearNowReviews()
 }
 
 func (m *mockup) openNowSession(index int) {
+	if index != m.nowSessionIndex {
+		m.stopLiveAssistant()
+	}
 	m.nowSessionIndex = index
 	m.nowSession().lastUsed = time.Now()
 	m.navigate(nowPage)

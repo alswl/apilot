@@ -73,12 +73,12 @@ func parseSavedWorkbenchBYOK(config common.WorkbenchBYOKConfigRecord) (integrati
 
 func (s *Service) workbenchBYOKStatus(config common.WorkbenchBYOKConfigRecord) common.WorkbenchBYOKStatus {
 	out := common.WorkbenchBYOKStatus{State: "unconfigured", Protocol: "openai_chat_completions"}
-	if config.CredentialRef != "" {
+	if config.CredentialRef != "" && config.ConfigVersion != "" {
 		out.State = "configuration_invalid"
 		if target, err := parseSavedWorkbenchBYOK(config); err == nil {
 			settings := target.Config()
 			out.State, out.Provider, out.Endpoint, out.Model = "configured", settings.Provider, settings.Endpoint, settings.Model
-			out.TokenLimitField = settings.TokenLimitField
+			out.TokenLimitField, out.ConfigVersion = settings.TokenLimitField, config.ConfigVersion
 		}
 	}
 	if s.byok.run.ID != "" {
@@ -115,21 +115,27 @@ func (s *Service) SaveWorkbenchBYOK(ctx context.Context, input common.WorkbenchB
 	}
 	config := target.Config()
 	if input.Credential == "" {
-		if saved.CredentialRef == "" {
+		if saved.CredentialRef == "" || saved.ConfigVersion == "" {
 			return empty, common.Err("INVALID_ARGUMENT", "A Provider credential is required for setup")
 		}
 		prior, err := parseSavedWorkbenchBYOK(saved)
 		if err != nil || prior.Config().Provider != config.Provider || prior.Config().Endpoint != config.Endpoint {
 			return empty, common.Err("INVALID_ARGUMENT", "Enter a credential when changing the Provider or base URL")
 		}
-		config.CredentialRef = saved.CredentialRef
-		if config == saved {
-			return s.workbenchBYOKStatus(config), nil
+		if config == prior.Config() {
+			return s.workbenchBYOKStatus(saved), nil
 		}
+		config.CredentialRef, config.ConfigVersion = saved.CredentialRef, common.ID()
 		if err := store.SaveWorkbenchBYOKConfig(config); err != nil {
 			return empty, err
 		}
 	} else {
+		if saved.CredentialRef != "" && saved.ConfigVersion == "" {
+			if err := s.deleteRevokedWorkbenchBYOKCredential(ctx, saved.CredentialRef); err != nil {
+				return empty, err
+			}
+			saved.CredentialRef = ""
+		}
 		if err := s.saveWorkbenchBYOKCredential(ctx, store, &config, saved.CredentialRef, input.Credential); err != nil {
 			return empty, err
 		}
@@ -155,7 +161,7 @@ func (s *Service) saveWorkbenchBYOKCredential(ctx context.Context, store workben
 			_ = credentials.Delete(cleanupCtx, ref)
 		}
 	}
-	config.CredentialRef = ref
+	config.CredentialRef, config.ConfigVersion = ref, common.ID()
 	if err := store.SaveWorkbenchBYOKConfig(*config); err != nil {
 		cleanup(ref)
 		return err
@@ -180,12 +186,18 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 		return empty, err
 	}
 	if config.CredentialRef != "" {
-		credentials, err := s.workbenchBYOKCredentials()
-		if err != nil {
-			return empty, err
+		// A record holding only the reference is revoked and may only be
+		// used for deletion. Persist it before calling the credential store.
+		if config.ConfigVersion != "" {
+			revoked := common.WorkbenchBYOKConfigRecord{CredentialRef: config.CredentialRef}
+			if err := store.SaveWorkbenchBYOKConfig(revoked); err != nil {
+				return empty, err
+			}
+			s.byok.run = common.WorkbenchBYOKRun{}
+			s.volatileRevision.Add(1)
 		}
-		if err := credentials.Delete(ctx, config.CredentialRef); err != nil && !agentControlMissing(err) {
-			return empty, common.Err("SOURCE_UNAVAILABLE", "Could not clear the Provider credential")
+		if err := s.deleteRevokedWorkbenchBYOKCredential(ctx, config.CredentialRef); err != nil {
+			return empty, err
 		}
 	}
 	if err := store.SaveWorkbenchBYOKConfig(common.WorkbenchBYOKConfigRecord{}); err != nil {
@@ -196,8 +208,21 @@ func (s *Service) ClearWorkbenchBYOK(ctx context.Context) (common.WorkbenchBYOKS
 	return s.workbenchBYOKStatus(common.WorkbenchBYOKConfigRecord{}), nil
 }
 
+func (s *Service) deleteRevokedWorkbenchBYOKCredential(ctx context.Context, ref string) error {
+	credentials, err := s.workbenchBYOKCredentials()
+	if err != nil {
+		return err
+	}
+	if err := credentials.Delete(ctx, ref); err != nil && !agentControlMissing(err) {
+		return common.Err("SOURCE_UNAVAILABLE", "Could not clear the Provider credential")
+	}
+	return nil
+}
+
 type workbenchBYOKIntent struct {
 	input              common.WorkbenchBYOKRunInput
+	assistant          integrations.WorkbenchBYOKRequest
+	assistantFields    []string
 	facts              workbenchBYOKTaskFacts
 	question           *common.WorkbenchIntentQuestion
 	shortIntentState   string
@@ -247,7 +272,14 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 		return empty, common.Err("FORBIDDEN", "Explicit approval is required to send data to the Provider")
 	}
 	intent := workbenchBYOKIntent{input: input}
+	if input.Purpose != "assistant_chat" && input.Messages != nil {
+		return empty, common.Err("INVALID_ARGUMENT", "Messages require assistant_chat")
+	}
 	switch input.Purpose {
+	case "assistant_chat":
+		if strings.TrimSpace(input.ConfigVersion) == "" {
+			return empty, common.Err("INVALID_ARGUMENT", "Assistant chat requires the approved Provider configuration version")
+		}
 	case "connection_check":
 		if input.DelegationID != "" || input.ObjectID != "" || (input.DesiredState != "" || input.Intent != "") {
 			return empty, common.Err("INVALID_ARGUMENT", "Connection checks use a fixed synthetic prompt")
@@ -278,7 +310,7 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
-	if s.byok.cancel != nil {
+	if input.Purpose != "assistant_chat" && s.byok.cancel != nil {
 		return empty, common.Err("CONFLICT", "An inference is already active")
 	}
 	if intent.question != nil {
@@ -296,7 +328,19 @@ func (s *Service) StartWorkbenchBYOK(input common.WorkbenchBYOKRunInput) (common
 	if err != nil {
 		return empty, err
 	}
-	if config.CredentialRef == "" {
+	if input.Purpose == "assistant_chat" {
+		if input.ConfigVersion != config.ConfigVersion || config.CredentialRef == "" {
+			return empty, common.Err("STALE_REVISION", "Provider configuration changed. Review it before sending again")
+		}
+		if s.byok.cancel != nil {
+			return empty, common.Err("CONFLICT", "An inference is already active")
+		}
+		intent, err = s.prepareWorkbenchAssistant(input)
+		if err != nil {
+			return empty, err
+		}
+	}
+	if config.CredentialRef == "" || config.ConfigVersion == "" {
 		return empty, common.Err("CONFLICT", "Configure the Provider before starting inference")
 	}
 	target, err := parseSavedWorkbenchBYOK(config)
@@ -378,7 +422,17 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 			}
 			s.volatileRevision.Add(1)
 		}
-		output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, approved)
+		if intent.input.Purpose == "assistant_chat" {
+			output, err = integrations.RunWorkbenchAssistant(ctx, s.byok.dependencies.Transport, target, key, approved, func(provider, host string, fields []string) {
+				run.AssistantAudit = &common.WorkbenchAssistantAudit{Provider: provider, Host: host, Fields: append(fields, intent.assistantFields...)}
+				s.byok.mu.Lock()
+				s.byok.run.AssistantAudit = run.AssistantAudit
+				s.volatileRevision.Add(1)
+				s.byok.mu.Unlock()
+			})
+		} else {
+			output, err = integrations.RunWorkbenchPi(ctx, s.byok.dependencies.Transport, target, key, approved)
+		}
 	}
 	s.byok.mu.Lock()
 	defer s.byok.mu.Unlock()
@@ -388,6 +442,9 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 }
 
 func (s *Service) workbenchBYOKPrompt(intent workbenchBYOKIntent) integrations.WorkbenchBYOKRequest {
+	if intent.input.Purpose == "assistant_chat" {
+		return intent.assistant
+	}
 	system, user := "Reply with plain text. Do not use tools.", "Briefly acknowledge this connection check."
 	var check func(context.Context) bool
 	if intent.input.Purpose == "task_state" {
@@ -426,6 +483,10 @@ func (s *Service) finishWorkbenchBYOK(ctx context.Context, run *common.Workbench
 			code = integrations.BYOKRuntimeUnavailable
 		}
 		run.Code = string(code)
+		return
+	}
+	if intent.input.Purpose == "assistant_chat" {
+		run.Status, run.Reply = "succeeded", output
 		return
 	}
 	if intent.input.Purpose == "connection_check" {

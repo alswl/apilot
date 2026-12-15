@@ -25,6 +25,7 @@ func (m *mockup) navigate(page int) {
 		m.nowLibraryOpen = false
 	}
 	if m.page != page {
+		m.stopLiveAssistant()
 		if m.page == tasksPage {
 			m.taskList.leave()
 		}
@@ -139,6 +140,9 @@ func (m *mockup) moveSelection(delta int) {
 func (m *mockup) selectTask(index int) {
 	m.taskBackStack = nil
 	if m.taskSelection != m.objects[index].ID {
+		if active := m.liveAssistantRun; active != nil && active.entry.taskID != "" && !active.entry.dialog {
+			m.stopLiveAssistant()
+		}
 		m.collapseTaskSourceInformation(m.objects[index].ID)
 	}
 	if m.taskBoard && m.inspector {
@@ -168,6 +172,9 @@ func (m *mockup) activeCommands() []command {
 		{"shortcuts.help", tr("查看快捷键"), func() { m.showPalette(true) }},
 		{"settings.open", tr("打开设置"), m.openSettings},
 		{"tasks.search", tr("搜索任务"), m.openSearch},
+	}
+	if m.liveAssistantEnabled() {
+		items = append(items, command{"assistant.open", tr("问助理"), m.openAssistant})
 	}
 	if m.delegationCaller() != nil {
 		items = append(items, command{"provider.configure", tr("提供商设置"), m.openProviderSettings})

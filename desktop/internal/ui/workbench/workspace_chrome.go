@@ -199,7 +199,9 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 					m.assistantOpen = false
 				}
 			})
-			if m.assistantContext >= 0 {
+			if m.liveAssistantEnabled() {
+				m.liveAssistantDialogContent(c.Key("live"))
+			} else if m.assistantContext >= 0 {
 				m.assistantView(c.Key("context"))
 			} else {
 				m.nowConversation(c.Key("conversation"), &m.assistantScroll, m.assistantNeedsFocus, false)
@@ -207,4 +209,26 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 			}
 		})
 	})
+}
+
+func (m *mockup) liveAssistantDialogContent(c *ui.Context) {
+	entry := assistantEntry{thread: &m.globalAssistant, dialog: true}
+	scroll := &m.assistantScroll
+	if m.assistantTaskID != "" {
+		index := slices.IndexFunc(m.objects, func(o sourceObject) bool { return o.ID == m.assistantTaskID })
+		if index < 0 {
+			components.Muted(c, tr("当前任务已不可用。"))
+			return
+		}
+		object := &m.objects[index]
+		thread := m.assistantThreadFor(index)
+		entry = taskAssistantEntry(object, thread, true)
+		scroll = &thread.dialogScroll
+		components.Title(c.Key("context-title"), m.sourceText(object.Title))
+	}
+	ui.Scroll(c.Key([2]string{"history", entry.taskID})).Grow(1).MinHeight(0).FillWidth().TrackScroll(scroll).Children(func() {
+		ui.Column(c).FillWidth().Gap(16).Children(func() { m.liveAssistantMessages(c, entry.thread) })
+	})
+	m.liveAssistantComposer(c.Key([2]string{"composer", entry.taskID}), entry, scroll, m.assistantNeedsFocus)
+	m.assistantNeedsFocus = false
 }

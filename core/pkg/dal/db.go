@@ -81,7 +81,10 @@ var workbenchBYOKSchema string
 //go:embed migrations/023_workbench_byok_provider.sql
 var workbenchBYOKProviderSchema string
 
-var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema, workbenchConnectorVerificationSchema, workbenchAgentControlSchema, workbenchBYOKSchema, workbenchBYOKProviderSchema}
+//go:embed migrations/024_workbench_byok_config_version.sql
+var workbenchBYOKConfigVersionSchema string
+
+var migrations = []string{schema, observerSchema, workbenchSchema, workbenchLocalSchema, workbenchPluginSchema, workbenchSyncSchema, workbenchMetadataSchema, workbenchGitHubSchema, workbenchGitHubWritePermissionSchema, workbenchGitHubPollSchema, workbenchGitHubRateSchema, workbenchConnectorSyncSchema, workbenchTaskProjectionSchema, workbenchTaskDetailsSchema, workbenchSyncRetryBucketSchema, workbenchConnectorEndpointConfigSchema, workbenchConnectorManagedSchema, workbenchObsidianTaskFieldsSchema, workbenchSyncRunDiagnosticsSchema, workbenchConnectorVerificationSchema, workbenchAgentControlSchema, workbenchBYOKSchema, workbenchBYOKProviderSchema, workbenchBYOKConfigVersionSchema}
 
 type Store struct{ db *sql.DB }
 

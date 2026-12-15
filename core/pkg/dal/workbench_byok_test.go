@@ -23,7 +23,7 @@ func TestWorkbenchBYOKProviderMigration(t *testing.T) {
 	defer store.Close()
 	config, err := store.WorkbenchBYOKConfig()
 	if err != nil || config.Endpoint != "https://api.deepseek.com" || config.Model != "deepseek-flash" ||
-		config.CredentialRef != "synthetic-ref" || config.Provider != "" || config.TokenLimitField != "" {
+		config.CredentialRef != "synthetic-ref" || config.Provider != "" || config.TokenLimitField != "" || len(config.ConfigVersion) != 32 {
 		t.Fatalf("old config did not survive migration: %+v / %v", config, err)
 	}
 }

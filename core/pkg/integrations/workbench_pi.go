@@ -111,7 +111,7 @@ func runWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			completion, err := requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages, approved.Sending)
+			completion, err := requestWorkbenchBYOK(r.Context(), transport, target, credential, approved.Messages, approved.Sending, false, nil)
 			if err != nil {
 				delivered.err = err
 				w.WriteHeader(http.StatusBadGateway)

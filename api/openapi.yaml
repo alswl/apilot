@@ -1,5 +1,19 @@
 components:
   schemas:
+    AssistantMessage:
+      additionalProperties: false
+      properties:
+        content:
+          type: string
+        role:
+          enum:
+            - user
+            - assistant
+          type: string
+      required:
+        - role
+        - content
+      type: object
     ConfigField:
       additionalProperties: false
       properties:
@@ -585,6 +599,24 @@ components:
       required:
         - body
       type: object
+    WorkbenchAssistantAudit:
+      additionalProperties: false
+      properties:
+        fields:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        host:
+          type: string
+        provider:
+          type: string
+      required:
+        - provider
+        - host
+        - fields
+      type: object
     WorkbenchAttempt:
       additionalProperties: false
       properties:
@@ -699,6 +731,9 @@ components:
           format: uri
           readOnly: true
           type: string
+        assistant_audit:
+          $ref: "#/components/schemas/WorkbenchAssistantAudit"
+          description: Published only after the upstream request has been written successfully.
         audit:
           $ref: "#/components/schemas/WorkbenchIntentAudit"
         code:
@@ -709,6 +744,8 @@ components:
           type: string
         question:
           $ref: "#/components/schemas/WorkbenchIntentQuestion"
+        reply:
+          type: string
         status:
           type: string
       required:
@@ -727,6 +764,10 @@ components:
           type: string
         allow_egress:
           type: boolean
+        config_version:
+          description: Required for assistant_chat. Use the version shown when approving egress. A stale version returns HTTP 409 STALE_REVISION.
+          maxLength: 32
+          type: string
         delegation_id:
           maxLength: 128
           type: string
@@ -737,6 +778,13 @@ components:
           type: string
         intent:
           type: string
+        messages:
+          items:
+            $ref: "#/components/schemas/AssistantMessage"
+          maxItems: 24
+          type:
+            - array
+            - "null"
         object_id:
           maxLength: 128
           type: string
@@ -745,6 +793,7 @@ components:
             - connection_check
             - task_state
             - short_intent
+            - assistant_chat
           type: string
       required:
         - purpose
@@ -759,6 +808,9 @@ components:
             - http://apilot/schemas/WorkbenchBYOKStatus.json
           format: uri
           readOnly: true
+          type: string
+        config_version:
+          description: Opaque configuration version. Echo it when approving an assistant run.
           type: string
         endpoint:
           type: string

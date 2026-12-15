@@ -31,6 +31,12 @@ const (
 var pages = [...]string{"Now", "任务", "连接", "定时任务", "用量"}
 
 type mockup struct {
+	liveAssistantRun     *liveAssistantRun
+	visibleLiveAssistant assistantEntry
+	assistantTaskID      string
+	globalAssistant      liveAssistantThread
+	assistantPrompt      assistantPromptEditor
+
 	delegation              delegationWorkspace
 	devDelegation           *devDelegationScenario
 	mockTaskPanelNavigation bool
@@ -531,6 +537,17 @@ func (m *mockup) capture(dir string) error {
 }
 
 func (m *mockup) view(c *ui.Context) {
+	m.visibleLiveAssistant = assistantEntry{}
+	defer func() {
+		if active := m.liveAssistantRun; active != nil && active.entry != m.visibleLiveAssistant {
+			m.stopLiveAssistant()
+		}
+		d := &m.delegation
+		if !d.settingsOpen && d.settingsAssistantEntry.thread != nil && d.settingsAssistantEntry != m.visibleLiveAssistant {
+			d.settingsAssistantEntry = assistantEntry{}
+		}
+	}()
+
 	if m.returnRelatedPending {
 		m.returnRelatedPending = false
 		m.returnToRelatedSource()
@@ -613,7 +630,9 @@ func (m *mockup) view(c *ui.Context) {
 	m.dispatchKeyboard(c, commands)
 	m.commandPalette(c.Key("command-palette"), commands)
 	m.assistantDialog(c.Key("assistant-dialog"))
-	m.providerDialog(c.Key("provider-dialog"))
+	if !m.delegation.settingsInPreferences {
+		m.providerDialog(c.Key("provider-dialog"))
+	}
 	m.connectorDialog(c.Key("connector-dialog"))
 	m.syncLogDialog(c.Key("sync-log-dialog"))
 	m.newTaskDialog(c.Key("new-task-dialog"))
@@ -1455,6 +1474,10 @@ func connectionField(c *ui.Context, icon, label, value string) {
 }
 
 func (m *mockup) openAssistant() {
+	if m.liveAssistantEnabled() {
+		m.openLiveAssistantDialog("")
+		return
+	}
 	if m.adaptiveLayout() {
 		m.assistantContext = m.currentTaskIndex()
 		m.assistantScroll = ui.ScrollState{}
@@ -1478,14 +1501,24 @@ func (m *mockup) openAssistant() {
 	m.assistant.Show()
 }
 
+func (m *mockup) openLiveAssistantDialog(taskID string) {
+	if !m.assistantOpen || m.assistantTaskID != taskID {
+		m.stopLiveAssistant()
+	}
+	m.assistantTaskID = taskID
+	m.assistantOpen, m.assistantNeedsFocus = true, true
+	m.invalidateLiveWindow()
+}
+
 type assistantTurn struct {
 	question, reply string
 }
 
 type assistantThread struct {
-	draft  string
-	turns  []assistantTurn
-	scroll ui.ScrollState
+	live, dialogLive     liveAssistantThread
+	draft                string
+	turns                []assistantTurn
+	scroll, dialogScroll ui.ScrollState
 }
 
 func (m *mockup) assistantThread() *assistantThread {
@@ -1560,6 +1593,11 @@ func (m *mockup) assistantView(c *ui.Context) {
 }
 
 func (m *mockup) taskAssistantComposer(c *ui.Context, object *sourceObject, thread *assistantThread, inline bool) {
+	if m.liveAssistantEnabled() {
+		m.liveAssistantComposer(c, taskAssistantEntry(object, thread, !inline), &thread.scroll, m.layout.focusAssistant)
+		m.layout.focusAssistant = false
+		return
+	}
 	if m.live != nil {
 		return
 	}

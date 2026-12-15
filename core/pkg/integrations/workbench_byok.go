@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
 	"sync"
 	"time"
 )
@@ -75,7 +77,15 @@ func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {
 	}
 }
 
-func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage, sending func(bool)) (workbenchBYOKCompletion, error) {
+func RunWorkbenchAssistant(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, audit func(string, string, []string)) (string, error) {
+	if approved.Check != nil && !approved.Check(ctx) {
+		return "", BYOKEgressDenied
+	}
+	completion, err := requestWorkbenchBYOK(ctx, transport, target, credential, approved.Messages, approved.Sending, true, audit)
+	return completion.text, err
+}
+
+func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage, sending func(bool), assistant bool, assistantAudit func(string, string, []string)) (workbenchBYOKCompletion, error) {
 	var empty workbenchBYOKCompletion
 	if target.base.Host == "" {
 		return empty, BYOKEgressDenied
@@ -89,6 +99,9 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	}
 	settings := target.settings
 	bodyFields := map[string]any{"model": settings.Model, "messages": approved, "stream": true, settings.TokenLimitField: 256}
+	if assistant {
+		bodyFields[settings.TokenLimitField] = 1024
+	}
 	if settings.Provider == "deepseek" && target.base.Host == "api.deepseek.com" {
 		bodyFields["reasoning_effort"] = "none"
 	}
@@ -103,7 +116,7 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	if sending != nil {
+	if sending != nil || assistantAudit != nil {
 		// Trace is invoked on a transport goroutine in some HTTP versions.
 		// Serialize completion with that callback so a late event cannot
 		// leave the UI displaying an already completed request.
@@ -115,7 +128,13 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 				defer mu.Unlock()
 				if !ended && !started && info.Err == nil {
 					started = true
-					sending(true)
+					if assistantAudit != nil {
+						fields := slices.Sorted(maps.Keys(bodyFields))
+						assistantAudit(settings.Provider, target.base.Hostname(), append(fields, "messages[].role", "messages[].content"))
+					}
+					if sending != nil {
+						sending(true)
+					}
 				}
 			},
 		}))
@@ -123,10 +142,13 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 			mu.Lock()
 			defer mu.Unlock()
 			ended = true
-			if started {
+			if started && sending != nil {
 				sending(false)
 			}
 		}()
+	}
+	if err := ctx.Err(); err != nil {
+		return empty, err
 	}
 	res, err := client.Do(req)
 	if err != nil {
@@ -146,6 +168,9 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	body, err := io.ReadAll(io.LimitReader(res.Body, workbenchBYOKMaxResponse+1))
 	if err != nil || len(body) > workbenchBYOKMaxResponse {
 		return empty, BYOKInvalidResponse
+	}
+	if assistant {
+		return parseWorkbenchBYOKStreamWithStop(body, true)
 	}
 	return parseWorkbenchBYOKStream(body)
 }

@@ -47,3 +47,33 @@ func TestWorkbenchBYOKCompletionStream(t *testing.T) {
 		})
 	}
 }
+
+func TestWorkbenchAssistantStream(t *testing.T) {
+	const delta = `data: {"choices":[{"delta":{"content":"你好"},"finish_reason":"stop"}]}` + "\n\n"
+	const usage = `data: {"choices":[],"usage":{"completion_tokens":2}}` + "\n\n"
+	for _, tc := range []struct {
+		name, body string
+		ok         bool
+	}{
+		{"stop only", delta, true},
+		{"stop and usage", delta + usage, true},
+		{"stop and done", delta + "data: [DONE]\n\n", true},
+		{"stop frame truncated", strings.TrimSuffix(delta, "\n"), false},
+		{"usage frame truncated", delta + strings.TrimSuffix(usage, "\n"), false},
+		{"missing stop", strings.Replace(delta, `"stop"`, "null", 1), false},
+		{"tools", strings.Replace(delta, `"content":`, `"function_call":{"name":"fixture"},"content":`, 1), false},
+		{"provider error", delta + "event: error\n\n", false},
+		{"invalid utf8", strings.Replace(delta, "你好", "\xff", 1), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseWorkbenchBYOKStreamWithStop([]byte(tc.body), true)
+			if tc.ok {
+				if err != nil || got.text != "你好" {
+					t.Fatalf("reply %q, error %v", got.text, err)
+				}
+			} else if err != BYOKInvalidResponse || got.text != "" {
+				t.Fatalf("unexpected completion: %q %v", got.text, err)
+			}
+		})
+	}
+}

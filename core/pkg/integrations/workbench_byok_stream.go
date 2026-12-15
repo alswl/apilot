@@ -20,6 +20,10 @@ type workbenchBYOKStream struct {
 // parseWorkbenchBYOKStream checks the full bounded stream before Pi sees it.
 // A clean EOF alone is not proof that an OpenAI completion finished.
 func parseWorkbenchBYOKStream(body []byte) (workbenchBYOKCompletion, error) {
+	return parseWorkbenchBYOKStreamWithStop(body, false)
+}
+
+func parseWorkbenchBYOKStreamWithStop(body []byte, allowStopOnly bool) (workbenchBYOKCompletion, error) {
 	var empty workbenchBYOKCompletion
 	if len(body) > workbenchBYOKMaxResponse || !utf8.Valid(body) {
 		return empty, BYOKInvalidResponse
@@ -28,6 +32,7 @@ func parseWorkbenchBYOKStream(body []byte) (workbenchBYOKCompletion, error) {
 	var stream workbenchBYOKStream
 	var data []string
 	var event string
+	pendingFrame := false
 	for len(lines) != 0 {
 		line, rest, terminated := strings.Cut(lines, "\n")
 		if !terminated {
@@ -39,7 +44,11 @@ func parseWorkbenchBYOKStream(body []byte) (workbenchBYOKCompletion, error) {
 				return empty, BYOKInvalidResponse
 			}
 			data, event = data[:0], ""
+			pendingFrame = false
 			continue
+		}
+		if !strings.HasPrefix(line, ":") {
+			pendingFrame = true
 		}
 		field, value, _ := strings.Cut(line, ":")
 		value = strings.TrimPrefix(value, " ")
@@ -51,7 +60,7 @@ func parseWorkbenchBYOKStream(body []byte) (workbenchBYOKCompletion, error) {
 		}
 	}
 	text := strings.TrimSpace(stream.text.String())
-	if len(data) != 0 || event == "error" || !stream.done || text == "" {
+	if (allowStopOnly && pendingFrame) || len(data) != 0 || event == "error" || (!stream.done && !(allowStopOnly && stream.stopped)) || text == "" {
 		return empty, BYOKInvalidResponse
 	}
 	return workbenchBYOKCompletion{body: body, text: text}, nil

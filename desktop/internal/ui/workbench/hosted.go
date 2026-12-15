@@ -81,6 +81,7 @@ func (w *HostedWorkspace) Open() *mygo.Window {
 			}
 		})
 		m.startLiveEvents()
+		m.refreshDelegation()
 	}
 	m.win.Show()
 	m.win.Focus()
