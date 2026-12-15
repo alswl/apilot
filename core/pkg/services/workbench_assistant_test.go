@@ -53,6 +53,25 @@ func TestWorkbenchAssistantValidation(t *testing.T) {
 	}
 }
 
+func TestWorkbenchAssistantBuiltInSkills(t *testing.T) {
+	service := &Service{}
+	intent, err := service.prepareWorkbenchAssistant(common.WorkbenchBYOKRunInput{
+		Purpose: "assistant_chat", Messages: []common.AssistantMessage{{Role: "user", Content: "hi"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	system := intent.assistant.Messages[0].Content
+	for _, want := range []string{"# 角色", "# 技能剧本", "任务拆解", "代码评审"} {
+		if !strings.Contains(system, want) {
+			t.Fatalf("built-in skills prompt missing %q", want)
+		}
+	}
+	if strings.Contains(system, "Custom instructions") {
+		t.Fatal("empty settings should not add custom instructions")
+	}
+}
+
 func TestWorkbenchAssistantProjection(t *testing.T) {
 	encoded, fields := assistantTaskProjection(strings.Repeat("界", 1600)+"\n", "open", "fixture.md:2")
 	var got map[string]string

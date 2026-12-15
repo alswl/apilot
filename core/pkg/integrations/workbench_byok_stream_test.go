@@ -66,7 +66,7 @@ func TestWorkbenchAssistantStream(t *testing.T) {
 		{"invalid utf8", strings.Replace(delta, "你好", "\xff", 1), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := parseWorkbenchBYOKStreamWithStop([]byte(tc.body), true)
+			got, err := parseWorkbenchBYOKResponse([]byte(tc.body), true, false)
 			if tc.ok {
 				if err != nil || got.text != "你好" {
 					t.Fatalf("reply %q, error %v", got.text, err)

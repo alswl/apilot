@@ -19,15 +19,30 @@ import (
 
 const workbenchBYOKMaxResponse = 128 << 10
 
+// WorkbenchBYOKMaxToolResult bounds one serialized tool result in bytes.
+const WorkbenchBYOKMaxToolResult = 8 << 10
+
 type WorkbenchBYOKMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
+type WorkbenchBYOKTool struct {
+	Name        string
+	Description string
+	Parameters  json.RawMessage
+}
+
+// WorkbenchBYOKToolHandler executes one allowlisted tool call. It returns the
+// bounded JSON result and the field names disclosed to the provider.
+type WorkbenchBYOKToolHandler func(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, []string, error)
+
 type WorkbenchBYOKRequest struct {
-	Messages []WorkbenchBYOKMessage
-	Check    func(context.Context) bool
-	Sending  func(bool)
+	Messages    []WorkbenchBYOKMessage
+	Check       func(context.Context) bool
+	Sending     func(bool)
+	Tools       []WorkbenchBYOKTool
+	ToolHandler WorkbenchBYOKToolHandler
 }
 
 type WorkbenchBYOKError string
@@ -78,14 +93,11 @@ func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {
 }
 
 func RunWorkbenchAssistant(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, audit func(string, string, []string)) (string, error) {
-	if approved.Check != nil && !approved.Check(ctx) {
-		return "", BYOKEgressDenied
-	}
-	completion, err := requestWorkbenchBYOK(ctx, transport, target, credential, approved.Messages, approved.Sending, true, audit)
+	completion, err := requestWorkbenchBYOK(ctx, transport, target, credential, approved, true, audit)
 	return completion.text, err
 }
 
-func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved []WorkbenchBYOKMessage, sending func(bool), assistant bool, assistantAudit func(string, string, []string)) (workbenchBYOKCompletion, error) {
+func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, assistant bool, assistantAudit func(string, string, []string)) (workbenchBYOKCompletion, error) {
 	var empty workbenchBYOKCompletion
 	if target.base.Host == "" {
 		return empty, BYOKEgressDenied
@@ -98,25 +110,100 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	settings := target.settings
-	bodyFields := map[string]any{"model": settings.Model, "messages": approved, "stream": true, settings.TokenLimitField: 256}
+	maxTokens := 256
 	if assistant {
-		bodyFields[settings.TokenLimitField] = 1024
+		maxTokens = 1024
 	}
-	if settings.Provider == "deepseek" && target.base.Host == "api.deepseek.com" {
-		bodyFields["reasoning_effort"] = "none"
+	messages := make([]workbenchWireMessage, 0, len(approved.Messages)+8)
+	for _, message := range approved.Messages {
+		messages = append(messages, workbenchWireMessage{Role: message.Role, Content: message.Content})
 	}
+	var tools []workbenchWireTool
+	rounds := 1
+	if assistant && approved.ToolHandler != nil && len(approved.Tools) > 0 {
+		rounds = 4
+		for _, tool := range approved.Tools {
+			tools = append(tools, workbenchAssistantToolSchema(tool))
+		}
+	}
+	var disclosed []string
+	for round := 0; round < rounds; round++ {
+		if err := ctx.Err(); err != nil {
+			return empty, err
+		}
+		if assistant && approved.Check != nil && !approved.Check(ctx) {
+			return empty, BYOKEgressDenied
+		}
+		bodyFields := map[string]any{"model": settings.Model, "messages": messages, "stream": true, settings.TokenLimitField: maxTokens}
+		allowTools := len(tools) > 0 && round < rounds-1
+		if len(tools) > 0 {
+			bodyFields["tools"], bodyFields["tool_choice"] = tools, "none"
+			if allowTools {
+				bodyFields["tool_choice"] = "auto"
+			}
+		}
+		if settings.Provider == "deepseek" && target.base.Host == "api.deepseek.com" {
+			bodyFields["reasoning_effort"] = "none"
+		}
+		body, err := postWorkbenchBYOK(ctx, client, target, credential, bodyFields, approved.Sending, assistantAudit, disclosed)
+		if err != nil {
+			return empty, err
+		}
+		if !assistant {
+			return parseWorkbenchBYOKStream(body)
+		}
+		parsed, err := parseWorkbenchBYOKResponse(body, true, allowTools)
+		if err != nil {
+			return empty, err
+		}
+		if len(parsed.toolCalls) == 0 {
+			return parsed, nil
+		}
+		for _, call := range parsed.toolCalls {
+			if !workbenchAssistantToolAllowed(approved.Tools, call.Function.Name) {
+				return empty, BYOKInvalidResponse
+			}
+		}
+		if len(disclosed) == 0 {
+			disclosed = []string{"messages[].tool_calls", "messages[].tool_call_id"}
+		}
+		messages = append(messages, workbenchWireMessage{Role: "assistant", Content: parsed.text, ToolCalls: parsed.toolCalls})
+		for _, call := range parsed.toolCalls {
+			if err := ctx.Err(); err != nil {
+				return empty, err
+			}
+			result, fields, err := approved.ToolHandler(ctx, call.Function.Name, json.RawMessage(call.Function.Arguments))
+			if err != nil || len(result) > WorkbenchBYOKMaxToolResult || !json.Valid(result) {
+				result = json.RawMessage(`{"error":"tool_unavailable"}`)
+			} else {
+				for _, field := range fields {
+					if !slices.Contains(disclosed, field) {
+						disclosed = append(disclosed, field)
+					}
+				}
+			}
+			messages = append(messages, workbenchWireMessage{Role: "tool", Content: string(result), ToolCallID: call.ID})
+		}
+	}
+	return empty, BYOKInvalidResponse
+}
+
+// postWorkbenchBYOK performs one bounded upstream request. The trace fires the
+// audit and sending callbacks on the first successfully written request.
+func postWorkbenchBYOK(ctx context.Context, client http.Client, target WorkbenchBYOKTarget, credential string, bodyFields map[string]any, sending func(bool), audit func(string, string, []string), extra []string) ([]byte, error) {
+	settings := target.settings
 	payload, err := json.Marshal(bodyFields)
 	if err != nil {
-		return empty, BYOKEgressDenied
+		return nil, BYOKEgressDenied
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.base.String()+"/chat/completions", bytes.NewReader(payload))
 	if err != nil {
-		return empty, BYOKEgressDenied
+		return nil, BYOKEgressDenied
 	}
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	if sending != nil || assistantAudit != nil {
+	if sending != nil || audit != nil {
 		// Trace is invoked on a transport goroutine in some HTTP versions.
 		// Serialize completion with that callback so a late event cannot
 		// leave the UI displaying an already completed request.
@@ -128,9 +215,10 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 				defer mu.Unlock()
 				if !ended && !started && info.Err == nil {
 					started = true
-					if assistantAudit != nil {
+					if audit != nil {
 						fields := slices.Sorted(maps.Keys(bodyFields))
-						assistantAudit(settings.Provider, target.base.Hostname(), append(fields, "messages[].role", "messages[].content"))
+						fields = append(fields, "messages[].role", "messages[].content")
+						audit(settings.Provider, target.base.Hostname(), append(fields, extra...))
 					}
 					if sending != nil {
 						sending(true)
@@ -148,31 +236,28 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 		}()
 	}
 	if err := ctx.Err(); err != nil {
-		return empty, err
+		return nil, err
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return empty, BYOKProviderUnavailable
+		return nil, BYOKProviderUnavailable
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return empty, BYOKCredentialInvalid
+		return nil, BYOKCredentialInvalid
 	case http.StatusOK:
 		if media, _, err := mime.ParseMediaType(res.Header.Get("Content-Type")); err != nil || media != "text/event-stream" {
-			return empty, BYOKInvalidResponse
+			return nil, BYOKInvalidResponse
 		}
 	default:
-		return empty, BYOKProviderRejected
+		return nil, BYOKProviderRejected
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, workbenchBYOKMaxResponse+1))
 	if err != nil || len(body) > workbenchBYOKMaxResponse {
-		return empty, BYOKInvalidResponse
+		return nil, BYOKInvalidResponse
 	}
-	if assistant {
-		return parseWorkbenchBYOKStreamWithStop(body, true)
-	}
-	return parseWorkbenchBYOKStream(body)
+	return body, nil
 }
 
 func workbenchBYOKErrorCode(err error) WorkbenchBYOKError {
