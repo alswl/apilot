@@ -103,9 +103,11 @@ type WorkbenchGitHubDependencies struct {
 	// Credentials overrides runtime storage for fixtures.
 	Credentials       integrations.WorkbenchCredentialStore
 	LegacyCredentials integrations.WorkbenchCredentialStore
-	APIURL            string
-	AuthURL           string
-	Transport         http.RoundTripper
+	// LegacyFileHint selects the old file store during a pending import.
+	LegacyFileHint func() (bool, error)
+	APIURL         string
+	AuthURL        string
+	Transport      http.RoundTripper
 }
 
 // NewWithWorkbenchDependencies opens a service with optional GitHub adapters.
@@ -141,14 +143,14 @@ func NewWithWorkbenchBYOKDependencies(dir string, openStore func(string) (Store,
 	s.workbenchReader = s.readWorkbench
 	s.githubCredentials, s.githubBaseURL, s.githubTransport = github.Credentials, github.APIURL, github.Transport
 	if s.githubCredentials == nil {
-		s.githubCredentials = s.runtimeCredentials("github", github.LegacyCredentials)
+		s.githubCredentials = s.runtimeCredentials("github", github.LegacyCredentials, github.LegacyFileHint)
 	}
 	s.githubAuthBaseURL = github.AuthURL
 	s.githubAppClientID = GitHubAppClientID
 	s.githubAppSlug = GitHubAppSlug
 	s.byok.dependencies = byok
 	if s.byok.dependencies.Credentials == nil {
-		s.byok.dependencies.Credentials = s.runtimeCredentials("byok", byok.LegacyCredentials)
+		s.byok.dependencies.Credentials = s.runtimeCredentials("byok", byok.LegacyCredentials, nil)
 	}
 	s.githubRate = integrations.NewWorkbenchGitHubRate(4)
 	s.obsidianSync = options

@@ -74,6 +74,7 @@ func OpenService(dir string) (*services.Service, error) {
 }
 
 func openService(dir string, github services.WorkbenchGitHubDependencies) (*services.Service, error) {
+	github.LegacyFileHint = func() (bool, error) { return config.UseGitHubCredentialFiles(dir) }
 	settings, err := config.LoadObsidianSync(dir)
 	options := services.ObsidianSyncOptions{
 		ScanInterval: settings.ScanInterval, ScanTimeout: settings.ScanTimeout,

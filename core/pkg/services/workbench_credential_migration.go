@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/alswl/apilot/core/pkg/common"
-	"github.com/alswl/apilot/core/pkg/config"
 	"github.com/alswl/apilot/core/pkg/integrations"
 )
 
@@ -34,7 +33,7 @@ type migratingCredentials struct {
 	gate   chan struct{}
 }
 
-func (s *Service) runtimeCredentials(family string, legacy credentialReader) integrations.WorkbenchCredentialStore {
+func (s *Service) runtimeCredentials(family string, legacy credentialReader, legacyFileHint func() (bool, error)) integrations.WorkbenchCredentialStore {
 	runtime := integrations.NewWorkbenchRuntimeCredentialFiles(s.dir, family)
 	ledger, ok := s.store.(credentialImportLedger)
 	if !ok {
@@ -42,8 +41,8 @@ func (s *Service) runtimeCredentials(family string, legacy credentialReader) int
 	}
 	return &migratingCredentials{runtimeCredentialStore: runtime, ledger: ledger, family: family,
 		gate: make(chan struct{}, 1), legacy: func() (credentialReader, error) {
-			if family == "github" {
-				files, err := config.UseGitHubCredentialFiles(s.dir)
+			if legacyFileHint != nil {
+				files, err := legacyFileHint()
 				if err != nil {
 					return nil, err
 				}
