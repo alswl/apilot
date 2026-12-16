@@ -8,7 +8,7 @@ import sys
 
 
 RUBRIC = (Path(__file__).resolve().parents[1] /
-          ".agents/skills/workbench-ui-lint/references/checks.json")
+          ".agents/skills/apilot-workbench-ui-lint/references/checks.json")
 POINTS = {"pass": 1, "partial": 0.5, "fail": 0, "not_verified": 0, "not_applicable": 0}
 
 

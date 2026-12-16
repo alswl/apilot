@@ -122,12 +122,13 @@ func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
 	ui.ScrollBoth(c.Key("scroll")).Grow(1).MinHeight(0).MinWidth(0).FillWidth().TrackScroll(&m.taskBoardScroll).Children(func() {
 		ui.Row(c.Key("columns")).Width(taskBoardWidth).AlignItems(ui.Start).Gap(taskBoardColumnGap).Children(func() {
 			for i, state := range taskBoardStates {
-				ui.Column(c.Key(state)).Width(taskBoardColumnWidth).Shrink(0).Padding(8).Gap(8).
-					Radius(8).Background(c.Theme().Background).Children(func() {
+				components.BoardLane(c.Key(state)).Width(taskBoardColumnWidth).Shrink(0).Padding(8).Gap(8).Children(func() {
 					ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-						components.Heading(c.Key("state"), tr(workbenchStateLabel(state)))
+						mark, ink := taskStateMark(c.Theme(), state)
+						components.Symbol(c.Key("mark"), mark, ink).Size(13, 13)
+						components.DataText(c.Key("state"), tr(workbenchStateLabel(state))).FontWeight(600)
 						ui.Spacer(c).Grow(1)
-						components.Muted(c.Key("count"), strconv.Itoa(len(columns[i])))
+						ui.Text(c.Key("count"), strconv.Itoa(len(columns[i]))).FontSize(12).Padding(2, 6).Radius(10).Background(c.Theme().Surface).TextColor(c.Theme().TextMuted)
 					})
 					for _, row := range columns[i] {
 						m.taskBoardCard(c.Key(m.objects[row].ID), row)
@@ -160,29 +161,24 @@ func (m *mockup) taskBoardCard(c *ui.Context, index int) {
 	selected := task.ID == m.taskSelection
 	theme := c.Theme()
 	card := ui.ButtonBase(c).Label(label).Tooltip(label).FillWidth().MinWidth(0).Padding(10).
-		Radius(6).Border(1, theme.Border).Selected(selected).Justify(ui.Start)
-	background := theme.Surface
-	if selected {
-		background = theme.Selection
-	} else if card.Hovered() {
-		background = theme.SurfaceHover
-	}
-	card.Background(background).Children(func() {
+		Justify(ui.Start)
+	secondary := components.BoardCard(c, card, selected)
+	card.Children(func() {
 		ui.Column(c).FillWidth().MinWidth(0).Gap(4).Children(func() {
 			if projectView {
-				components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).FillWidth().MinWidth(0)
+				m.viewCardSource(c.Key("source"), task, source, secondary)
 				components.DataText(c.Key("title"), title).TextColor(theme.Text).FontWeight(600).FillWidth().MinWidth(0)
 			} else {
 				components.DataText(c.Key("title"), title).TextColor(theme.Text).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0)
-				components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).SingleLine().Ellipsis("…").MinWidth(0)
+				components.DataText(c.Key("source"), source).TextColor(secondary).SingleLine().Ellipsis("…").MinWidth(0)
 			}
 			if priority != "" || due != "" {
 				ui.Row(c.Key("fields")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 					if priority != "" {
-						components.Muted(c.Key("priority"), tr("优先级")+" "+taskPriorityLabel(priority))
+						ui.Text(c.Key("priority"), tr("优先级")+" "+taskPriorityLabel(priority)).FontSize(12).TextColor(secondary)
 					}
 					if due != "" {
-						components.Muted(c.Key("due"), tr(due))
+						ui.Text(c.Key("due"), tr(due)).FontSize(12).TextColor(secondary)
 					}
 				})
 			}
@@ -225,4 +221,30 @@ func (m *mockup) taskBoardScrollButtons(c *ui.Context, width float32) {
 		scroll.X = min(scroll.MaxX, scroll.X+step)
 		c.Invalidate()
 	}
+}
+
+func taskStateMark(t *ui.Theme, state string) (string, ui.Color) {
+	switch state {
+	case "done":
+		return "checkmark.circle.fill", t.Success
+	case "in_progress":
+		return "circle.lefthalf.filled", t.Accent
+	case "cancelled":
+		return "minus.circle", t.TextMuted
+	case "unknown":
+		return "questionmark.circle", t.TextMuted
+	default:
+		return "circle", t.TextMuted
+	}
+}
+
+func (m *mockup) viewCardSource(c *ui.Context, task sourceObject, source string, ink ui.Color) {
+	ui.Row(c).FillWidth().MinWidth(0).Gap(5).AlignItems(ui.Center).Children(func() {
+		kind := task.Kind
+		if scope := m.taskConnection(task); scope != nil {
+			kind = scope.SourceKind
+		}
+		connectorLogo(c.Key("logo"), kind, 15)
+		components.DataText(c.Key("name"), source).FontSize(12).TextColor(ink).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(source)
+	})
 }

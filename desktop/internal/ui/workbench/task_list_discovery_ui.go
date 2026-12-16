@@ -10,8 +10,6 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	lobetheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
@@ -57,9 +55,7 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 				options[i] = fmt.Sprintf("%s %d", options[i], counts[i])
 			}
 		}
-		if action.Segmented(c.Key("state"), &selected, options[:], action.SegmentedProps{
-			Variant: action.SegmentedOutlined, Size: lobetheme.Small,
-		}).Label(tr("状态")).Shrink(0).Changed() {
+		if components.SegmentedChoice(c.Key("state"), tr("状态"), options[:], &selected) {
 			q.state = states[selected]
 		}
 		ui.Spacer(c.Key("space")).Grow(1)
@@ -71,7 +67,7 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 			}
 			source = fmt.Sprintf(tr("来源：%s"), source)
 		}
-		ui.MenuButton(c.Key("source"), source, func(menu *ui.Menu) {
+		components.FilterButton(c.Key("source"), "tray.2", source, q.sourceID != "").Menu(func(menu *ui.Menu) {
 			if menu.Item(tr("全部来源")).Checked(q.sourceID == "").Chosen() {
 				q.sourceID = ""
 			}
@@ -81,8 +77,8 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 				}
 			}
 		})
-		m.taskListFacet(c.Key("label"), tr("标签"), &q.label, m.taskListLabelOptions())
-		m.taskListFacet(c.Key("assignee"), tr("经办人"), &q.assignee, m.taskListAssigneeOptions())
+		m.taskListFacet(c.Key("label"), "tag", tr("标签"), &q.label, m.taskListLabelOptions())
+		m.taskListFacet(c.Key("assignee"), "person", tr("经办人"), &q.assignee, m.taskListAssigneeOptions())
 		m.taskListSortMenu(c.Key("sort"))
 		if q.filtered() && ui.Button(c.Key("clear"), tr("清除全部")).Clicked() {
 			q.clearFilters()
@@ -109,12 +105,12 @@ func (m *mockup) taskListStatusCounts() ([3]int, bool) {
 	return counts, true
 }
 
-func (m *mockup) taskListFacet(c *ui.Context, title string, selected *string, options []string) {
+func (m *mockup) taskListFacet(c *ui.Context, icon, title string, selected *string, options []string) {
 	label := title
 	if *selected != "" {
 		label += " · " + *selected
 	}
-	ui.MenuButton(c, label, func(menu *ui.Menu) {
+	components.FilterButton(c, icon, label, *selected != "").Menu(func(menu *ui.Menu) {
 		if menu.Item(tr("任意值")).Checked(*selected == "").Chosen() {
 			*selected = ""
 		}
@@ -146,7 +142,7 @@ func (m *mockup) taskListSortMenu(c *ui.Context) {
 	if overridden {
 		label = m.taskListSortLabel(result)
 	}
-	ui.MenuButton(c, label, func(menu *ui.Menu) {
+	components.FilterButton(c, "arrow.up.arrow.down", label, false).Menu(func(menu *ui.Menu) {
 		for _, column := range taskColumns {
 			if !column.Sortable || !m.taskColumnAvailable(column.ID) || taskListSortFields[column.ID] == "" {
 				continue

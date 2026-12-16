@@ -402,17 +402,18 @@ func (m *mockup) nowLibrary(c *ui.Context) {
 
 func (m *mockup) nowSidebarLink(c *ui.Context, title, icon string, active bool) bool {
 	button := ui.ButtonBase(c).Label(title).Tooltip(title).Grow(1).MinWidth(0).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
-	color := c.Theme().Text
+	components.SelectionFeedback(c, button, active)
+	color := c.Theme().TextMuted
 	if active {
-		button.Selected(true).Background(c.Theme().Selection)
 		color = c.Theme().Accent
-	} else if button.Hovered() {
-		button.Background(c.Theme().SurfaceHover)
 	}
 	button.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			components.Symbol(c, icon, c.Theme().TextMuted)
-			components.DataText(c, title).TextColor(color).SingleLine().Ellipsis("…").MinWidth(0)
+			components.Symbol(c, icon, color)
+			label := components.DataText(c, title).TextColor(c.Theme().Text).SingleLine().Ellipsis("…").MinWidth(0)
+			if active {
+				label.FontWeight(600)
+			}
 		})
 	})
 	return button.Clicked()

@@ -83,11 +83,7 @@ func (m *mockup) storedConversationRow(c *ui.Context, group *storedConversationC
 			label = fmt.Sprintf(tr("打开会话：%s"), title)
 		}
 		button := ui.ButtonBase(c.Key("select")).Label(label).Tooltip(title).MinWidth(0).Grow(1).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
-		if selected {
-			button.Selected(true).Background(c.Theme().Selection)
-		} else if button.Hovered() {
-			button.Background(c.Theme().SurfaceHover)
-		}
+		components.SelectionFeedback(c, button, selected)
 		button.Children(func() {
 			components.DataText(c, title).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 		})

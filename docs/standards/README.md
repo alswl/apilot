@@ -25,9 +25,9 @@ Only the domain modeling principles from the information-page guide apply; Ant D
 
 ## Product design and user documentation
 
-Use the [Apilot macOS UI standard](apilot-macos-ui.md) for workbench structure, typography, colors, component states and design review. It applies the pinned macOS guide to the local app.
+Use the [Apilot macOS UI standard](apilot-macos-ui.md) for workbench structure, typography, colors, component states and design review. It applies the pinned macOS guide to the local app. The project-owned [Soft Color guide](guides/apilot-home-soft-color.md) records the approved v9 A task home styling and visual regression cases.
 
-For workbench changes, follow the [workbench design skill](../../.agents/skills/workbench-ui-design/SKILL.md) and run `make check-workbench`. CI checks fixture references, launch examples, literal translations, icon labels, keybinding profiles and the framework's empty-state guidance. Use [the manual UI lint skill](../../.agents/skills/workbench-ui-lint/SKILL.md) for a scored desktop review.
+For workbench changes, follow the [workbench design skill](../../.agents/skills/apilot-workbench-ui-design/SKILL.md) and run `make check-workbench`. CI checks fixture references, launch examples, literal translations, icon labels, keybinding profiles and the framework's empty-state guidance. Use [the manual UI lint skill](../../.agents/skills/apilot-workbench-ui-lint/SKILL.md) for a scored desktop review.
 
 For user-facing instructions, follow the [software user manual guide](guides/software-user-manual-guide.md) or its [Chinese edition](guides/software-user-manual-guide.zh-CN.md), imported from the same guides commit.
 

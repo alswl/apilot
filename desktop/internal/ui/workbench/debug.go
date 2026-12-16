@@ -6,11 +6,7 @@ import (
 )
 
 func (m *mockup) debugPane(c *ui.Context) {
-	button := ui.ButtonBase(c.Key("anchor")).Label(tr("原型调试")).Tooltip(tr("原型调试")).Size(32, 30).Radius(6).Center()
-	if m.debugOpen || button.Hovered() {
-		button.Background(c.Theme().SurfaceHover)
-	}
-	button.Children(func() { components.Symbol(c, "slider.horizontal.3", c.Theme().Text) })
+	button := components.IconToggle(c.Key("anchor"), "slider.horizontal.3", tr("原型调试"), m.debugOpen)
 	if button.Clicked() {
 		m.debugOpen = !m.debugOpen
 	}

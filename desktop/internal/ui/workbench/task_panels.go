@@ -54,11 +54,7 @@ func (m *mockup) taskPanelSidebar(c *ui.Context) {
 		selected := m.page == tasksPage && m.tasksPanel == panel.id
 		entry := ui.ButtonBase(c.Key(string(panel.id))).Label(panel.label).
 			FillWidth().Height(30).Radius(6).Justify(ui.Start).Padding(8).Selected(selected)
-		if selected {
-			entry.Background(theme.Selection)
-		} else if entry.Hovered() {
-			entry.Background(theme.SurfaceHover)
-		}
+		components.SelectionFeedback(c, entry, selected)
 		entry.Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Width(16)

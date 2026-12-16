@@ -22,12 +22,14 @@ func IconToggle(c *ui.Context, icon, label string, selected bool) ui.Element {
 func iconControl(c *ui.Context, icon, label string, selected, disabled bool) ui.Element {
 	button := ui.ButtonBase(c).Label(label).Tooltip(label).Size(32, 30).Radius(6).Center().Disabled(disabled)
 
-	if selected {
-		button.Selected(true).Background(c.Theme().Selection)
-	} else if button.Hovered() && !disabled {
-		button.Background(c.Theme().SurfaceHover)
+	ink := c.Theme().Text
+	if !disabled {
+		SelectionFeedback(c, button, selected)
 	}
-	button.Children(func() { Symbol(c, icon, c.Theme().Text) })
+	if selected {
+		ink = c.Theme().Accent
+	}
+	button.Children(func() { Symbol(c, icon, ink) })
 	return button
 }
 

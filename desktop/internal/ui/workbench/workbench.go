@@ -662,7 +662,7 @@ func (m *mockup) view(c *ui.Context) {
 func (m *mockup) sidebar(c *ui.Context) {
 	t := c.Theme()
 	ui.Scroll(c).Width(sidebarWidth).Shrink(0).FillHeight().
-		Background(t.Background).Children(func() {
+		Background(components.SidebarSurface(t)).Children(func() {
 		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
 			for i, key := range pages {
 				if i == nowPage && m.adaptiveLayout() {
@@ -680,12 +680,10 @@ func (m *mockup) sidebar(c *ui.Context) {
 					}
 				}
 				selected := m.page == i && !(i == tasksPage && (m.hosted || m.mockTaskPanelNavigation))
+				components.SelectionFeedback(c, entry, selected)
 				color := t.TextMuted
 				if selected {
-					entry.Background(t.Selection)
 					color = t.Accent
-				} else if entry.Hovered() {
-					entry.Background(t.SurfaceHover)
 				}
 				entry.Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -1061,11 +1059,7 @@ func (m *mockup) sourceLogoFilters(c *ui.Context) {
 				name := tr(connection.Name)
 				selected := m.sourceFilter == connection.Name && (m.sourceFilterID == "" || m.sourceFilterID == connection.ID)
 				button := ui.ButtonBase(c.Key(connection.ID)).Label(name).Tooltip(name).Size(32, 30).Radius(6).Center().Selected(selected)
-				if selected {
-					button.Background(c.Theme().Selection)
-				} else if button.Hovered() {
-					button.Background(c.Theme().SurfaceHover)
-				}
+				components.SelectionFeedback(c, button, selected)
 				button.Children(func() {
 					opacity := float32(0.45)
 					if all || selected {

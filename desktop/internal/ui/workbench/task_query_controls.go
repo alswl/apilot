@@ -316,27 +316,27 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				}
 			}
 			if lookup := taskQueryLookupSummary(view); lookup != "" {
-				if ui.Button(c.Key("lookup-summary"), lookup+" ×").Tooltip(tr("清除 Issue 查找") + " · " + lookup).Clicked() {
+				if components.FilterButton(c.Key("lookup-summary"), "", lookup+" ×", true).Tooltip(tr("清除 Issue 查找") + " · " + lookup).Clicked() {
 					view.clearGitHubLookup()
 					m.changeTaskQuery(view)
 				}
 			}
 			for i, chip := range view.Chips {
-				if ui.Button(c.Key(fmt.Sprintf("chip-%d", i)), chip.Label+" ×").Tooltip(tr("移除条件") + " · " + chip.Label).Clicked() {
+				if components.FilterButton(c.Key(fmt.Sprintf("chip-%d", i)), "", chip.Label+" ×", true).Tooltip(tr("移除条件") + " · " + chip.Label).Clicked() {
 					view.removeCondition(i)
 					m.changeTaskQuery(view)
 					break
 				}
 			}
-			if m.sourceFilter != "全部来源" && ui.Button(c.Key("source"), tr(m.sourceFilter)+" ×").Clicked() {
+			if m.sourceFilter != "全部来源" && components.FilterButton(c.Key("source"), "", tr(m.sourceFilter)+" ×", true).Clicked() {
 				m.sourceFilter, m.sourceFilterID = "全部来源", ""
 				q.page = 0
 			}
-			if m.statusFilter != "全部状态" && ui.Button(c.Key("status"), tr(m.statusFilter)+" ×").Clicked() {
+			if m.statusFilter != "全部状态" && components.FilterButton(c.Key("status"), "", tr(m.statusFilter)+" ×", true).Clicked() {
 				m.statusFilter = "全部状态"
 				q.page = 0
 			}
-			if m.taskWatchOnly && ui.Button(c.Key("watch"), tr("关注中")+" ×").Clicked() {
+			if m.taskWatchOnly && components.FilterButton(c.Key("watch"), "", tr("关注中")+" ×", true).Clicked() {
 				m.taskWatchOnly = false
 				q.page = 0
 			}
@@ -812,7 +812,7 @@ func (m *mockup) projectQueryCount(c *ui.Context, view taskQueryView) {
 
 func (m *mockup) projectQuerySettings(c *ui.Context, view taskQueryView, advanced func(*ui.Context)) {
 	q := &m.customQuery
-	button := ui.Button(c.Key("open"), tr("视图设置")).Shrink(0).Selected(q.viewOpen)
+	button := components.SoftButton(c.Key("open"), "slider.horizontal.3", tr("视图设置"), q.viewOpen).Shrink(0)
 	if q.returnFocus == "settings" || (!q.viewOpen && q.returnFocus != "") {
 		button.Focus()
 		q.returnFocus = ""

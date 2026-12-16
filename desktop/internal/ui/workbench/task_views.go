@@ -3,6 +3,7 @@ package workbench
 import (
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/alswl/apilot/core/pkg/common"
@@ -555,6 +556,18 @@ func (m *mockup) visibleColumns() ([]ui.TableColumn, []int) {
 				column.Width = width
 			}
 		}
+		if m.usesProjectView() {
+			switch column.ID {
+			case "status":
+				column.Width = max(column.Width, 116)
+			case "due":
+				column.Width = max(column.Width, 132)
+			case "source":
+				if m.layout.listWidth >= 800 {
+					column.Width = 190
+				}
+			}
+		}
 		if m.usesTaskListDiscovery() && column.ID == "source" {
 			column.Width = 136
 		}
@@ -593,6 +606,40 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 			ID: o.ID, Title: m.taskListTitle(o), Cells: cellsAt(m.taskValues(o), indexes), Icons: cellsAt(icons, indexes),
 			Leading: func(c *ui.Context) { m.taskStatusCheckbox(c, o) },
 			RenderCell: func(c *ui.Context, column string) bool {
+				if m.usesProjectView() {
+					switch column {
+					case "source":
+						if m.layout.listWidth >= 800 {
+							source := taskListScopeLabelForIssue(o, "", m.sourceText(m.connectionName(o.ConnectionID)))
+							m.viewCardSource(c, o, source, c.Theme().Text)
+							return true
+						}
+					case "title":
+						components.DataText(c, m.taskListTitle(o)).FontWeight(600).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(m.taskListTitle(o))
+						return true
+					case "labels":
+						labels := taskLabelValues(o)
+						if len(labels) > 0 {
+							components.CategoryTag(c.Key("tag"), labels[0], labels[0]).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(strings.Join(labels, ", "))
+							if len(labels) > 1 {
+								ui.Text(c.Key("more"), "+"+strconv.Itoa(len(labels)-1)).FontSize(12).Shrink(0).Tooltip(strings.Join(labels[1:], ", "))
+							}
+							return true
+						}
+					case "status":
+						mark, ink := taskStateMark(c.Theme(), o.State)
+						if o.State == "" {
+							mark, ink = taskStateMark(c.Theme(), m.mockProjectBoardState(o))
+						}
+						label := m.taskStateLabel(o)
+						if label == tr("等待验收") {
+							mark, ink = "clock.fill", c.Theme().Warning
+						}
+						components.Symbol(c.Key("mark"), mark, ink).Size(13, 13)
+						components.DataText(c.Key("text"), label).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(label)
+						return true
+					}
+				}
 				if column != "source" || discovery {
 					return false
 				}
@@ -602,7 +649,7 @@ func (m *mockup) taskTables(c *ui.Context, rows []int) {
 				}
 				label := m.taskSourceDescription(o)
 				ui.Box(c).Label(label).Tooltip(label).Children(func() {
-					connectorMark(c, kind, 16, c.Theme().TextMuted)
+					connectorLogo(c, kind, 16)
 				})
 				return true
 			},

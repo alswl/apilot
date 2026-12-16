@@ -67,9 +67,7 @@ func (m *mockup) workspaceBreadcrumb(c *ui.Context) {
 
 func breadcrumbButton(c *ui.Context, title, label string) bool {
 	button := ui.ButtonBase(c).Label(label).Tooltip(label).MinHeight(28).Padding(2, 4).Radius(4)
-	if button.Hovered() {
-		button.Background(c.Theme().SurfaceHover)
-	}
+	components.SelectionFeedback(c, button, false)
 	button.Children(func() { components.DataText(c, title).SingleLine().FontWeight(600) })
 	return button.Clicked()
 }
