@@ -31,7 +31,7 @@ func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	result := m.taskQueryDisplayResult(view)
 	if result == nil {
-		if q.diagnostic != "" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
+		if q.diagnostic != "" && components.Action(c.Key("retry"), tr("重试")).Clicked() {
 			m.invalidateTaskQuery()
 		}
 		return
@@ -49,7 +49,7 @@ func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 			}
 			if m.taskBoard {
 				m.customQueryBoard(c.Key("board"), result, display, view)
-				if len(result.Items) < result.SliceTotal && ui.Button(c.Key("more"), tr("加载更多")).Disabled(q.loading).Clicked() {
+				if len(result.Items) < result.SliceTotal && components.Action(c.Key("more"), tr("加载更多")).Disabled(q.loading).Clicked() {
 					q.page++
 					q.immediate = true
 				}

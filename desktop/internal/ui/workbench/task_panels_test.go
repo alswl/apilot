@@ -277,12 +277,11 @@ func TestMockTasksPanelSidebar(t *testing.T) {
 	englishUI.Store(false)
 	preview.SetSize(680, 580)
 	click(t, preview, "收起侧边栏")
-	view, found = preview.Find("视图")
-	if !m.layout.sidebarHidden || !found || view.Y <= 50 {
-		t.Fatal("the task toolbar should offer View when the sidebar is hidden")
+	if !m.layout.sidebarHidden || preview.HasText("视图") || preview.HasText("列表") {
+		t.Fatal("collapsed sidebar must not duplicate List and View in the toolbar")
 	}
-	click(t, preview, "视图", "显示侧边栏", "列表")
+	click(t, preview, "显示侧边栏", "视图", "列表")
 	if m.layout.sidebarHidden || m.tasksPanel != tasksListPanel || m.search != "temporary query" {
-		t.Fatal("switching from the compact toolbar should preserve the List session")
+		t.Fatal("restoring the sidebar should preserve the List session")
 	}
 }

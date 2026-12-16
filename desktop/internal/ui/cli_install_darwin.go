@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,7 +75,7 @@ func newCLISettings() *cliSettings {
 
 func (panel *cliSettings) view(c *ui.Context) {
 	pathCommand := `export PATH="$HOME/.local/bin:$PATH"`
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Children(func() {
 		ui.Column(c).FillWidth().Gap(14).Children(func() {
 			ui.Text(c, tr("installCommandLineTool")).Bold().FontSize(17)
 			ui.Text(c, tr("manageTasksFromATerminalOrAgent")).Wrap().TextColor(c.Theme().TextMuted)
@@ -90,10 +91,10 @@ func (panel *cliSettings) view(c *ui.Context) {
 		})
 	})
 	ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c, tr("copyPath")).Clicked() {
+		if components.Action(c, tr("copyPath")).Clicked() {
 			mygo.Clipboard.WriteText(pathCommand)
 		}
-		if ui.PrimaryButton(c, tr("installCli")).Disabled(!panel.installed || panel.sourceErr != nil).Clicked() {
+		if components.Confirm(c, tr("installCli")).Disabled(!panel.installed || panel.sourceErr != nil).Clicked() {
 			if err := installCLI(panel.source, panel.target); err != nil {
 				panel.message = err.Error()
 			} else {

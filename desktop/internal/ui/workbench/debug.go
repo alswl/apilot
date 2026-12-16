@@ -12,23 +12,23 @@ func (m *mockup) debugPane(c *ui.Context) {
 	}
 	ui.Popover(c.Key("pane"), button, &m.debugOpen, func() {
 		components.ApplyTheme(c)
-		ui.Column(c).Width(290).Padding(12).Gap(10).Children(func() {
+		components.PopupBody(c).Width(360).Children(func() {
 			ui.Text(c, tr("原型调试")).Bold()
 			ui.Checkbox(c.Key("tags"), &m.showChangeTags, tr("显示 ChangeTag"))
-			if ui.Button(c.Key("gallery"), tr("打开组件预览")).Clicked() {
+			if components.Action(c.Key("gallery"), tr("打开组件预览")).Clicked() {
 				m.debugOpen = false
 				m.gallery.show()
 			}
 			ui.Divider(c)
 			ui.Text(c, tr("AI 场景")).FontSize(12)
-			if ui.Tabs(c.Key("now"), &m.variant, tr("已加载"), tr("空结果"), tr("来源过期")).Changed() {
+			if components.SegmentedChoice(c.Key("now"), tr("AI 场景"), []string{tr("已加载"), tr("空结果"), tr("来源过期")}, &m.variant) {
 				m.page, m.inspector = nowPage, false
 				if m.variant == 2 {
 					m.connectionsData[1].Status = "连接断开"
 				}
 			}
 			ui.Text(c, tr("回写场景")).FontSize(12)
-			if ui.Tabs(c.Key("sync"), &m.state, tr("冲突"), tr("待回写"), tr("已确认"), tr("待核对")).Changed() {
+			if components.SegmentedChoice(c.Key("sync"), tr("回写场景"), []string{tr("冲突"), tr("待回写"), tr("已确认"), tr("待核对")}, &m.state) {
 				m.writeGeneration++
 				m.editingDue = false
 				m.mutation = loadFixture().Mutation
@@ -42,7 +42,7 @@ func (m *mockup) debugPane(c *ui.Context) {
 				m.debugOpen = false
 			}
 			ui.Divider(c)
-			if ui.Button(c.Key("advance"), tr("模拟来源验收通过")).Disabled(m.objects[0].NativeFields["status"] == "已完成").Clicked() {
+			if components.Action(c.Key("advance"), tr("模拟来源验收通过")).Disabled(m.objects[0].NativeFields["status"] == "已完成").Clicked() {
 				m.completeAcceptance()
 			}
 		})

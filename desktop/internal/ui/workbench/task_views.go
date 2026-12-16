@@ -238,7 +238,7 @@ func (m *mockup) removeTaskViewSession(id string) {
 }
 
 func (m *mockup) taskViewBar(c *ui.Context) {
-	showPanelSelector := !(m.hosted || m.mockTaskPanelNavigation) || m.layout.sidebarHidden
+	showPanelSelector := !(m.hosted || m.mockTaskPanelNavigation)
 	if !showPanelSelector && m.tasksPanel != tasksViewPanel {
 		return
 	}
@@ -460,7 +460,7 @@ func (m *mockup) openSaveTaskView() {
 
 func (m *mockup) savedTaskViewDialog(c *ui.Context) {
 	ui.Modal(c, &m.saveTaskViewOpen, func() {
-		ui.Column(c).Width(380).Gap(12).Children(func() {
+		components.DialogBody(c, 380).Children(func() {
 			components.Title(c, tr("保存视图"))
 			input := ui.TextInput(c.Key("name"), &m.taskViewName).Label(tr("视图名称")).Placeholder(tr("视图名称")).AutoFocus()
 			name := strings.TrimSpace(m.taskViewName)
@@ -469,7 +469,7 @@ func (m *mockup) savedTaskViewDialog(c *ui.Context) {
 			if query != nil && query.usesCore() {
 				canSave = canSave && m.customQuery.valid && m.customQuery.result != nil
 			}
-			if (input.Submitted() || ui.PrimaryButton(c.Key("save"), tr("保存")).Disabled(!canSave).Clicked()) && canSave {
+			if (input.Submitted() || components.Confirm(c.Key("save"), tr("保存")).Disabled(!canSave).Clicked()) && canSave {
 				if query != nil && query.usesCore() {
 					query.Dependencies = slices.Clone(m.customQuery.result.FieldDependencies)
 				}

@@ -376,7 +376,7 @@ func TestTaskListDiscoveryConnectorRouteKeepsListText(t *testing.T) {
 	m.selectTaskView("pending")
 	m.navigate(connectionsPage)
 	p := ui.NewTester(m.view, 1190, 730)
-	click(t, p, "查看任务 · example/pay")
+	click(t, p, "管理连接", "查看任务 · example/pay")
 	input := m.taskListInput()
 	if m.page != tasksPage || !m.usesTaskListDiscovery() || input.ListQuery != "rollout" ||
 		!slices.Equal(input.SourceIDs, []string{"pay"}) || m.taskView != "pending" {
@@ -570,8 +570,8 @@ func TestHostedListShowsCoreSortTimestampAndReadableNativeID(t *testing.T) {
 	expect := func(stamp string) {
 		t.Helper()
 		instant, _ := time.Parse(time.RFC3339, stamp)
-		want := "fixture/a · #7 · 待处理 · " + instant.Local().Format("01-02 · 15:04")
-		if !p.HasText(want) {
+		want := instant.Local().Format("01-02 · 15:04")
+		if !p.HasText("fixture/a · #7") || !p.HasText("待处理") || !p.HasText(want) {
 			t.Fatalf("expected matching sort timestamp: %s", want)
 		}
 	}

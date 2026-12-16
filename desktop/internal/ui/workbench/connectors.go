@@ -79,6 +79,13 @@ func (m *mockup) connections(c *ui.Context) {
 			}
 		})
 	})
+	if m.hosted {
+		components.ScrollPane(c.Key("instances"), &m.monitor.connections, 12, func() { m.connectionRows(c) })
+		return
+	}
+	m.connectionRows(c)
+}
+func (m *mockup) connectionRows(c *ui.Context) {
 	if m.connectorProblem != "" {
 		components.Muted(c.Key("connector-problem"), m.connectorProblem)
 	}
@@ -97,7 +104,7 @@ func (m *mockup) connections(c *ui.Context) {
 func (m *mockup) connectionGuidance(c *ui.Context, hint string) {
 	ui.Column(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
 		components.Muted(c, hint)
-		button := ui.Button(c.Key("connections"), tr("查看连接器"))
+		button := components.Action(c.Key("connections"), tr("查看连接器"))
 		if m.page == tasksPage {
 			m.focusTaskConnectionEntry(func() { button.Focus() })
 		}
@@ -288,7 +295,7 @@ func (m *mockup) syncLogDialog(c *ui.Context) {
 			open = false
 			return
 		}
-		ui.Column(c).Width(490).Gap(12).Children(func() {
+		components.DialogBody(c, 490).Children(func() {
 			components.Title(c, m.connectorLogTitle(conn))
 			components.Muted(c, tr(conn.Name)+" · "+tr(conn.ConnectorID))
 			m.syncProgressView(c.Key("status"), conn)
@@ -298,14 +305,14 @@ func (m *mockup) syncLogDialog(c *ui.Context) {
 					label = "恢复同步"
 				}
 				ui.Row(c.Key("sync-actions")).Gap(8).Children(func() {
-					if ui.Button(c.Key("pause"), tr(label)).Clicked() {
+					if components.Action(c.Key("pause"), tr(label)).Clicked() {
 						if err := m.live.PauseWorkbench(conn.ID, conn.Version, !conn.Paused); err != nil {
 							m.liveError = true
 						} else {
 							m.refreshLive()
 						}
 					}
-					if conn.ActiveAttempt != 0 && ui.Button(c.Key("cancel-sync"), tr("取消同步")).Clicked() {
+					if conn.ActiveAttempt != 0 && components.Action(c.Key("cancel-sync"), tr("取消同步")).Clicked() {
 						if err := m.live.CancelWorkbenchSync(conn.ID, conn.ActiveAttempt); err != nil {
 							m.liveError = true
 						} else {
@@ -338,7 +345,7 @@ func (m *mockup) syncLogDialog(c *ui.Context) {
 					}
 				})
 			})
-			if ui.Button(c.Key("close"), tr("关闭")).Clicked() {
+			if components.Action(c.Key("close"), tr("关闭")).AlignSelf(ui.End).Clicked() {
 				open = false
 			}
 		})
@@ -373,7 +380,7 @@ func (m *mockup) liveSyncResults(c *ui.Context, conn *connection) {
 		ui.Column(c.Key(receipt.RequestID)).FillWidth().Gap(4).Children(func() {
 			components.ActivityRow(c.Key("receipt"), receipt.RequestID, tr(label))
 			if receipt.SyncState == common.WorkbenchOperationNeedsReview {
-				button := ui.Button(c.Key("check"), tr("核对操作")).Label(tr("核对操作") + " · " + receipt.RequestID).Disabled(m.checkingOperations[receipt.RequestID])
+				button := components.Action(c.Key("check"), tr("核对操作")).Label(tr("核对操作") + " · " + receipt.RequestID).Disabled(m.checkingOperations[receipt.RequestID])
 				if button.Clicked() {
 					m.reconcileLiveOperation(receipt.RequestID)
 				}
@@ -420,7 +427,7 @@ func (m *mockup) reconcileLiveOperation(requestID string) {
 
 func (m *mockup) removeConnectionControl(c *ui.Context, conn *connection, problem *string) bool {
 	if m.removeConnectionID != conn.ID {
-		if ui.Button(c.Key("start"), tr("解除连接")).Clicked() {
+		if components.Action(c.Key("start"), tr("解除连接")).Clicked() {
 			m.removeConnectionID = conn.ID
 			*problem = ""
 			c.Invalidate()
@@ -434,12 +441,12 @@ func (m *mockup) removeConnectionControl(c *ui.Context, conn *connection, proble
 	}
 	removed := false
 	ui.Row(c.Key("confirm")).Gap(8).Children(func() {
-		if ui.Button(c.Key("cancel"), tr("保留连接")).Clicked() {
+		if components.Action(c.Key("cancel"), tr("保留连接")).Clicked() {
 			m.removeConnectionID = ""
 			*problem = ""
 			c.Invalidate()
 		}
-		if ui.Button(c.Key("remove"), tr("确认解除连接")).Clicked() {
+		if components.Destructive(c.Key("remove"), tr("确认解除连接")).Clicked() {
 			if err := m.live.RemoveWorkbench(conn.ID); err != nil {
 				*problem = common.ProtocolError(err).Message
 				c.Invalidate()
@@ -513,7 +520,7 @@ func (m *mockup) connectorDialog(c *ui.Context) {
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
 		edit := m.connectorEditor
-		ui.Column(c).Width(500).Gap(12).Children(func() {
+		components.DialogBody(c, 500).Children(func() {
 			ui.Row(c.Key("heading")).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 				connectorLogo(c, edit.SourceKind, 24)
 				ui.Column(c).Gap(4).Children(func() {
@@ -574,7 +581,7 @@ func (m *mockup) connectorDialog(c *ui.Context) {
 				components.StatusLabel(c.Key("saving"), components.Status{Text: tr("正在验证连接…"), Loading: true, Color: c.Theme().TextMuted})
 			}
 			if edit.duplicateID != "" {
-				if ui.Button(c.Key("existing"), tr("查看已有连接")).Clicked() {
+				if components.Action(c.Key("existing"), tr("查看已有连接")).Clicked() {
 					m.syncLogID = edit.duplicateID
 					m.syncDetail = common.WorkbenchSnapshot{}
 					m.refreshLive()
@@ -585,14 +592,14 @@ func (m *mockup) connectorDialog(c *ui.Context) {
 				return
 			}
 			ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Disabled(edit.saving).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Disabled(edit.saving).Clicked() {
 					open = false
 				}
 				if m.live != nil && edit.SourceKind == common.WorkbenchGitHubRepository {
 					m.gitHubConnectionAction(c, edit)
 					return
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("保存配置")).Disabled(edit.saving).Clicked() {
+				if components.Confirm(c.Key("save"), tr("保存配置")).Disabled(edit.saving).Clicked() {
 					if m.live != nil && edit.SourceKind == obsidianTasks {
 						edit.bridge.WriteEnabled = &edit.WriteEnabled
 						edit.problem = m.saveLiveConnection(edit.connection, edit.bridge)
@@ -695,7 +702,7 @@ func (m *mockup) gitHubConnectionAction(c *ui.Context, edit *connectorEdit) {
 		action = func() { m.loadGitHubRepositories(edit, true) }
 	}
 	unselected := len(edit.githubRepositories) > 0 && edit.Repository == "" && !edit.githubNeedsInstall
-	if ui.PrimaryButton(c.Key("save"), tr(label)).Disabled(edit.saving || edit.githubAuthorizing || edit.githubListing || unselected).Clicked() {
+	if components.Confirm(c.Key("save"), tr(label)).Disabled(edit.saving || edit.githubAuthorizing || edit.githubListing || unselected).Clicked() {
 		action()
 	}
 }
@@ -713,7 +720,7 @@ func (m *mockup) obsidianConnectorFields(c *ui.Context, edit *connectorEdit) {
 		ui.Column(c.Key("path")).Grow(1).MinWidth(0).Children(func() {
 			components.TextField(c, tr("Vault 路径"), &edit.VaultPath)
 		})
-		if m.live != nil && m.win != nil && ui.Button(c.Key("choose"), tr("选择文件夹…")).Clicked() {
+		if m.live != nil && m.win != nil && components.Action(c.Key("choose"), tr("选择文件夹…")).Clicked() {
 			m.chooseObsidianVault(edit)
 		}
 	})

@@ -88,7 +88,7 @@ func (m *mockup) delegationComposer(c *ui.Context, task sourceObject, s *taskDel
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		if d.provider.State != "configured" {
 			components.Muted(c.Key("setup"), tr("请先配置提供商。"))
-			if ui.Button(c.Key("setup-button"), tr("配置提供商")).Clicked() {
+			if components.Action(c.Key("setup-button"), tr("配置提供商")).Clicked() {
 				m.openProviderSettings()
 				c.Invalidate()
 			}
@@ -109,10 +109,10 @@ func (m *mockup) delegationComposer(c *ui.Context, task sourceObject, s *taskDel
 		send := func() { m.startShortIntent(task, s); c.Invalidate() }
 		input.OnSubmit(send)
 		ui.Row(c.Key("send-actions")).Wrap().Gap(8).Children(func() {
-			if ui.Button(c.Key("send"), tr("发送委托")).Disabled(!enabled || s.intent == "").Clicked() {
+			if components.Action(c.Key("send"), tr("发送委托")).Disabled(!enabled || s.intent == "").Clicked() {
 				send()
 			}
-			if s.run.Status == "running" && ui.Button(c.Key("stop"), tr("停止推理")).Disabled(s.busy).Clicked() {
+			if s.run.Status == "running" && components.Action(c.Key("stop"), tr("停止推理")).Disabled(s.busy).Clicked() {
 				m.cancelDelegationRun(s)
 			}
 		})
@@ -134,7 +134,7 @@ func (m *mockup) delegationRunView(c *ui.Context, s *taskDelegation) {
 				{"done", tr("完成任务"), "Complete this task."},
 				{"open", tr("重开任务"), "Please reopen this task."},
 			} {
-				if ui.Button(c.Key(option.id), option.label).Disabled(s.busy).Clicked() {
+				if components.Action(c.Key(option.id), option.label).Disabled(s.busy).Clicked() {
 					s.intent = option.intent
 					m.delegation.focusInput = true
 					c.Invalidate()
@@ -193,13 +193,13 @@ func (m *mockup) delegationProposalView(c *ui.Context, task sourceObject, s *tas
 			components.Muted(c.Key("stale"), tr("审查范围或有效期已变化，请重新审查。"))
 		}
 		ui.Row(c.Key("decision")).Wrap().Gap(8).Children(func() {
-			if ui.Button(c.Key("confirm"), tr("确认写入")).Disabled(s.busy || stale || !m.canDelegateTask(task)).Clicked() {
+			if components.Confirm(c.Key("confirm"), tr("确认写入")).Disabled(s.busy || stale || !m.canDelegateTask(task)).Clicked() {
 				m.actOnDelegation(s, "workbench.agent.decide", map[string]any{"digest": p.Digest, "approve": true})
 			}
-			if ui.Button(c.Key("cancel"), tr("取消提案")).Disabled(s.busy).Clicked() {
+			if components.Action(c.Key("cancel"), tr("取消提案")).Disabled(s.busy).Clicked() {
 				m.actOnDelegation(s, "workbench.agent.decide", map[string]any{"digest": p.Digest, "approve": false})
 			}
-			if stale && ui.Button(c.Key("revise"), tr("重新审查")).Disabled(s.busy).Clicked() {
+			if stale && components.Action(c.Key("revise"), tr("重新审查")).Disabled(s.busy).Clicked() {
 				actions := make([]common.WorkbenchAgentStateAction, 0, len(p.Items))
 				for _, item := range p.Items {
 					actions = append(actions, item.Action)
@@ -219,10 +219,10 @@ func (m *mockup) delegationOutcome(c *ui.Context, s *taskDelegation, item common
 		label = tr("写入失败")
 	}
 	components.Muted(c.Key("status"), label)
-	if outcome.Status == "pending_verification" && ui.Button(c.Key("reconcile"), tr("从来源核对")).Disabled(s.busy).Clicked() {
+	if outcome.Status == "pending_verification" && components.Action(c.Key("reconcile"), tr("从来源核对")).Disabled(s.busy).Clicked() {
 		m.actOnDelegation(s, "workbench.agent.reconcile", nil)
 	}
-	if outcome.Status == "succeeded" && item.Reversible && ui.Button(c.Key("recover"), tr("提出恢复")).Disabled(s.busy).Clicked() {
+	if outcome.Status == "succeeded" && item.Reversible && components.Action(c.Key("recover"), tr("提出恢复")).Disabled(s.busy).Clicked() {
 		m.actOnDelegation(s, "workbench.agent.recover", map[string]string{"request_id": item.RequestID, "recovery_id": item.RequestID + "-recover"})
 	}
 }

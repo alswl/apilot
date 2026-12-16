@@ -119,10 +119,10 @@ func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
 			m.taskSelection = ""
 		}
 	}
-	ui.ScrollBoth(c.Key("scroll")).Grow(1).MinHeight(0).MinWidth(0).FillWidth().TrackScroll(&m.taskBoardScroll).Children(func() {
-		ui.Row(c.Key("columns")).Width(taskBoardWidth).AlignItems(ui.Start).Gap(taskBoardColumnGap).Children(func() {
+	ui.ScrollHorizontal(c.Key("scroll")).Grow(1).MinHeight(0).MinWidth(0).FillWidth().TrackScroll(&m.taskBoardScroll).Children(func() {
+		ui.Row(c.Key("columns")).Width(taskBoardWidth).FillHeight().AlignItems(ui.Start).Gap(taskBoardColumnGap).Children(func() {
 			for i, state := range taskBoardStates {
-				components.BoardLane(c.Key(state)).Width(taskBoardColumnWidth).Shrink(0).Padding(8).Gap(8).Children(func() {
+				components.BoardLane(c.Key(state)).Width(taskBoardColumnWidth).FillHeight().Shrink(0).Padding(8).Gap(8).Children(func() {
 					ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 						mark, ink := taskStateMark(c.Theme(), state)
 						components.Symbol(c.Key("mark"), mark, ink).Size(13, 13)
@@ -130,9 +130,12 @@ func (m *mockup) taskBoardResults(c *ui.Context, rows []int) {
 						ui.Spacer(c).Grow(1)
 						ui.Text(c.Key("count"), strconv.Itoa(len(columns[i]))).FontSize(12).Padding(2, 6).Radius(10).Background(c.Theme().Surface).TextColor(c.Theme().TextMuted)
 					})
-					for _, row := range columns[i] {
-						m.taskBoardCard(c.Key(m.objects[row].ID), row)
-					}
+					components.ScrollPane(c.Key("cards"), nil, 8, func() {
+						for _, row := range columns[i] {
+							m.taskBoardCard(c.Key(m.objects[row].ID), row)
+						}
+					})
+
 				})
 			}
 		})

@@ -14,6 +14,8 @@ import (
 )
 
 type taskListDiscovery struct {
+	otherLabels                            []string
+	matchAll                               bool
 	text, state, label, sourceID, assignee string
 	countRequest                           *taskListCountRequest
 	countCancel                            context.CancelFunc
@@ -45,6 +47,8 @@ func (q *taskListDiscovery) hasFacets() bool {
 }
 
 func (q *taskListDiscovery) clearFilters() {
+	q.otherLabels = nil
+	q.matchAll = false
 	q.text, q.state, q.label, q.sourceID, q.assignee = "", "", "", "", ""
 }
 
@@ -125,7 +129,19 @@ func (m *mockup) taskListInput() common.WorkbenchTaskQuery {
 	}
 	var conditions []string
 	if q.label != "" {
-		conditions = append(conditions, strconv.Quote(q.label)+" in task.labels")
+		expr := strconv.Quote(q.label) + " in task.labels"
+		if len(q.otherLabels) > 0 {
+			op := " || "
+			if q.matchAll {
+				op = " && "
+			}
+			parts := []string{expr}
+			for _, label := range q.otherLabels {
+				parts = append(parts, strconv.Quote(label)+" in task.labels")
+			}
+			expr = "(" + strings.Join(parts, op) + ")"
+		}
+		conditions = append(conditions, expr)
 	}
 	if q.assignee != "" {
 		conditions = append(conditions, strconv.Quote(q.assignee)+" in task.assignees")

@@ -72,7 +72,7 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 	open := true
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(500).Gap(12).Children(func() {
+		components.DialogBody(c, 500).Children(func() {
 			components.Title(c.Key("title"), tr("同步日志"))
 			if p.detail == nil {
 				options := []string{"全部结果", "success", "failed", "running", "access_denied", "auth_required", "cancelled"}
@@ -116,7 +116,7 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 					}
 					for _, run := range p.items {
 						label := m.connectionName(run.ScopeID) + " · " + connectorStatus(run.Mode) + " · " + connectorStatus(run.Status)
-						if ui.Button(c.Key(run.ID), label).Clicked() {
+						if components.Action(c.Key(run.ID), label).Clicked() {
 							m.inspectConnectorRun(p, run.ID)
 						}
 						components.Muted(c.Key(run.ID+"-time"), fmt.Sprintf(tr("%d 次请求"), run.Requests)+" · "+run.StartedAt.Local().Format(time.DateTime)+" · "+run.ID)
@@ -132,21 +132,21 @@ func (m *mockup) connectorRunsDialog(c *ui.Context) {
 			}
 			ui.Row(c.Key("footer")).FillWidth().Gap(8).Justify(ui.End).Children(func() {
 				if p.detail != nil && len(p.items) > 0 {
-					if ui.Button(c.Key("back"), tr("返回")).Clicked() {
+					if components.Action(c.Key("back"), tr("返回")).Clicked() {
 						p.detail = nil
 						p.problem = ""
 					}
 				} else if p.detail == nil {
-					if ui.Button(c.Key("previous"), tr("上一页")).Disabled(p.loading || p.query.Offset == 0).Clicked() {
+					if components.Action(c.Key("previous"), tr("上一页")).Disabled(p.loading || p.query.Offset == 0).Clicked() {
 						p.query.Offset = max(0, p.query.Offset-50)
 						m.loadConnectorRuns(p)
 					}
-					if ui.Button(c.Key("next"), tr("下一页")).Disabled(p.loading || len(p.items) < 50).Clicked() {
+					if components.Action(c.Key("next"), tr("下一页")).Disabled(p.loading || len(p.items) < 50).Clicked() {
 						p.query.Offset += 50
 						m.loadConnectorRuns(p)
 					}
 				}
-				if ui.Button(c.Key("close"), tr("关闭")).Clicked() {
+				if components.Action(c.Key("close"), tr("关闭")).Clicked() {
 					open = false
 				}
 			})
@@ -203,7 +203,7 @@ func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 	}
 	if r.Status == "running" {
 		conn := m.connectionByID(r.ScopeID)
-		if conn != nil && conn.ActiveAttempt != 0 && ui.Button(c.Key("cancel"), tr("取消同步")).Disabled(p.busy).Clicked() {
+		if conn != nil && conn.ActiveAttempt != 0 && components.Action(c.Key("cancel"), tr("取消同步")).Disabled(p.busy).Clicked() {
 			p.busy = true
 			connectorUIRequest[common.WorkbenchSnapshot](m, "workbench.sync.cancel", map[string]any{"id": r.ScopeID, "attempt_id": conn.ActiveAttempt}, func(_ common.WorkbenchSnapshot, err error) {
 				p.busy = false
@@ -219,11 +219,11 @@ func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 		return
 	}
 	if r.ErrorKind == "auth_required" {
-		if ui.Button(c.Key("relogin"), tr("重新登录原账号")).Clicked() {
+		if components.Action(c.Key("relogin"), tr("重新登录原账号")).Clicked() {
 			m.connectorRuns = nil
 			m.openConnectorLogin(r.ConnectorID, r.ConnectionID)
 		}
-	} else if r.Status != "success" && ui.Button(c.Key("retry"), tr("立即同步")).Disabled(p.busy || (r.RetryAt != nil && time.Now().Before(*r.RetryAt))).Clicked() {
+	} else if r.Status != "success" && components.Action(c.Key("retry"), tr("立即同步")).Disabled(p.busy || (r.RetryAt != nil && time.Now().Before(*r.RetryAt))).Clicked() {
 		p.busy = true
 		connectorUIRequest[map[string]any](m, "workbench.sync.run", map[string]string{"id": r.ScopeID}, func(_ map[string]any, err error) {
 			p.busy = false
@@ -357,12 +357,12 @@ func (m *mockup) managedSyncUsage(c *ui.Context) {
 		ui.Column(c.Key(key)).FillWidth().Gap(8).Children(func() {
 			ui.Row(c.Key("heading")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 				components.Heading(c.Key("scope"), m.connectionName(item.ScopeID)+" · "+connectorStatus(item.Mode))
-				if ui.Button(c.Key("log"), tr("同步日志")).Clicked() {
+				if components.Action(c.Key("log"), tr("同步日志")).Clicked() {
 					q := state.query
 					q.ScopeID, q.Mode, q.Offset = item.ScopeID, item.Mode, 0
 					m.openConnectorRuns(q, "")
 				}
-				if item.LatestSyncRunID != "" && ui.Button(c.Key("latest"), tr("最近一轮")).Clicked() {
+				if item.LatestSyncRunID != "" && components.Action(c.Key("latest"), tr("最近一轮")).Clicked() {
 					m.openConnectorRuns(state.query, item.LatestSyncRunID)
 				}
 			})

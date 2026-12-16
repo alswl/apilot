@@ -4,13 +4,14 @@ import "github.com/egoist/mygo/ui"
 
 type ViewItem struct {
 	ID, Title, Label string
+	Leading          func(*ui.Context, ui.Color)
 }
 
 func SegmentedChoice(c *ui.Context, label string, options []string, selected *int) bool {
 	segments := ui.SegmentedBase(c, selected, len(options))
 	scopeTrack(c, segments.Track.Label(label).Shrink(0)).Children(func() {
 		for i, option := range options {
-			scopeItem(c, segments.Segment(i).Label(option), option, i == *selected)
+			scopeItem(c, segments.Segment(i).Label(option), option, i == *selected, nil)
 		}
 	})
 	return segments.Track.Changed()
@@ -22,7 +23,7 @@ func scopeTrack(c *ui.Context, track ui.Element) ui.Element {
 	return track.Padding(2).Gap(2).Radius(15).Background(c.Theme().Background)
 }
 
-func scopeItem(c *ui.Context, item ui.Element, title string, active bool) {
+func scopeItem(c *ui.Context, item ui.Element, title string, active bool, leading func(*ui.Context, ui.Color)) {
 	t := c.Theme()
 	item.Padding(0, 9).MinHeight(26).Radius(13).Center()
 	fg := t.Text
@@ -35,7 +36,16 @@ func scopeItem(c *ui.Context, item ui.Element, title string, active bool) {
 	case item.Hovered():
 		item.Background(t.SurfaceHover)
 	}
-	item.Children(func() { DataText(c, title).TextColor(fg).SingleLine() })
+	item.Children(func() {
+		if leading == nil {
+			DataText(c, title).TextColor(fg).SingleLine()
+			return
+		}
+		ui.Row(c.Key("label")).Gap(6).AlignItems(ui.Center).Children(func() {
+			leading(c.Key("icon"), fg)
+			DataText(c.Key("title"), title).TextColor(fg).SingleLine()
+		})
+	})
 }
 
 func ViewStrip(c *ui.Context, items []ViewItem, active string) string {
@@ -64,7 +74,7 @@ func viewStrip(c *ui.Context, items []ViewItem, active string, wrap, reveal bool
 			if active == item.ID && reveal {
 				entry.ScrollIntoView()
 			}
-			scopeItem(c, entry, item.Title, active == item.ID)
+			scopeItem(c.Key(item.ID), entry, item.Title, active == item.ID, item.Leading)
 			if entry.Clicked() {
 				chosen = item.ID
 			}

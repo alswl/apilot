@@ -70,13 +70,14 @@ func (m *mockup) openSettings() {
 		return
 	}
 	m.preferences = mygo.NewWindow(mygo.WindowOptions{
-		Title: tr("Apilot 设置"), Width: 620, Height: 480, MinWidth: 520, MinHeight: 420,
+		Title: tr("Apilot 设置"), Width: 750, Height: 550, MinWidth: 520, MinHeight: 420,
 		Content: ui.View(func(c *ui.Context) {
 			components.ApplyTheme(c)
-			ui.Column(c).Fill().Padding(16).Gap(16).Background(c.Theme().Surface).Children(func() { m.settings(c) })
+			m.settings(c)
 		}),
 	})
 	m.preferences.OnClosed(func() {
+		m.shortcutSearch = ""
 		m.assistantPrompt.loaded = false
 		m.assistantPrompt.problem = ""
 		d := &m.delegation
@@ -92,7 +93,62 @@ func (m *mockup) settings(c *ui.Context) {
 	for _, panel := range m.hostPanels.PreferencePanels {
 		tabs = append(tabs, panel.Title())
 	}
-	ui.Tabs(c.Key("settings-tabs"), &m.settingsTab, tabs...).FillWidth().Wrap()
+	if m.settingsTab < 0 || m.settingsTab >= len(tabs) {
+		m.settingsTab = 0
+	}
+	width, _ := c.Size()
+	rail := float32(166)
+	if width < 660 {
+		rail = 154
+	}
+	ui.Row(c).Fill().Background(c.Theme().Surface).Children(func() {
+		ui.Column(c.Key("sidebar")).Width(rail).Shrink(0).FillHeight().Padding(12).Gap(3).Background(components.SidebarSurface(c.Theme())).Children(func() {
+			for _, idx := range []int{0, 4, 5, 2, 3, 6} {
+				if idx >= len(tabs) || idx == 4 && !m.hosted {
+					continue
+				}
+				name := tabs[idx]
+				if idx == 4 {
+					name = tr("AI 助理")
+				}
+				icon := []string{"gearshape", "sparkles", "puzzlepiece.extension", "keyboard", "sparkles", "clock", "terminal"}[idx]
+				selected := m.settingsTab == idx || idx == 4 && m.settingsTab == 1
+				if navigationRow(c.Key(idx), name, icon, false, selected, nil).Clicked() && !selected {
+					m.settingsTab = idx
+					c.Invalidate()
+				}
+			}
+			if !m.hosted {
+				for _, idx := range []int{1, 4} {
+					if navigationRow(c.Key(idx), tabs[idx], "sparkles", false, m.settingsTab == idx, nil).Clicked() {
+						m.settingsTab = idx
+					}
+				}
+			}
+		})
+		ui.Box(c).Width(1).FillHeight().Background(c.Theme().Border)
+		ui.Column(c.Key("pane")).Grow(1).MinWidth(0).FillHeight().Padding(16).Gap(12).Children(func() {
+			if m.hosted && (m.settingsTab == 1 || m.settingsTab == 4) {
+				ui.Row(c.Key("header")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
+					components.Title(c, tr("AI 助理"))
+					ui.Spacer(c).Grow(1)
+					tab := 0
+					if m.settingsTab == 1 {
+						tab = 1
+					}
+					if components.SegmentedChoice(c.Key("section"), tr("AI 助理"), []string{tr("模型连接"), tr("系统提示")}, &tab) {
+						m.settingsTab = []int{4, 1}[tab]
+					}
+				})
+			} else {
+				components.Title(c, tabs[m.settingsTab])
+			}
+			ui.Divider(c)
+			m.preferenceContent(c.Key(m.settingsTab))
+		})
+	})
+}
+func (m *mockup) preferenceContent(c *ui.Context) {
 	if m.settingsTab != aiPreferenceTab {
 		m.delegation.password = ""
 		m.delegation.confirmRemoval = false
@@ -104,7 +160,10 @@ func (m *mockup) settings(c *ui.Context) {
 		}
 		return
 	}
-	ui.Scroll(c.Key(m.settingsTab)).Grow(1).FillWidth().Children(func() {
+	if m.settingsTab == 3 {
+		components.Search(c.Key("key-search"), &m.shortcutSearch, tr("搜索快捷键"), tr("搜索快捷键")).FillWidth()
+	}
+	ui.Scroll(c.Key(m.settingsTab)).Grow(1).MinHeight(0).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			switch m.settingsTab {
 			case 0:
@@ -160,6 +219,7 @@ func (m *mockup) settings(c *ui.Context) {
 				}
 			case 3:
 				m.keyboardSettings(c)
+				components.Group(c.Key("shortcuts"), tr("工作台"), func() { m.shortcutRows(c.Key("keys"), m.shortcutSearch) })
 			case aiPreferenceTab:
 				m.providerSettings(c)
 			}
@@ -173,12 +233,12 @@ func (m *mockup) keyboardSettings(c *ui.Context) {
 	} else {
 		components.Muted(c, m.keyboard.path)
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c.Key("open-bindings"), tr("打开配置文件")).Clicked() {
+			if components.Action(c.Key("open-bindings"), tr("打开配置文件")).Clicked() {
 				if err := mygo.Shell.OpenPath(m.keyboard.path); err != nil {
 					m.keyboard.loadError = err.Error()
 				}
 			}
-			if ui.Button(c.Key("reload-bindings"), tr("重新加载")).Clicked() {
+			if components.Action(c.Key("reload-bindings"), tr("重新加载")).Clicked() {
 				m.keyboard.reload()
 				if m.keyboard.loadError == "" {
 					m.setMenu()
@@ -197,7 +257,7 @@ func (m *mockup) keyboardSettings(c *ui.Context) {
 func (m *mockup) livePluginSettings(c *ui.Context) {
 	if m.connectorDesktop() {
 		ui.Row(c.Key("extension-actions")).FillWidth().Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("import"), tr("导入连接器")).Disabled(m.connectorImportBusy).Clicked() {
+			if components.Action(c.Key("import"), tr("导入连接器")).Disabled(m.connectorImportBusy).Clicked() {
 				m.importConnector()
 			}
 		})
@@ -295,7 +355,7 @@ type assistantPromptEditor struct {
 
 func (m *mockup) assistantPromptSettings(c *ui.Context) {
 	editor := &m.assistantPrompt
-	if ui.Button(c.Key("provider"), tr("提供商设置")).Clicked() {
+	if components.Action(c.Key("provider"), tr("提供商设置")).Clicked() {
 		m.settingsTab = aiPreferenceTab
 		c.Invalidate()
 	}
@@ -309,10 +369,10 @@ func (m *mockup) assistantPromptSettings(c *ui.Context) {
 		})
 		components.Muted(c.Key("default"), tr("留空将使用默认提示。更改在下一次发送时生效。"))
 		ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
-			if ui.PrimaryButton(c.Key("save"), tr("保存提示")).Disabled(editor.busy || editor.draft == editor.saved).Clicked() {
+			if components.Confirm(c.Key("save"), tr("保存提示")).Disabled(editor.busy || editor.draft == editor.saved).Clicked() {
 				m.saveAssistantPrompt(editor.draft)
 			}
-			if ui.Button(c.Key("clear"), tr("清空提示")).Disabled(editor.busy || (editor.draft == "" && editor.saved == "")).Clicked() {
+			if components.Action(c.Key("clear"), tr("清空提示")).Disabled(editor.busy || (editor.draft == "" && editor.saved == "")).Clicked() {
 				m.saveAssistantPrompt("")
 			}
 		})
@@ -323,7 +383,7 @@ func (m *mockup) assistantPromptSettings(c *ui.Context) {
 	if editor.problem != "" {
 		components.Muted(c.Key("problem"), tr(editor.problem))
 		if !editor.loaded || editor.problem == "设置已变化，请重新读取提示。" {
-			if ui.Button(c.Key("reload"), tr("重新读取提示")).Clicked() {
+			if components.Action(c.Key("reload"), tr("重新读取提示")).Clicked() {
 				m.loadAssistantPrompt()
 			}
 		}

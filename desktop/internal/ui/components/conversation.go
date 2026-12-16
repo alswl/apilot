@@ -23,7 +23,7 @@ func AssistantMessage(c *ui.Context, author, timestamp string, content func()) {
 }
 
 func TextAction(c *ui.Context, label string) bool {
-	button := ui.ButtonBase(c).Label(label).Tooltip(label).MinHeight(28).Padding(4, 0).Justify(ui.Start)
+	button := ui.ButtonBase(c).Label(label).Tooltip(label).MinHeight(28).AlignSelf(ui.Start).Padding(4, 0).Justify(ui.Start)
 	button.Children(func() { DataText(c, label).Underline() })
 	return button.Clicked()
 }
@@ -55,22 +55,11 @@ type ComposerLabels struct {
 // Composer returns a trimmed user submission. The caller owns the draft
 // and determines when to clear it and whether to send the message.
 func Composer(c *ui.Context, draft *string, labels ComposerLabels) string {
-	var submission string
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		input := ui.TextInput(c.Key("input"), draft).Label(labels.Input).
-			Placeholder(labels.Placeholder).Grow(1).MinWidth(0)
-		if labels.Focus {
-			input.Focus()
-		}
-		value := strings.TrimSpace(*draft)
-		send := ui.ButtonBase(c.Key("send")).Label(labels.Send).Tooltip(labels.Send).
-			Size(32, 32).Radius(6).Center().Disabled(value == "").Background(c.Theme().Accent)
-		send.Children(func() { Symbol(c, "arrow.up", c.Theme().AccentText) })
-		if send.Clicked() || input.Submitted() {
-			submission = value
-		}
-	})
-	return submission
+	sent, _ := MessageInput(c, draft, labels.Focus, labels.Input, labels.Placeholder, labels.Send)
+	if sent {
+		return strings.TrimSpace(*draft)
+	}
+	return ""
 }
 
 // ChatReply gives assistant messages a stable identity and a separate body.

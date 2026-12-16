@@ -344,7 +344,7 @@ func (m *mockup) taskWatchButton(c *ui.Context, o *sourceObject) {
 
 func (m *mockup) resourceDialog(c *ui.Context) {
 	ui.Modal(c, &m.taskResourceOpen, func() {
-		ui.Column(c).Width(460).Gap(12).Children(func() {
+		components.DialogBody(c, 460).Children(func() {
 			components.Title(c, tr(m.taskResource.Title))
 			components.Muted(c, tr(m.taskResource.Kind))
 			components.Body(c, tr(m.taskResource.Body))

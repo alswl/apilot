@@ -53,12 +53,12 @@ func (s *windowState) editTask(t *common.Task) *taskForm {
 	}
 	f.win = mygo.NewWindow(mygo.WindowOptions{Title: title, Width: 560, Height: 520, MinWidth: 480, MinHeight: 360, Parent: s.win, Modal: true, Content: ui.View(func(c *ui.Context) {
 		components.ApplyTheme(c)
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			ui.Text(c, title).Bold().FontSize(17)
-			ui.Scroll(c).Grow(1).Children(func() {
+		components.WindowBody(c).Children(func() {
+			components.Title(c, title)
+			ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Field(c, tr("name"), func() { ui.TextInput(c, &f.Values.Name).FillWidth() })
-					if ui.Tabs(c, &f.Mode, tr("command"), "Shell").Changed() {
+					if components.SegmentedChoice(c.Key("mode"), tr("command"), []string{tr("command"), "Shell"}, &f.Mode) {
 						f.Command = ""
 						f.Args = ""
 					}
@@ -77,7 +77,7 @@ func (s *windowState) editTask(t *common.Task) *taskForm {
 						ui.Field(c, tr("argumentsOnePerLine"), func() { ui.TextArea(c, &f.Args).Height(60).FillWidth() })
 					}
 					ui.Field(c, tr("workingDirectory"), func() { ui.TextInput(c, &f.Values.Cwd).FillWidth() })
-					ui.Tabs(c, &f.Plan, tr("manual"), tr("cron"), tr("interval"))
+					components.SegmentedChoice(c.Key("plan"), tr("manual"), []string{tr("manual"), tr("cron"), tr("interval")}, &f.Plan)
 					if f.Plan > 0 {
 						label := tr("cronExpression")
 						example := "0 9 * * 1-5"
@@ -108,14 +108,14 @@ func (s *windowState) editTask(t *common.Task) *taskForm {
 				ui.Text(c, f.error).TextColor(c.Theme().Danger)
 			}
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, tr("cancel")).Disabled(f.busy).Clicked() {
+				if components.Action(c, tr("cancel")).Disabled(f.busy).Clicked() {
 					f.win.Close()
 				}
 				label := tr("save")
 				if f.busy {
 					label = tr("saving")
 				}
-				if ui.PrimaryButton(c, label).Disabled(f.busy).Clicked() {
+				if components.Confirm(c, label).Disabled(f.busy).Clicked() {
 					in, fieldErr := f.Input()
 					f.error = ""
 					if fieldErr != nil {

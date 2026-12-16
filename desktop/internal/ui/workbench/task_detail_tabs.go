@@ -109,21 +109,21 @@ func (m *mockup) taskDetailUnavailable(c *ui.Context, task *sourceObject) {
 	switch {
 	case m.taskSourceUnconfirmed():
 		components.Muted(c.Key("unavailable"), tr("来源详情不可用"))
-		if ui.Button(c.Key("retry"), tr("重试")).Disabled(m.liveBusy).Clicked() {
+		if components.Action(c.Key("retry"), tr("重试")).Disabled(m.liveBusy).Clicked() {
 			m.refreshLive()
 		}
 	case detail.sourceDenied:
 		components.Muted(c.Key("denied"), tr("来源详情不可用")+" · "+tr("来源访问被拒绝"))
-		if ui.Button(c.Key("retry"), tr("重试")).Disabled(detail.sourceRetry).Clicked() {
+		if components.Action(c.Key("retry"), tr("重试")).Disabled(detail.sourceRetry).Clicked() {
 			m.retryTaskSourceAccess(task, detail)
 		}
-		if ui.Button(c.Key("connections"), tr("前往连接")).Clicked() {
+		if components.Action(c.Key("connections"), tr("前往连接")).Clicked() {
 			m.openTaskConnections()
 		}
 	case detail.sourceTransportRetry != nil:
 		state := detail.sourceTransportRetry
 		components.Muted(c.Key("unconfirmed"), tr("无法确认来源访问"))
-		if ui.Button(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
+		if components.Action(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
 			m.loadConnectorTaskSegment(task.ID, state, state.retryPage)
 		}
 	default:
@@ -208,7 +208,7 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 		if m.live != nil {
 			commentTab = "批注"
 		}
-		ui.Tabs(c.Key("tabs"), &detail.tab, tr("链接"), tr(commentTab), tr("活动"), tr("助理")).FillWidth()
+		components.SegmentedChoice(c.Key("tabs"), tr("任务内容"), []string{tr("链接"), tr(commentTab), tr("活动"), tr("助理")}, &detail.tab)
 		ui.Divider(c.Key("tab-border"))
 	})
 	switch detail.tab {
@@ -244,7 +244,7 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 			}
 			if detail.annotationProblem != "" {
 				components.Muted(c.Key("error"), detail.annotationProblem)
-				if ui.Button(c.Key("retry"), tr("重新读取批注")).Clicked() {
+				if components.Action(c.Key("retry"), tr("重新读取批注")).Clicked() {
 					m.loadTaskAnnotations(object.ID, detail)
 				}
 			}
@@ -263,7 +263,7 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 		}
 	case taskAssistantTab:
 		if m.liveAssistantEnabled() {
-			if ui.Button(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
+			if components.Action(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
 				m.openLiveAssistantDialog(object.ID)
 			}
 			if m.conversations.api != nil {

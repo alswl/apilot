@@ -336,7 +336,7 @@ func (m *mockup) connectorTaskEditorDialog(c *ui.Context) {
 	open := true
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(480).Gap(12).Children(func() {
+		components.DialogBody(c, 480).Children(func() {
 			title := "编辑任务"
 			if p.actionMode {
 				title = "状态操作"
@@ -388,10 +388,10 @@ func (m *mockup) connectorTaskEditorDialog(c *ui.Context) {
 				components.Muted(c.Key("problem"), p.problem)
 			}
 			ui.Row(c.Key("footer")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Disabled(p.saving).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Disabled(p.saving).Clicked() {
 					open = false
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("提交")).Disabled(confirming || p.loading || p.saving || p.actionMode && len(p.actions) == 0 || !p.actionMode && len(p.fields) == 0).Clicked() {
+				if components.Confirm(c.Key("save"), tr("提交")).Disabled(confirming || p.loading || p.saving || p.actionMode && len(p.actions) == 0 || !p.actionMode && len(p.fields) == 0).Clicked() {
 					m.submitConnectorEditor(p)
 				}
 			})
@@ -412,7 +412,7 @@ func (p *connectorTaskEditor) editRepositoryLabels(c *ui.Context, options []prot
 	for i, label := range p.repositoryLabels {
 		ui.Row(c.Key("selected-" + label)).FillWidth().Gap(8).Children(func() {
 			components.Body(c.Key("name"), label)
-			if ui.Button(c.Key("remove"), tr("移除标签")).Clicked() {
+			if components.Action(c.Key("remove"), tr("移除标签")).Clicked() {
 				remove = i
 			}
 		})
@@ -473,10 +473,10 @@ func (m *mockup) connectorConflictView(c *ui.Context, task sourceObject) {
 		components.Muted(c.Key("status"), tr("来源已变化，请重新核对任务"))
 	}
 	ui.Row(c.Key("actions")).FillWidth().Wrap().Gap(8).Children(func() {
-		if ui.Button(c.Key("keep"), tr("接受来源值")).Disabled(working).Clicked() {
+		if components.Action(c.Key("keep"), tr("接受来源值")).Disabled(working).Clicked() {
 			m.resolveConnectorConflict(task, false)
 		}
-		if ui.Button(c.Key("edit"), tr("重新编辑")).Disabled(working).Clicked() {
+		if components.Action(c.Key("edit"), tr("重新编辑")).Disabled(working).Clicked() {
 			m.resolveConnectorConflict(task, true)
 		}
 	})

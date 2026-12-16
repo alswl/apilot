@@ -234,7 +234,7 @@ func (m *mockup) connectorDraftFields(c *ui.Context, p *connectorLoginPanel) {
 			if value != nil {
 				label += " · " + configFieldText(value)
 			}
-			if ui.Button(key, label).Disabled(disabled).Clicked() {
+			if components.Action(key, label).Disabled(disabled).Clicked() {
 				p.activateOptions(field)
 				m.loadConnectorChoices(p, "")
 			}

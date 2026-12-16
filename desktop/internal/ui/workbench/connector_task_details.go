@@ -302,7 +302,7 @@ func (m *mockup) connectorTaskHeader(c *ui.Context, task *sourceObject, showScop
 	}
 	if state.problem != "" {
 		components.Muted(c.Key("error"), tr("无法读取关键来源字段")+" · "+state.problem)
-		if ui.Button(c.Key("retry"), tr("重试")).Clicked() {
+		if components.Action(c.Key("retry"), tr("重试")).Clicked() {
 			m.loadConnectorTaskSegment(task.ID, state, "")
 		}
 	}
@@ -405,7 +405,7 @@ func (m *mockup) sourceSegmentFeedback(c *ui.Context, taskID string, state *conn
 	}
 	if state.problem != "" {
 		components.Muted(c.Key("error"), tr("来源详情不可用")+" · "+state.problem)
-		if ui.Button(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
+		if components.Action(c.Key("retry"), tr("重试")).Disabled(state.loading).Clicked() {
 			m.loadConnectorTaskSegment(taskID, state, state.retryPage)
 		}
 	}
@@ -421,7 +421,7 @@ func (m *mockup) sourceSegmentFeedback(c *ui.Context, taskID string, state *conn
 }
 
 func (m *mockup) sourceSegmentMore(c *ui.Context, taskID string, state *connectorTaskDetailState) {
-	if state.retryPage == "" && state.page.NextPage != "" && ui.Button(c.Key("more"), tr("加载更多")).Disabled(state.loading).Clicked() {
+	if state.retryPage == "" && state.page.NextPage != "" && components.Action(c.Key("more"), tr("加载更多")).Disabled(state.loading).Clicked() {
 		m.loadConnectorTaskSegment(taskID, state, state.page.NextPage)
 	}
 }
@@ -435,7 +435,7 @@ func (m *mockup) sourceInformationToggle(c *ui.Context, task *sourceObject) {
 	if detail.sourceOpen {
 		label = tr("收起来源信息")
 	}
-	if ui.Button(c, label).Clicked() {
+	if components.Action(c, label).Clicked() {
 		detail.toggleSourceInformation(m.isManagedConnector(task.Kind))
 	}
 }
@@ -512,7 +512,7 @@ func (m *mockup) managedSourceInformation(c *ui.Context, task *sourceObject, det
 		if len(sections) > 1 {
 			usageChoice(c.Key("section"), &detail.sourceSection, sections, "来源字段", 130)
 		}
-		if ui.Button(c.Key("mapping"), tr("字段映射")).Clicked() {
+		if components.Action(c.Key("mapping"), tr("字段映射")).Clicked() {
 			m.openConnectorMapping(task.ConnectionID, task.ID)
 		}
 	})
@@ -580,7 +580,7 @@ func sourceURLButton(c *ui.Context, label, raw string) bool {
 	if label != raw {
 		name += " · " + raw
 	}
-	if ui.Button(c, label).Label(name).Tooltip(raw).Clicked() {
+	if components.Action(c, label).Label(name).Tooltip(raw).Clicked() {
 		c.OpenURL(raw)
 	}
 	return true

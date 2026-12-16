@@ -90,6 +90,11 @@ func (m *mockup) receiveLiveEvent(event common.WorkbenchEvent) {
 			m.loadConnectorRuns(panel)
 		}
 	}
+	if m.page == connectionsPage && !m.monitor.manage {
+		for _, view := range m.monitor.tabs {
+			view.stale = true
+		}
+	}
 	if m.page == usagePage && m.usageTab == 2 && m.connectorDesktop() {
 		m.loadConnectorUsage()
 	}

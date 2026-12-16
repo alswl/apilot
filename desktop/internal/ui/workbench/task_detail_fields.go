@@ -228,7 +228,7 @@ func (m *mockup) taskFields(c *ui.Context, task *sourceObject) {
 			if detail.fieldDraft != nil {
 				return
 			}
-			edit := ui.Button(c.Key("open"), tr("编辑字段…")).Disabled(inventory == nil || len(rows) == 0)
+			edit := components.Action(c.Key("open"), tr("编辑字段…")).Disabled(inventory == nil || len(rows) == 0)
 			if detail.fieldFocus == "open" && inventory != nil && len(rows) > 0 {
 				edit.Focus(ui.FocusOptions{PreventScroll: true})
 				detail.fieldFocus = ""
@@ -250,7 +250,7 @@ func (m *mockup) taskFields(c *ui.Context, task *sourceObject) {
 		if inventory == nil {
 			if state.problem != "" {
 				components.Muted(c.Key("unavailable"), tr("无法确认来源访问"))
-				if ui.Button(c.Key("retry"), tr("重试")).Clicked() {
+				if components.Action(c.Key("retry"), tr("重试")).Clicked() {
 					m.loadConnectorTaskSegment(task.ID, state, "")
 				}
 			} else {
@@ -305,7 +305,7 @@ func (m *mockup) taskFieldEditor(c *ui.Context, detail *taskDetailUI, draft *det
 		}
 		ui.Row(c.Key("actions")).FillWidth().Gap(8).Children(func() {
 			ui.Spacer(c).Grow(1)
-			cancel := ui.Button(c.Key("cancel"), tr("取消"))
+			cancel := components.Action(c.Key("cancel"), tr("取消"))
 			if detail.fieldFocus == "cancel" {
 				cancel.Focus(ui.FocusOptions{PreventScroll: true})
 				detail.fieldFocus = ""
@@ -314,7 +314,7 @@ func (m *mockup) taskFieldEditor(c *ui.Context, detail *taskDetailUI, draft *det
 				detail.closeFieldEditor()
 				c.Invalidate()
 			}
-			if ui.Button(c.Key("save"), tr("保存")).Disabled(!confirmed).Clicked() && detail.fieldDraft == draft {
+			if components.Confirm(c.Key("save"), tr("保存")).Disabled(!confirmed).Clicked() && detail.fieldDraft == draft {
 				err := m.detailFieldLayouts.save(key, draft.revision, draft.slots)
 				switch {
 				case errors.Is(err, errDetailFieldLayoutChanged):

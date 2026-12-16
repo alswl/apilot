@@ -330,7 +330,7 @@ func (m *mockup) searchHelp(c *ui.Context) {
 		ui.Row(c.Key("labels")).FillWidth().AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 			components.Muted(c, tr("标签"))
 			for _, label := range slices.Sorted(maps.Keys(labels)) {
-				if ui.Button(c.Key(label), "#"+label).Clicked() {
+				if components.Action(c.Key(label), "#"+label).Clicked() {
 					m.appendSearch(c, "label:="+strconv.Quote(label))
 				}
 			}
@@ -350,7 +350,7 @@ func (m *mockup) searchHelp(c *ui.Context) {
 func (m *mockup) searchFieldButtons(c *ui.Context, fields []string) {
 	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 		for _, field := range fields {
-			if ui.Button(c.Key(field), field+":").Clicked() {
+			if components.Action(c.Key(field), field+":").Clicked() {
 				m.appendSearch(c, field+":")
 			}
 		}

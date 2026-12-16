@@ -492,12 +492,13 @@ func statusText(v string) string {
 func (s *windowState) view(c *ui.Context) {
 	ui.Column(c).Fill().Gap(12).Children(func() {
 		ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Center).Children(func() {
-			if ui.Tabs(c, &s.tab, tr("tasks"), tr("history"), tr("observers"), tr("attention")).Grow(1).Changed() {
+			if components.SegmentedChoice(c.Key("automation"), tr("tasks"), []string{tr("tasks"), tr("history"), tr("observers"), tr("attention")}, &s.tab) {
 				s.selectedTask = ""
 				s.selectedRun = ""
 				s.selectedObserver = ""
 				s.err = ""
 			}
+			ui.Spacer(c).Grow(1)
 			ui.Text(c, "v"+common.Version).FontSize(11).TextColor(c.Theme().TextMuted).Shrink(0).Selectable()
 		})
 		if s.err != "" {
@@ -525,7 +526,7 @@ func (s *windowState) view(c *ui.Context) {
 func (s *windowState) taskList(c *ui.Context) {
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		ui.TextInput(c, &s.query).Placeholder(tr("searchTasks")).Label(tr("searchTasks")).Grow(1)
-		if ui.Button(c, "＋").Label(tr("newTask")).Tooltip(tr("newTask")).Clicked() {
+		if components.IconButton(c, "plus", tr("newTask"), false).Clicked() {
 			s.editTask(nil)
 		}
 	})
@@ -533,7 +534,7 @@ func (s *windowState) taskList(c *ui.Context) {
 		ui.Column(c).Fill().Center().Gap(12).Children(func() {
 			ui.Image(c, appMark).Size(64, 64)
 			ui.Text(c, tr("noTasks"))
-			if ui.PrimaryButton(c, tr("newTask")).Clicked() {
+			if components.Confirm(c, tr("newTask")).Clicked() {
 				s.editTask(nil)
 			}
 		})
@@ -547,12 +548,12 @@ func (s *windowState) taskList(c *ui.Context) {
 	}
 	if matches == 0 {
 		ui.Text(c, tr("noMatchingTasks"))
-		if ui.Button(c, tr("clearSearch")).Clicked() {
+		if components.Action(c, tr("clearSearch")).AlignSelf(ui.Start).Clicked() {
 			s.query = ""
 		}
 		return
 	}
-	ui.Scroll(c).Grow(1).TrackScroll(&s.taskScroll).Children(func() {
+	ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).TrackScroll(&s.taskScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			for _, t := range s.tasks {
 				t := t
@@ -590,18 +591,18 @@ func (s *windowState) taskDetail(c *ui.Context) {
 	}
 	t := *task
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		if ui.Button(c, "‹").Label(tr("backToTasks")).Tooltip(tr("backToTasks")).Clicked() {
+		if components.IconButton(c, "chevron.left", tr("backToTasks"), false).Clicked() {
 			s.selectedTask = ""
 		}
 		ui.Text(c, t.Name).Bold().Grow(1)
-		if ui.Button(c, tr("edit")).Clicked() {
+		if components.Action(c, tr("edit")).Clicked() {
 			s.editTask(&t)
 		}
-		if ui.PrimaryButton(c, tr("run")).Disabled(s.busy).Clicked() {
+		if components.Confirm(c, tr("run")).Disabled(s.busy).Clicked() {
 			s.action(func() error { _, e := s.service.RunTask(t.ID, "manual"); return e })
 		}
 	})
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Children(func() {
 		ui.Column(c).FillWidth().Gap(12).Children(func() {
 			ui.Text(c, planLabel(t))
 			on := t.Enabled && (t.Schedule == nil || t.Schedule.Enabled)
@@ -624,7 +625,7 @@ func (s *windowState) taskDetail(c *ui.Context) {
 					}
 				}
 			}
-			if ui.Button(c, tr("deleteTask2")).Disabled(s.busy).Clicked() {
+			if components.Action(c, tr("deleteTask2")).AlignSelf(ui.Start).Disabled(s.busy).Clicked() {
 				s.confirmDelete(fmt.Sprintf(tr("deleteTaskS"), t.Name), tr("executionHistoryAndWorkingDirectoriesAreKept"), tr("deleteTask"), func() error { return s.service.DeleteTask(t.ID) })
 			}
 		})
@@ -635,7 +636,7 @@ func (s *windowState) runList(c *ui.Context) {
 		ui.Text(c, tr("noRunsYet"))
 		return
 	}
-	ui.Scroll(c).Grow(1).TrackScroll(&s.runScroll).Children(func() {
+	ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).TrackScroll(&s.runScroll).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			for _, r := range s.runs {
 				r := r
@@ -671,12 +672,12 @@ func (s *windowState) runDetail(c *ui.Context) {
 	}
 	r := *run
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		if ui.Button(c, "‹").Label(tr("back")).Tooltip(tr("back")).Clicked() {
+		if components.IconButton(c, "chevron.left", tr("back"), false).Clicked() {
 			s.selectedRun = ""
 		}
 		ui.Text(c, r.TaskName+" · "+statusText(r.Status)).TextColor(resultColor(c, r.Status)).Grow(1).Bold()
 		if r.Active() {
-			if ui.Button(c, "■").Label(tr("stopRun")).Tooltip(tr("stopRun")).Clicked() {
+			if components.IconButton(c, "stop.fill", tr("stopRun"), false).Clicked() {
 				s.action(func() error { _, e := s.service.StopRun(r.ID); return e })
 			}
 		}
@@ -697,11 +698,12 @@ func (s *windowState) runDetail(c *ui.Context) {
 		ui.Text(c, r.Error).TextColor(c.Theme().Danger)
 	}
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		ui.Tabs(c, &s.stream, tr("standardOutput"), tr("standardError")).Grow(1)
-		if ui.Button(c, tr("copy")).Clicked() {
+		components.SegmentedChoice(c.Key("stream"), tr("standardOutput"), []string{tr("standardOutput"), tr("standardError")}, &s.stream)
+		ui.Spacer(c).Grow(1)
+		if components.Action(c, tr("copy")).Clicked() {
 			mygo.Clipboard.WriteText(s.logText)
 		}
-		if ui.Button(c, tr("openLogs")).Clicked() {
+		if components.Action(c, tr("openLogs")).Clicked() {
 			name := []string{"stdout", "stderr"}[s.stream]
 			s.action(func() error { return mygo.Shell.OpenPath(filepath.Join(r.LogPath, name+".log")) })
 		}
@@ -713,7 +715,7 @@ func (s *windowState) runDetail(c *ui.Context) {
 	for _, e := range s.events {
 		if e.RunID == r.ID && e.AcknowledgedAt == nil {
 			e := e
-			if ui.Button(c, tr("markAsRead")).Clicked() {
+			if components.Action(c, tr("markAsRead")).Clicked() {
 				s.action(func() error { _, err := s.service.AckEvent(e.ID); return err })
 			}
 			break

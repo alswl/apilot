@@ -169,7 +169,7 @@ func (m *mockup) taskSummaryRows(c *ui.Context, rows []int) {
 					if deadline != "" {
 						color := secondary
 						if exception != "" {
-							color = theme.Text.Mix(theme.Warning,.64)
+							color = theme.Text.Mix(theme.Warning, .64)
 						}
 						components.DataText(key.Key("due"), deadline).TextColor(color).SingleLine().Shrink(0)
 					}

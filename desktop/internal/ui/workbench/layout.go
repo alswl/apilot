@@ -81,7 +81,7 @@ func (m *mockup) layoutBrief(c *ui.Context) {
 		Background(c.Theme().Background).Children(func() {
 		ui.Text(c.Key("now"), aiPageTitle).FontWeight(600)
 		components.DataText(c.Key("summary"), tr(summary)).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-		if action != "" && ui.Button(c.Key("task"), tr(action)).Clicked() {
+		if action != "" && components.Action(c.Key("task"), tr(action)).Clicked() {
 			m.openFullTask(target)
 		}
 	})
@@ -211,7 +211,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 		if !m.prepareTaskSource(object) {
 			m.taskBackLink(c.Key("return-to-source"))
 			if m.taskBoard && m.layout.detailExpanded {
-				if ui.Button(c.Key("back-to-board"), tr("返回看板")).Clicked() {
+				if components.Action(c.Key("back-to-board"), tr("返回看板")).Clicked() {
 					m.leaveTaskDetail()
 					c.Invalidate()
 				}
@@ -314,7 +314,7 @@ func (m *mockup) taskControlsPopover(c *ui.Context, anchor ui.Element, open *boo
 	width, height := c.Size()
 	ui.Popover(c, anchor, open, func() {
 		ui.Scroll(c).Width(min(width-68, 350)).MaxHeight(min(height*0.42, 260)).Children(func() {
-			ui.Column(c).FillWidth().Gap(8).Children(content)
+			components.PopupBody(c).FillWidth().Children(content)
 		})
 	})
 }

@@ -38,8 +38,8 @@ func Muted(c *ui.Context, text string) {
 }
 
 func Panel(c *ui.Context, children func()) {
-	ui.Column(c).FillWidth().Gap(12).Padding(16).Radius(8).
-		Background(c.Theme().Surface).Border(1, c.Theme().Border).Children(children)
+	ui.Column(c).FillWidth().Gap(10).Padding(12).Radius(10).
+		Background(c.Theme().Background).Children(children)
 }
 
 func SectionHeading(c *ui.Context, icon, title string) {

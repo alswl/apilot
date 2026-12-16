@@ -122,7 +122,7 @@ func DataTable(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, row
 		if cell.RowDoubleClicked() {
 			activated = row.ID
 		}
-	}).FillWidth().Height(headerHeight + float32(len(rows))*rowHeight).Clip()
+	}).FillWidth().Height(headerHeight + 1 + float32(len(rows))*rowHeight).Clip()
 	result := TableInteraction{ActivatedID: activated}
 	if picked >= 0 && picked < len(rows) {
 		result.SelectedID = rows[picked].ID

@@ -19,20 +19,20 @@ func (s *windowState) observerList(c *ui.Context) {
 	}
 	ui.Row(c).FillWidth().Children(func() {
 		ui.Spacer(c).Grow(1)
-		if ui.Button(c, "＋").Label(tr("newObserver")).Tooltip(tr("newObserver")).Clicked() {
+		if components.IconButton(c, "plus", tr("newObserver"), false).Clicked() {
 			s.editObserver(nil)
 		}
 	})
 	if len(s.observers) == 0 {
 		ui.Column(c).Fill().Center().Gap(12).Children(func() {
 			ui.Text(c, tr("noObservers"))
-			if ui.PrimaryButton(c, tr("newObserver")).Clicked() {
+			if components.Confirm(c, tr("newObserver")).Clicked() {
 				s.editObserver(nil)
 			}
 		})
 		return
 	}
-	ui.Scroll(c).Grow(1).Children(func() {
+	ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Children(func() {
 		ui.Column(c).FillWidth().Gap(6).Children(func() {
 			for _, v := range s.observers {
 				v := v
@@ -79,11 +79,11 @@ func (s *windowState) observerDetail(c *ui.Context) {
 	}
 	v := *observer
 	ui.Row(c).FillWidth().Gap(8).Children(func() {
-		if ui.Button(c, "‹").Label(tr("backToObservers")).Tooltip(tr("backToObservers")).Clicked() {
+		if components.IconButton(c, "chevron.left", tr("backToObservers"), false).Clicked() {
 			s.selectedObserver = ""
 		}
 		ui.Text(c, v.Name).Grow(1).Bold()
-		if ui.Button(c, tr("edit")).Clicked() {
+		if components.Action(c, tr("edit")).Clicked() {
 			s.editObserver(&v)
 		}
 	})
@@ -106,13 +106,13 @@ func (s *windowState) observerDetail(c *ui.Context) {
 	for _, event := range s.events {
 		if event.SourceType == "observer" && event.SourceID == v.ID && event.AcknowledgedAt == nil {
 			event := event
-			if ui.Button(c, tr("markAsRead")).Clicked() {
+			if components.Action(c, tr("markAsRead")).Clicked() {
 				s.action(func() error { _, e := s.service.AckEvent(event.ID); return e })
 			}
 			break
 		}
 	}
-	if ui.Button(c, tr("deleteObserver2")).Clicked() {
+	if components.Action(c, tr("deleteObserver2")).AlignSelf(ui.Start).Clicked() {
 		s.confirmDelete(fmt.Sprintf(tr("deleteObserverS"), v.Name), tr("stopFutureChecksTheObservedToolIsLeftUnchanged"), tr("deleteObserver"), func() error { return s.service.DeleteObserver(v.ID) })
 	}
 }
@@ -139,9 +139,9 @@ func (s *windowState) editObserver(v *common.Observer) {
 	var win *mygo.Window
 	win = mygo.NewWindow(mygo.WindowOptions{Title: title, Width: 540, Height: 500, MinWidth: 480, MinHeight: 360, Parent: s.win, Modal: true, Content: ui.View(func(c *ui.Context) {
 		components.ApplyTheme(c)
-		ui.Column(c).Fill().Padding(16).Gap(12).Children(func() {
-			ui.Text(c, title).Bold().FontSize(17)
-			ui.Scroll(c).Grow(1).Children(func() {
+		components.WindowBody(c).Children(func() {
+			components.Title(c, title)
+			ui.Scroll(c).FillWidth().MinHeight(0).Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
 					ui.Field(c, tr("name"), func() { ui.TextInput(c, &draft.Values.Name).FillWidth() })
 					ui.Field(c, tr("executable"), func() { ui.TextInput(c, &draft.Values.Executable).FillWidth() })
@@ -150,7 +150,7 @@ func (s *windowState) editObserver(v *common.Observer) {
 					ui.Field(c, tr("checkInterval"), func() { ui.TextInput(c, &draft.Interval).FillWidth() })
 					ui.Collapsible(c, tr("advanced"), &advanced, func() {
 						ui.Field(c, tr("timeout"), func() { ui.TextInput(c, &draft.Timeout).FillWidth() })
-						ui.Tabs(c, &draft.Format, tr("text"), "JSON")
+						components.SegmentedChoice(c.Key("format"), tr("text"), []string{tr("text"), "JSON"}, &draft.Format)
 						ui.Checkbox(c, &draft.Values.Enabled, tr("automaticChecks"))
 						ui.Field(c, tr("addEnvironmentVariablesKeyValuePerLine"), func() { ui.TextArea(c, &draft.Env).Height(60).FillWidth() })
 						ui.Field(c, tr("removeEnvironmentVariablesOneNamePerLine"), func() { ui.TextArea(c, &draft.Unset).Height(50).FillWidth() })
@@ -161,10 +161,10 @@ func (s *windowState) editObserver(v *common.Observer) {
 				ui.Text(c, message).TextColor(c.Theme().Danger)
 			}
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c, tr("cancel")).Disabled(busy).Clicked() {
+				if components.Action(c, tr("cancel")).Disabled(busy).Clicked() {
 					win.Close()
 				}
-				if ui.PrimaryButton(c, tr("save")).Disabled(busy).Clicked() {
+				if components.Confirm(c, tr("save")).Disabled(busy).Clicked() {
 					copy, fieldErr := draft.Input()
 					if fieldErr != nil {
 						message = presentationMessage(fieldErr.Code)

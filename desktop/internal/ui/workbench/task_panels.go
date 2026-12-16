@@ -42,28 +42,15 @@ func (m *mockup) taskPanelSelector(c *ui.Context) {
 }
 
 func (m *mockup) taskPanelSidebar(c *ui.Context) {
-	theme := c.Theme()
-	panels := [...]struct {
-		id    tasksPanel
-		label string
+	for _, panel := range []struct {
+		id          tasksPanel
+		label, icon string
 	}{
-		{tasksListPanel, tr("列表")},
-		{tasksViewPanel, tr("视图")},
-	}
-	for _, panel := range panels {
+		{tasksListPanel, tr("列表"), "list.bullet"},
+		{tasksViewPanel, tr("视图"), "rectangle.3.offgrid"},
+	} {
 		selected := m.page == tasksPage && m.tasksPanel == panel.id
-		entry := ui.ButtonBase(c.Key(string(panel.id))).Label(panel.label).
-			FillWidth().Height(30).Radius(6).Justify(ui.Start).Padding(8).Selected(selected)
-		components.SelectionFeedback(c, entry, selected)
-		entry.Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Width(16)
-				label := components.DataText(c, panel.label).TextColor(theme.Text)
-				if selected {
-					label.FontWeight(600)
-				}
-			})
-		})
+		entry := navigationRow(c.Key(string(panel.id)), panel.label, panel.icon, true, selected, nil)
 		if entry.Clicked() {
 			if m.page != tasksPage {
 				m.navigate(tasksPage)
@@ -110,6 +97,8 @@ func (m *mockup) restoreTaskPanel(state taskViewState, browsing taskQueryBrowsin
 }
 
 func (m *mockup) closeTaskControls() {
+	m.labelPickerOpen = false
+	m.labelQuery = ""
 	q := &m.customQuery
 	q.viewOpen, q.expressionOpen, q.conditionOpen, q.fieldsOpen, q.lookupOpen = false, false, false, false, false
 	q.field, q.fieldDelete, q.dialog = nil, false, ""

@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/alswl/apilot/core/pkg/common"
@@ -18,30 +19,37 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 		m.restoreConnectionEntryFocus = false
 		m.keyboard.focusSearch = true
 	}
-	ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-		diagnostic := ""
-		if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
-			diagnostic = q.err.Error()
-		}
-		input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Description(diagnostic).Grow(1).MinWidth(60)
-		if m.keyboard.focusSearch {
-			q.cancelEdgeDetail()
-			input.Focus()
-			m.keyboard.focusSearch = false
-		}
-		m.keyboard.editingText = input.Focused()
-		if m.keyboard.editingText {
-			q.cancelEdgeDetail()
-			m.restoreTaskFocus = false
-		}
-		if q.text != "" && components.IconButton(c.Key("clear-text"), "xmark.circle", tr("清除搜索"), false).Clicked() {
-			q.text = ""
-			input.Focus()
-		}
-		if len(m.taskListRows()) > 0 {
-			m.openTaskButton(c.Key("open-task"))
-		}
-	})
+	if m.keyboard.focusSearch || q.text != "" || q.err != nil {
+		m.listSearchOpen = true
+	}
+	if m.listSearchOpen {
+		ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			diagnostic := ""
+			if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
+				diagnostic = q.err.Error()
+			}
+			input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Description(diagnostic).Grow(1).MinWidth(60)
+			if m.keyboard.focusSearch {
+				q.cancelEdgeDetail()
+				input.Focus()
+				m.keyboard.focusSearch = false
+			}
+			m.keyboard.editingText = input.Focused()
+			if m.keyboard.editingText {
+				q.cancelEdgeDetail()
+				m.restoreTaskFocus = false
+			}
+			if q.text != "" && components.IconButton(c.Key("clear-text"), "xmark.circle", tr("清除搜索"), false).Clicked() {
+				q.text = ""
+				input.Focus()
+			}
+			if q.text == "" && components.IconButton(c.Key("hide"), "chevron.up", tr("收起搜索"), false).Clicked() {
+				m.listSearchOpen = false
+				m.keyboard.editingText = false
+				c.Invalidate()
+			}
+		})
+	}
 	ui.Row(c.Key("filters")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
 		states := [...]string{"", "open", "done"}
 		options := [...]string{tr("全部状态"), tr("未完成"), tr("已完成")}
@@ -59,6 +67,13 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 			q.state = states[selected]
 		}
 		ui.Spacer(c.Key("space")).Grow(1)
+		if !m.listSearchOpen && components.IconButton(c.Key("find"), "magnifyingglass", tr("搜索任务"), false).Clicked() {
+			m.keyboard.focusSearch = true
+			c.Invalidate()
+		}
+		if len(m.taskListRows()) > 0 {
+			m.openTaskButton(c.Key("open-task"))
+		}
 		source := tr("来源")
 		if q.sourceID != "" {
 			source = tr("所选来源不可用")
@@ -77,10 +92,10 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 				}
 			}
 		})
-		m.taskListFacet(c.Key("label"), "tag", tr("标签"), &q.label, m.taskListLabelOptions())
+		m.taskLabelPicker(c.Key("label"))
 		m.taskListFacet(c.Key("assignee"), "person", tr("经办人"), &q.assignee, m.taskListAssigneeOptions())
 		m.taskListSortMenu(c.Key("sort"))
-		if q.filtered() && ui.Button(c.Key("clear"), tr("清除全部")).Clicked() {
+		if q.filtered() && components.Action(c.Key("clear"), tr("清除全部")).Clicked() {
 			q.clearFilters()
 		}
 	})
@@ -142,7 +157,7 @@ func (m *mockup) taskListSortMenu(c *ui.Context) {
 	if overridden {
 		label = m.taskListSortLabel(result)
 	}
-	components.FilterButton(c, "arrow.up.arrow.down", label, false).Menu(func(menu *ui.Menu) {
+	components.IconButton(c, "ellipsis.circle", tr("其他排序字段"), overridden).Tooltip(label).Menu(func(menu *ui.Menu) {
 		for _, column := range taskColumns {
 			if !column.Sortable || !m.taskColumnAvailable(column.ID) || taskListSortFields[column.ID] == "" {
 				continue
@@ -187,12 +202,19 @@ func (m *mockup) taskListLabelOptions() []string {
 
 func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 	q := &m.taskList
+	if m.layout.listWidth >= 480 {
+		m.issueHeader(c.Key("fields"))
+	}
 	scroll := ui.Scroll(c.Key("tasks")).Grow(1).MinHeight(0).FillWidth().TrackScroll(&m.pageScroll[tasksPage])
 	if height := scroll.LayoutBounds().H; height > 0 && m.taskPageSizeOverride == 0 && !m.inspector {
 		if notice := q.restarted || m.hasUnavailableTaskSource(); notice {
 			height -= 36
 		}
-		m.fitTaskListPage(max(1, min(100, int((height+taskResultsGap)/(taskSummaryRowHeight+taskResultsGap)))))
+		rowHeight := float32(taskSummaryRowHeight)
+		if m.layout.listWidth >= 480 {
+			rowHeight = 32
+		}
+		m.fitTaskListPage(max(1, min(100, int((height+taskResultsGap)/(rowHeight+taskResultsGap)))))
 	}
 	m.ensureTaskList()
 	scroll.Children(func() {
@@ -210,7 +232,7 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				return
 			case q.err != nil:
 				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.err.Error(), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
-				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
+				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && components.Action(c.Key("retry"), tr("重试")).Clicked() {
 					q.reset()
 					c.Invalidate()
 				}
@@ -220,11 +242,15 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				m.unfilteredLiveTaskEmptyState(c.Key("empty-workspace"))
 			case result.QueryTotal == 0:
 				components.Muted(c.Key("empty"), tr("没有符合条件的任务"))
-				if (q.hasFacets() || q.state != "") && ui.Button(c.Key("recover"), tr("清除筛选")).Clicked() {
+				if (q.hasFacets() || q.state != "") && components.Action(c.Key("recover"), tr("清除筛选")).Clicked() {
 					q.clearFilters()
 				}
 			default:
-				m.taskSummaryRows(c.Key("rows"), m.taskListRows())
+				if m.layout.listWidth >= 480 {
+					m.issueRows(c.Key("rows"), m.taskListRows())
+				} else {
+					m.taskSummaryRows(c.Key("rows"), m.taskListRows())
+				}
 			}
 		})
 	})
@@ -334,4 +360,255 @@ func taskListUpdated(task sourceObject, sourceSort bool) string {
 		return instant.Local().Format("2006-01-02 15:04:05")
 	}
 	return "—"
+}
+
+func (q *taskListDiscovery) labelValues() []string {
+	if q.label == "" {
+		return nil
+	}
+	return append([]string{q.label}, q.otherLabels...)
+}
+func (q *taskListDiscovery) toggleLabel(value string) {
+	labels := q.labelValues()
+	if idx := slices.Index(labels, value); idx >= 0 {
+		labels = slices.Delete(labels, idx, idx+1)
+	} else if value != "" {
+		labels = append(labels, value)
+	}
+	q.label = ""
+	q.otherLabels = nil
+	if len(labels) > 0 {
+		q.label = labels[0]
+		q.otherLabels = labels[1:]
+	}
+}
+func (m *mockup) taskLabelPicker(c *ui.Context) {
+	q := &m.taskList
+	title := tr("标签")
+	if len(q.otherLabels) > 0 {
+		title = fmt.Sprintf(tr("标签 · %d"), len(q.otherLabels)+1)
+	} else if q.label != "" {
+		title += " · " + q.label
+	}
+	anchor := components.FilterButton(c.Key("toggle"), "tag", title, q.label != "").MaxWidth(190)
+	if anchor.Clicked() {
+		m.labelPickerOpen = !m.labelPickerOpen
+		m.labelQuery = ""
+	}
+	ui.Popover(c.Key("picker"), anchor, &m.labelPickerOpen, func() {
+		components.PopupBody(c).Width(270).Children(func() {
+			selected := 0
+			if q.matchAll {
+				selected = 1
+			}
+			if components.SegmentedChoice(c.Key("match"), tr("匹配方式"), []string{tr("匹配任一"), tr("匹配全部")}, &selected) {
+				q.matchAll = selected == 1
+			}
+			input := components.Search(c.Key("query"), &m.labelQuery, tr("搜索标签"), tr("输入标签值")).FillWidth().AutoFocus()
+			m.keyboard.editingText = m.keyboard.editingText || input.Focused()
+			term := strings.TrimSpace(m.labelQuery)
+			values := append(m.taskListLabelOptions(), q.labelValues()...)
+			slices.Sort(values)
+			values = slices.Compact(values)
+			if term != "" && !slices.Contains(values, term) {
+				values = append([]string{term}, values...)
+			}
+			if term != "" && input.Submitted() {
+				if !slices.Contains(q.labelValues(), term) {
+					q.toggleLabel(term)
+				}
+				m.labelQuery = ""
+				c.Invalidate()
+			}
+			ui.Scroll(c.Key("labels")).FillWidth().Height(190).Children(func() {
+				ui.Column(c).FillWidth().Gap(2).Children(func() {
+					for _, label := range values {
+						if label == "" || !strings.Contains(strings.ToLower(label), strings.ToLower(term)) {
+							continue
+						}
+						checked := slices.Contains(q.labelValues(), label)
+						if ui.Checkbox(c.Key(label), &checked, label).FillWidth().MinHeight(28).Changed() {
+							q.toggleLabel(label)
+							m.labelQuery = ""
+							c.Invalidate()
+						}
+					}
+				})
+			})
+			ui.Row(c.Key("actions")).FillWidth().Gap(8).Children(func() {
+				if components.Action(c.Key("clear"), tr("清除全部")).Disabled(q.label == "").Clicked() {
+					q.label = ""
+					q.otherLabels = nil
+					c.Invalidate()
+				}
+				ui.Spacer(c).Grow(1)
+				if components.Confirm(c.Key("done"), tr("完成")).Clicked() {
+					m.labelPickerOpen = false
+					anchor.Focus()
+				}
+			})
+		})
+	})
+}
+
+type issueField struct {
+	index int
+	width float32
+}
+
+func (m *mockup) issueFields() []issueField {
+	width := m.layout.listWidth
+	sourceWidth := float32(178)
+	if width < 650 {
+		sourceWidth = 128
+	}
+	fields := []issueField{{3, sourceWidth}, {0, 0}, {1, 75}}
+	if width >= 820 {
+		fields = append(fields, issueField{6, 142})
+	}
+	if width >= 1020 {
+		fields = append(fields, issueField{7, 82})
+	}
+	if width >= 480 {
+		fields = append(fields, issueField{4, 104})
+	}
+	if width >= 720 {
+		fields = append(fields, issueField{5, 130})
+	}
+	return fields
+}
+
+func (m *mockup) issueHeader(c *ui.Context) {
+	t := c.Theme()
+	headerInk := t.TextMuted
+
+	ui.Row(c).FillWidth().Height(30).Padding(0, 6).Gap(8).AlignItems(ui.Center).Background(t.Background).Radius(5).Children(func() {
+		for _, field := range m.issueFields() {
+			column := taskColumns[field.index]
+			key := c.Key(column.ID)
+			title := tr(column.Title)
+			if !column.Sortable {
+				components.DataText(key, title).Width(field.width).Shrink(0).TextColor(headerInk).FontWeight(600)
+				continue
+			}
+			sort := m.nativeTaskListSort()
+			overridden := m.taskListResult() != nil && m.taskListResult().SortOverride == "updated-desc"
+			if overridden {
+				sort = ui.SortOrder{Column: "updated", Descending: true}
+			}
+			active := sort.Column == column.ID
+			tooltip := title
+			if active {
+				tooltip = taskSortLabel(sort)
+			}
+			button := components.SortHeader(key, title, tooltip, field.width, active, sort.Descending).Disabled(overridden)
+			if button.Clicked() {
+				m.taskSort = ui.SortOrder{Column: column.ID, Descending: active && !sort.Descending}
+				c.Invalidate()
+			}
+		}
+	})
+}
+
+func (m *mockup) issueOrigin(task sourceObject) string {
+	source := m.sourceText(m.connectionName(task.ConnectionID))
+	if scope := m.connectionByID(task.ConnectionID); scope != nil {
+		source = taskListScopeLabelForIssue(task, scope.Repository, source)
+	}
+	return taskSummaryNativeID(task, source)
+}
+func (m *mockup) issueRows(c *ui.Context, rows []int) {
+	fields := m.issueFields()
+	stamps := make(map[string]string, len(rows))
+	if result := m.taskListResult(); result != nil {
+		for _, item := range result.Items {
+			stamps[item.Task.ID] = taskSummaryTime(item, result.SortOverride == "updated-desc")
+		}
+	}
+	for _, index := range rows {
+		task := m.objects[index]
+		key := c.Key(task.ID)
+		values := m.taskValues(task)
+		values[3] = m.issueOrigin(task)
+		if stamp, ok := stamps[task.ID]; ok && stamp != "—" {
+			values[5] = stamp
+		}
+		selected := m.taskSelection == task.ID
+		theme := c.Theme()
+		button := components.DataRow(key, values[0], strings.Join([]string{values[0], values[3], values[1], values[4], values[6], values[5]}, " · "), 32, selected)
+		button.Children(func() {
+			ui.Row(key).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				for _, field := range fields {
+					cell := key.Key(taskColumns[field.index].ID)
+					box := ui.Row(cell).Gap(5).AlignItems(ui.Center)
+					if field.width == 0 {
+						box.Grow(1).MinWidth(0)
+					} else {
+						box.Width(field.width).Shrink(0)
+					}
+					box.Children(func() {
+						value := values[field.index]
+						color := theme.Text
+						switch field.index {
+						case 3:
+							if scope := m.connectionByID(task.ConnectionID); scope != nil {
+								connectorLogo(cell.Key("mark"), scope.SourceKind, 15)
+							}
+						case 1:
+							mark, ink := "circle", theme.TextMuted
+							switch {
+							case value == tr("已完成"):
+								mark, ink = "checkmark.circle.fill", theme.Success
+							case taskClosed(task):
+								mark = "minus.circle"
+								color = theme.TextMuted
+							case value == tr("等待验收"):
+								mark, ink = "clock.fill", theme.Warning
+							case value == tr("进行中") || value == tr("处理中"):
+								mark, ink = "circle.lefthalf.filled", theme.Accent
+							}
+							if mark != "circle" {
+								color = theme.Text.Mix(ink, .64)
+							}
+							components.Symbol(cell.Key("status"), mark, ink).Size(13, 13).Shrink(0)
+						case 6:
+							tags := task.EffectiveLabels()
+							if len(tags) > 0 {
+								components.CategoryTag(cell.Key("tag"), tags[0], tags[0]).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(value)
+								if len(tags) > 1 {
+									components.DataText(cell.Key("more"), fmt.Sprintf("+%d", len(tags)-1)).TextColor(theme.Text).FontSize(12)
+								}
+							}
+							return
+						case 5:
+							color = theme.TextMuted
+						}
+						if value == "" {
+							value = "—"
+						}
+						if (selected || button.Pressed()) && color == theme.TextMuted {
+							color = theme.Text
+						}
+						label := components.DataText(cell.Key("value"), value).TextColor(color).SingleLine().Ellipsis("…").MinWidth(0).Tooltip(value)
+						if field.index == 0 {
+							label.FontWeight(600)
+						}
+					})
+				}
+			})
+		})
+		if selected && m.restoreTaskFocus {
+			button.Focus(ui.FocusOptions{PreventScroll: !m.layout.revealSelection})
+			m.restoreTaskFocus = false
+		}
+		if selected && m.layout.revealSelection {
+			button.ScrollIntoView()
+			m.layout.revealSelection = false
+		}
+		if button.Clicked() {
+			m.taskSelection = task.ID
+			m.openFullTask(index)
+			c.Invalidate()
+		}
+	}
 }

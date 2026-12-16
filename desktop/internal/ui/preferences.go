@@ -2,6 +2,7 @@ package ui
 
 import (
 	"github.com/alswl/apilot/core/pkg/presentation"
+	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -71,7 +72,7 @@ func (s *windowState) automationPreferences() func(*ui.Context, *mygo.Window) {
 			ui.Text(c, message)
 		}
 		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-			if !ui.PrimaryButton(c, tr("save")).Disabled(busy).Clicked() {
+			if !components.Confirm(c, tr("save")).Disabled(busy).Clicked() {
 				return
 			}
 			values, fieldErr := draft.Settings()

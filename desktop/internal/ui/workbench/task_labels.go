@@ -176,7 +176,7 @@ func (m *mockup) labelPicker(c *ui.Context, conn *connection, label string, quer
 			})
 		}
 		options := m.labelOptions(conn)
-		search := ui.SearchField(c.Key("query"), query).Label(tr("搜索标签")).Placeholder(tr("搜索标签"))
+		search := components.Search(c.Key("query"), query, tr("搜索标签"), tr("搜索标签"))
 		if autoFocus {
 			search.AutoFocus()
 		}
@@ -213,7 +213,7 @@ func (m *mockup) labelPicker(c *ui.Context, conn *connection, label string, quer
 		case conn.SourceKind == obsidianTasks && term != "" && !containsLabelFold(options, term) && !containsLabelFold(*values, term):
 			if !validObsidianLabel(term) {
 				components.Muted(c, tr("标签可用字母、数字和 / _ -，不能只含数字"))
-			} else if ui.Button(c.Key("add"), tr("添加标签 ")+term).Clicked() || submitted {
+			} else if components.Action(c.Key("add"), tr("添加标签 ")+term).Clicked() || submitted {
 				*values = append(*values, term)
 				*query = ""
 			}
@@ -260,7 +260,7 @@ func (m *mockup) labelsDialog(c *ui.Context) {
 			open = false
 			return
 		}
-		ui.Column(c).Width(460).Gap(12).Children(func() {
+		components.DialogBody(c, 460).Children(func() {
 			components.Title(c, tr("管理标签"))
 			components.Muted(c, tr(object.Title)+" · "+tr(conn.Name))
 			ui.Scroll(c.Key("body")).FillWidth().MaxHeight(340).Children(func() {
@@ -274,10 +274,10 @@ func (m *mockup) labelsDialog(c *ui.Context) {
 				components.Muted(c, edit.problem)
 			}
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					open = false
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("保存标签")).Disabled(sameLabelSet(object.Labels, edit.labels) && maps.Equal(object.LabelValues, edit.pairs)).Clicked() {
+				if components.Confirm(c.Key("save"), tr("保存标签")).Disabled(sameLabelSet(object.Labels, edit.labels) && maps.Equal(object.LabelValues, edit.pairs)).Clicked() {
 					if !sameLabelSet(object.Labels, edit.labels) {
 						draft := sourceDraft(object, conn.SourceKind)
 						draft.labels = slices.Clone(edit.labels)

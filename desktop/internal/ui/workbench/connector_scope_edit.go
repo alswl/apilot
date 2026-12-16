@@ -235,7 +235,7 @@ func connectorDraftTarget(c *ui.Context, p *connectorLoginPanel) {
 
 func (m *mockup) connectorEditOption(c *ui.Context, p *connectorLoginPanel, choice protocol.ConfigOption) {
 	if p.jsonDraft != nil {
-		if ui.Button(c, choice.Label).Disabled(p.busy || p.saving).Clicked() {
+		if components.Action(c, choice.Label).Disabled(p.busy || p.saving).Clicked() {
 			p.jsonDraft.choose(p.optionLevel, p.field(), choice.Value, true)
 		}
 		return
@@ -309,7 +309,7 @@ func (m *mockup) connectorScopeEditDialog(c *ui.Context, p *connectorLoginPanel)
 	width, height := c.Size()
 	edit := p.edit
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(max(280, min(width-64, 480))).Gap(12).Children(func() {
+		components.DialogBody(c, max(280, min(width-64, 480))).Children(func() {
 			if edit.preview == nil {
 				components.Title(c.Key("title"), tr("连接配置"))
 				components.Muted(c.Key("scope"), edit.label)
@@ -341,26 +341,26 @@ func (m *mockup) connectorScopeEditDialog(c *ui.Context, p *connectorLoginPanel)
 			}
 			ui.Row(c.Key("buttons")).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 				if edit.preview != nil {
-					if ui.Button(c.Key("back"), tr("返回编辑")).Disabled(p.saving).Clicked() {
+					if components.Action(c.Key("back"), tr("返回编辑")).Disabled(p.saving).Clicked() {
 						edit.preview, edit.problem = nil, ""
 					}
-					if ui.PrimaryButton(c.Key("confirm"), tr("确认并保存")).Disabled(p.saving).Clicked() {
+					if components.Confirm(c.Key("confirm"), tr("确认并保存")).Disabled(p.saving).Clicked() {
 						m.confirmConnectorScopeEdit(p)
 					}
 					return
 				}
-				if ui.Button(c.Key("cancel"), tr("取消")).Disabled(p.saving && !edit.reading).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Disabled(p.saving && !edit.reading).Clicked() {
 					open = false
 				}
 				if edit.stale {
-					if ui.PrimaryButton(c.Key("reload"), tr("重新读取范围")).Disabled(p.busy || p.saving).Clicked() {
+					if components.Confirm(c.Key("reload"), tr("重新读取范围")).Disabled(p.busy || p.saving).Clicked() {
 						m.readConnectorScopeEdit(p)
 					}
 				} else if edit.saved.Revision == 0 && !p.busy {
-					if ui.PrimaryButton(c.Key("retry"), tr("重试")).Clicked() {
+					if components.Confirm(c.Key("retry"), tr("重试")).Clicked() {
 						m.readConnectorScopeEdit(p)
 					}
-				} else if draft, valid := p.scopeEditDraft(); ui.PrimaryButton(c.Key("preview"), tr("预览更改")).Disabled(!valid || p.busy || p.saving).Clicked() {
+				} else if draft, valid := p.scopeEditDraft(); components.Confirm(c.Key("preview"), tr("预览更改")).Disabled(!valid || p.busy || p.saving).Clicked() {
 					m.previewConnectorScopeEdit(p, draft)
 				}
 			})
