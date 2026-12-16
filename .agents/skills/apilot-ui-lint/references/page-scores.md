@@ -1,13 +1,13 @@
 # 逐页一致性评分
 
-单页是评分单位。列表、视图表格、看板、各个 Tab 和独立窗口分别成行。缺数据等状态可另列框架场景。先锁定页面清单、角色与样本，再检查版本。复用分衡量实现方式，框架分只衡量主窗口外框，工作台验收仍使用 [Rubric](rubric.md)。三种分数分开报告。
+单页是评分单位。列表、视图表格、看板、各个 Tab 和独立窗口分别成行。缺数据等状态可另列框架场景。先锁定页面清单、角色与样本，再检查版本。复用分衡量实现方式，框架分只衡量主窗口外框，工作台验收仍使用 [Rubric](rubric.md)。另按[同类组件视觉一致性](visual-consistency.md)核对各页同一语义的外观与状态。四种分数独立报告。
 
 ## 复测流程
 
-在仓库根目录运行。每个版本使用单独的临时目录。原图保留在获准的本地目录。
+在包含 SKILL.md 的目录运行。每个版本使用单独的临时目录。原图保留在获准的本地目录。
 
 ```bash
-skill=.agents/skills/apilot-workbench-ui-lint
+skill=.
 out=$(mktemp -d /tmp/apilot-pages.XXXXXX)
 python3 "$skill/scripts/score-pages.py" --template > "$out/input.json"
 ```

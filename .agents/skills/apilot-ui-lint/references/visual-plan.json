@@ -1,0 +1,17 @@
+{
+  "baseline": "soft-light-2x-selected-tabs-v1",
+  "roles": {
+    "页面范围 Tab": {
+      "targets": {
+        "任务视图": ["table"],
+        "定时任务": ["auto"],
+        "连接": ["sync", "missing"]
+      },
+      "checks": {
+        "selected.fill": "#B5472E",
+        "selected.height_pt": 26
+      },
+      "probe": "selected-tab-2x"
+    }
+  }
+}
