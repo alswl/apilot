@@ -29,8 +29,8 @@ func TestWorkbenchConversationMigrationAndLeaseFence(t *testing.T) {
 		t.Fatal("migration altered preexisting provider configuration", err)
 	}
 	var version int
-	if err := db.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 25 {
-		t.Fatalf("expected schema 025, got %d: %v", version, err)
+	if err := db.db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != len(migrations) {
+		t.Fatalf("expected schema %d, got %d: %v", len(migrations), version, err)
 	}
 	ctx := t.Context()
 	scope := common.WorkbenchConversationScope{Context: "workbench"}

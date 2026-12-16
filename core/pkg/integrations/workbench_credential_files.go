@@ -16,12 +16,21 @@ import (
 const githubCredentialDirectory = "github-credentials"
 
 type workbenchCredentialFiles struct {
-	profile string
-	mu      sync.Mutex
+	profile, directory string
+	mu                 sync.Mutex
 }
 
 func NewWorkbenchCredentialFiles(profile string) WorkbenchCredentialStore {
-	return &workbenchCredentialFiles{profile: profile}
+	return &workbenchCredentialFiles{profile: profile, directory: githubCredentialDirectory}
+}
+
+func WorkbenchCredentialProfileOwned(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.IsDir() && credentialFileOwned(info)
+}
+
+func NewWorkbenchRuntimeCredentialFiles(profile, family string) *workbenchCredentialFiles {
+	return &workbenchCredentialFiles{profile: profile, directory: family + "-runtime-credentials"}
 }
 
 func validCredentialFileRef(ref string) bool {
@@ -38,38 +47,63 @@ func fileCredentialError(err error) error {
 	case errors.Is(err, os.ErrExist):
 		return common.Err("CONFLICT", "Credential already exists")
 	default:
-		return common.Err("SOURCE_UNAVAILABLE", "GitHub credential file operation failed")
+		return common.Err("SOURCE_UNAVAILABLE", "Credential file operation failed")
 	}
 }
 
-func (s *workbenchCredentialFiles) openDirectory() (*os.Root, error) {
+func (s *workbenchCredentialFiles) openDirectory(create bool) (*os.Root, error) {
+	info, err := os.Lstat(s.profile)
+	if err != nil || !info.IsDir() || !credentialFileOwned(info) ||
+		(s.directory != githubCredentialDirectory && info.Mode() != os.ModeDir|0700) {
+		return nil, fileCredentialError(os.ErrPermission)
+	}
 	profile, err := os.OpenRoot(s.profile)
 	if err != nil {
 		return nil, fileCredentialError(os.ErrPermission)
 	}
 	defer profile.Close()
-	if err := profile.Mkdir(githubCredentialDirectory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+	actual, err := profile.Stat(".")
+	if err != nil || !os.SameFile(info, actual) {
 		return nil, fileCredentialError(os.ErrPermission)
 	}
-	info, err := profile.Lstat(githubCredentialDirectory)
-	if err != nil || info.Mode() != os.ModeDir|0700 {
+	if create {
+		if err := profile.Mkdir(s.directory, 0700); err != nil && !errors.Is(err, os.ErrExist) {
+			return nil, fileCredentialError(err)
+		}
+		if err := syncCredentialDirectory(profile); err != nil {
+			return nil, fileCredentialError(err)
+		}
+	}
+	info, err = profile.Lstat(s.directory)
+	if err != nil {
+		return nil, fileCredentialError(err)
+	}
+	if info.Mode() != os.ModeDir|0700 || !credentialFileOwned(info) {
 		return nil, fileCredentialError(os.ErrPermission)
 	}
-	root, err := profile.OpenRoot(githubCredentialDirectory)
+	root, err := profile.OpenRoot(s.directory)
 	if err != nil {
 		return nil, fileCredentialError(os.ErrPermission)
 	}
-	actual, err := root.Stat(".")
-	if err != nil || !os.SameFile(info, actual) || actual.Mode() != os.ModeDir|0700 {
+	actual, err = root.Stat(".")
+	if err != nil || !os.SameFile(info, actual) || actual.Mode() != os.ModeDir|0700 || !credentialFileOwned(actual) {
 		root.Close()
 		return nil, fileCredentialError(os.ErrPermission)
 	}
 	return root, nil
 }
 
+func syncCredentialDirectory(root *os.Root) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	return errors.Join(dir.Sync(), dir.Close())
+}
+
 func credentialFileInfo(root *os.Root, ref string) (os.FileInfo, error) {
 	info, err := root.Lstat(ref)
-	if err == nil && info.Mode() != 0600 {
+	if err == nil && (info.Mode() != 0600 || !credentialFileOwned(info)) {
 		return nil, os.ErrPermission
 	}
 	return info, err
@@ -92,7 +126,7 @@ func (s *workbenchCredentialFiles) write(ctx context.Context, ref, value string,
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := s.openDirectory()
+	root, err := s.openDirectory(true)
 	if err != nil {
 		return err
 	}
@@ -120,9 +154,16 @@ func (s *workbenchCredentialFiles) write(ctx context.Context, ref, value string,
 		return fileCredentialError(err)
 	}
 	if replace {
-		return fileCredentialError(root.Rename(temp, ref))
+		err = root.Rename(temp, ref)
+	} else {
+		err = root.Link(temp, ref)
 	}
-	return fileCredentialError(root.Link(temp, ref))
+	if err == nil || errors.Is(err, os.ErrExist) {
+		if syncErr := syncCredentialDirectory(root); syncErr != nil {
+			return fileCredentialError(syncErr)
+		}
+	}
+	return fileCredentialError(err)
 }
 
 func (s *workbenchCredentialFiles) Get(ctx context.Context, ref string) (string, error) {
@@ -134,7 +175,7 @@ func (s *workbenchCredentialFiles) Get(ctx context.Context, ref string) (string,
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	root, err := s.openDirectory()
+	root, err := s.openDirectory(false)
 	if err != nil {
 		return "", err
 	}
@@ -165,7 +206,10 @@ func (s *workbenchCredentialFiles) Delete(ctx context.Context, ref string) error
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	root, err := s.openDirectory()
+	root, err := s.openDirectory(false)
+	if err != nil && common.ProtocolError(err).Code == "NOT_FOUND" {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -177,7 +221,10 @@ func (s *workbenchCredentialFiles) Delete(ctx context.Context, ref string) error
 	if err != nil {
 		return fileCredentialError(err)
 	}
-	return fileCredentialError(root.Remove(ref))
+	if err := root.Remove(ref); err != nil {
+		return fileCredentialError(err)
+	}
+	return fileCredentialError(syncCredentialDirectory(root))
 }
 
 func (s *workbenchCredentialFiles) List(ctx context.Context) ([]string, error) {
@@ -186,7 +233,10 @@ func (s *workbenchCredentialFiles) List(ctx context.Context) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	root, err := s.openDirectory()
+	root, err := s.openDirectory(false)
+	if err != nil && common.ProtocolError(err).Code == "NOT_FOUND" {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

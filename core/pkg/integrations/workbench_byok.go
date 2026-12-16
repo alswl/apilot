@@ -51,12 +51,13 @@ type WorkbenchBYOKError string
 func (e WorkbenchBYOKError) Error() string { return string(e) }
 
 const (
-	BYOKCredentialInvalid   WorkbenchBYOKError = "credential_invalid"
-	BYOKProviderUnavailable WorkbenchBYOKError = "provider_unavailable"
-	BYOKProviderRejected    WorkbenchBYOKError = "provider_rejected"
-	BYOKEgressDenied        WorkbenchBYOKError = "egress_denied"
-	BYOKRuntimeUnavailable  WorkbenchBYOKError = "runtime_unavailable"
-	BYOKInvalidResponse     WorkbenchBYOKError = "invalid_response"
+	BYOKCredentialInvalid     WorkbenchBYOKError = "credential_invalid"
+	BYOKCredentialUnavailable WorkbenchBYOKError = "credential_unavailable"
+	BYOKProviderUnavailable   WorkbenchBYOKError = "provider_unavailable"
+	BYOKProviderRejected      WorkbenchBYOKError = "provider_rejected"
+	BYOKEgressDenied          WorkbenchBYOKError = "egress_denied"
+	BYOKRuntimeUnavailable    WorkbenchBYOKError = "runtime_unavailable"
+	BYOKInvalidResponse       WorkbenchBYOKError = "invalid_response"
 )
 
 func workbenchBYOKTransport(target WorkbenchBYOKTarget) *http.Transport {

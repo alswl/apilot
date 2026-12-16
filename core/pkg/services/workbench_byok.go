@@ -18,11 +18,12 @@ const (
 )
 
 // WorkbenchBYOKDependencies injects test transports and isolated credential
-// storage. The normal application uses Keychain and the fixed HTTPS transport.
+// storage. Normal operation uses private profile files and the fixed HTTPS transport.
 type WorkbenchBYOKDependencies struct {
-	Credentials integrations.WorkbenchCredentialStore
-	Transport   http.RoundTripper
-	Timeout     time.Duration
+	Credentials       integrations.WorkbenchCredentialStore
+	LegacyCredentials integrations.WorkbenchCredentialStore
+	Transport         http.RoundTripper
+	Timeout           time.Duration
 }
 
 type workbenchBYOKState struct {
@@ -50,11 +51,7 @@ func (s *Service) workbenchBYOKCredentials() (integrations.WorkbenchCredentialSt
 	if store := s.byok.dependencies.Credentials; store != nil {
 		return store, nil
 	}
-	ns, err := integrations.WorkbenchCredentialNamespace(s.dir)
-	if err != nil {
-		return nil, common.Err("SOURCE_UNAVAILABLE", "Provider credential storage is unavailable")
-	}
-	return integrations.NewWorkbenchKeychain(strings.Replace(ns, ".github.", ".byok.", 1)), nil
+	return nil, common.Err("SOURCE_UNAVAILABLE", "Provider credential storage is unavailable")
 }
 
 func (s *Service) WorkbenchBYOKStatus() (common.WorkbenchBYOKStatus, error) {
@@ -413,9 +410,12 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 	defer cancel()
 	key, err := credentials.Get(ctx, ref)
 	var output string
-	if err != nil || key == "" {
+	switch {
+	case err != nil && common.ProtocolError(err).Code != "NOT_FOUND":
+		err = integrations.BYOKCredentialUnavailable
+	case err != nil || key == "":
 		err = integrations.BYOKCredentialInvalid
-	} else {
+	default:
 		approved := s.workbenchBYOKPrompt(intent)
 		approved.Sending = func(active bool) {
 			s.byok.mu.Lock()

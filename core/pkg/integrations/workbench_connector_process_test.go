@@ -160,11 +160,27 @@ wait
 }
 
 func TestWorkbenchConnectorDiscoversOnlyBundledGitHub(t *testing.T) {
-	bundled, _ := testBundledGitHubConnector(t, `printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github-issues","release_version":"0.1.0","protocol_versions":[1],"endpoint_config":{"version":1,"schema":{"type":"object"}},"scope_config":{"version":1,"schema":{"type":"object"}}}}'`)
+	bundled, _ := testBundledGitHubConnector(t, `printf '%s\n' '{"jsonrpc":"2.0","id":"describe","result":{"connector_id":"github-issues","release_version":"0.2.0","protocol_versions":[1],"endpoint_config":{"version":1,"schema":{"type":"object"}},"scope_config":{"version":1,"schema":{"type":"object"}}}}'`)
 	process := NewWorkbenchConnectorProcess(bundled, t.TempDir())
 	defer process.Close()
 	if desc, err := process.Describe(context.Background()); err != nil || desc.ConnectorID != bundledGitHubConnector {
 		t.Fatalf("describe: %+v, %v", desc, err)
+	}
+
+	// A bundle that still ships the old Keychain-backed helper must not launch it.
+	manifest := bundled.Manifest
+	manifest.ReleaseVersion = "0.1.0"
+	file := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(bundled.entrypoint))), "Resources", "connectors", "github-issues.json")
+	data, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	executable := filepath.Join(filepath.Dir(filepath.Dir(filepath.Dir(bundled.entrypoint))), "MacOS", "Apilot")
+	if packages, err := DiscoverBundledWorkbenchConnectors(executable); err == nil || len(packages) != 0 {
+		t.Fatal("old bundled credential runtime was accepted")
 	}
 
 	bundled.Manifest.ReleaseVersion = "2.0.0"
@@ -235,7 +251,7 @@ func testBundledGitHubConnector(t *testing.T, body string) (WorkbenchConnectorPa
 	}
 	binary := []byte("#!/bin/sh\nread -r request\n" + body + "\n")
 	manifest := protocol.Manifest{
-		ManifestVersion: 1, ConnectorID: "github-issues", ReleaseVersion: "0.1.0",
+		ManifestVersion: 1, ConnectorID: "github-issues", ReleaseVersion: bundledGitHubRuntimeCredentialRelease,
 		ProtocolVersions: []int{1}, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Entrypoint: "apilot-github-issues", EntrypointSHA256: fmt.Sprintf("%x", sha256.Sum256(binary)),
 	}

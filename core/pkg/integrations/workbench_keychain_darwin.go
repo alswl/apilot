@@ -47,6 +47,7 @@ static OSStatus keychain_get(const char *service, const char *account, CFDataRef
 	CFDictionaryRef base = keychain_query(service, account);
 	CFMutableDictionaryRef query = CFDictionaryCreateMutableCopy(NULL, 0, base);
 	CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue);
+	CFDictionarySetValue(query, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
 	CFTypeRef result = NULL;
 	OSStatus status = SecItemCopyMatching(query, &result);
 	*data = (CFDataRef)result;

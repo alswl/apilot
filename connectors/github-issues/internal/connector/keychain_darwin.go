@@ -21,26 +21,10 @@ static CFMutableDictionaryRef account_query(const char *service, const char *acc
 	return query;
 }
 
-static OSStatus put_credential(const char *service, const char *account, const char *secret) {
-	CFMutableDictionaryRef query = account_query(service, account);
-	CFDataRef data = CFDataCreate(NULL, (const UInt8 *)secret, strlen(secret));
-	const void *keys[] = {kSecValueData};
-	const void *values[] = {data};
-	CFDictionaryRef update = CFDictionaryCreate(NULL, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-	OSStatus status = SecItemUpdate(query, update);
-	if (status == errSecItemNotFound) {
-		CFDictionarySetValue(query, kSecValueData, data);
-		status = SecItemAdd(query, NULL);
-	}
-	CFRelease(update);
-	CFRelease(data);
-	CFRelease(query);
-	return status;
-}
-
 static OSStatus get_credential(const char *service, const char *account, CFDataRef *data) {
 	CFMutableDictionaryRef query = account_query(service, account);
 	CFDictionarySetValue(query, kSecReturnData, kCFBooleanTrue);
+	CFDictionarySetValue(query, kSecUseAuthenticationUI, kSecUseAuthenticationUIFail);
 	OSStatus status = SecItemCopyMatching(query, (CFTypeRef *)data);
 	CFRelease(query);
 	return status;
@@ -67,15 +51,4 @@ func readCredential(namespace, account string) ([]byte, error) {
 	default:
 		return nil, errors.New("GitHub Keychain read unavailable")
 	}
-}
-
-func writeCredential(namespace, account string, payload []byte) error {
-	service, ref, secret := C.CString(namespace), C.CString(account), C.CString(string(payload))
-	defer C.free(unsafe.Pointer(service))
-	defer C.free(unsafe.Pointer(ref))
-	defer C.free(unsafe.Pointer(secret))
-	if C.put_credential(service, ref, secret) != C.errSecSuccess {
-		return errors.New("GitHub Keychain write unavailable")
-	}
-	return nil
 }

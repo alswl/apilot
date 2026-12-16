@@ -26,12 +26,13 @@ var (
 )
 
 type WorkbenchConnectorProcess struct {
-	pkg       WorkbenchConnectorPackage
-	namespace string
-	ctx       context.Context
-	cancel    context.CancelFunc
-	mu        sync.Mutex
-	active    sync.WaitGroup
+	pkg                  WorkbenchConnectorPackage
+	namespace            string
+	legacyGitHubAccounts string
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	mu                   sync.Mutex
+	active               sync.WaitGroup
 }
 
 func NewWorkbenchConnectorProcess(pkg WorkbenchConnectorPackage, namespace string) *WorkbenchConnectorProcess {
@@ -39,8 +40,18 @@ func NewWorkbenchConnectorProcess(pkg WorkbenchConnectorPackage, namespace strin
 	return &WorkbenchConnectorProcess{pkg: pkg, namespace: namespace, ctx: ctx, cancel: cancel}
 }
 
+// SetLegacyGitHubAccounts is called during bundled connector registration,
+// before publishing the process to callers.
+func (p *WorkbenchConnectorProcess) SetLegacyGitHubAccounts(accounts []string) {
+	if p.pkg.bundledGitHub {
+		p.legacyGitHubAccounts = strings.Join(accounts, ",")
+	}
+}
+
 func (p *WorkbenchConnectorProcess) Fresh() *WorkbenchConnectorProcess {
-	return NewWorkbenchConnectorProcess(p.pkg, p.namespace)
+	fresh := NewWorkbenchConnectorProcess(p.pkg, p.namespace)
+	fresh.legacyGitHubAccounts = p.legacyGitHubAccounts
+	return fresh
 }
 
 func (p *WorkbenchConnectorProcess) Stop() {
@@ -153,6 +164,9 @@ func (p *WorkbenchConnectorProcess) CallWithSendGuard(ctx context.Context, reque
 	deadline, _ := ctx.Deadline()
 	cmd.Env = append(cmd.Env, "APILOT_CONNECTOR_DEADLINE="+deadline.UTC().Format(time.RFC3339Nano))
 	if p.pkg.bundledGitHub {
+		if p.legacyGitHubAccounts != "" {
+			cmd.Env = append(cmd.Env, "APILOT_GITHUB_LEGACY_ACCOUNTS="+p.legacyGitHubAccounts)
+		}
 		// GitHub uses HTTPS for both device authorization and API requests.
 		for _, key := range [...]string{"HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy"} {
 			if value := os.Getenv(key); value != "" {

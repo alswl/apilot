@@ -84,19 +84,13 @@ apilot workbench connection resume CONNECTION_ID VERSION --json
 
 GitHub 授权可用 `workbench github authorization start` 发起，`show ID` 查看，`cancel ID` 取消。用 `workbench github repositories --authorization ID` 列出已验证会话可访问的仓库，也可省略参数复用已存授权。不要把待输入的凭据放在命令行参数中。
 
-### 在独立 profile 使用本地 GitHub 凭据文件
+### 凭据存储与旧版升级
 
-旧版 Core 的 `workbench github authorization` 和 `kind: github_repository` 连接默认使用 Keychain。需要使用文件后端时，停止该 profile 的服务，在 `APILOT_DATA_DIR` 下创建 `github-credentials.json`，内容仅为：
+AI、旧版 GitHub 授权和内置 GitHub Issues 连接器各自在所属 profile 的私有目录保存运行时凭据。受支持的同 profile 升级会在凭据首次使用前自动迁移。旧版 Core GitHub 的 `github-credentials.json` 仅用于定位旧凭据来源，已完成迁移时无需修改它。连接器仅迁移此 profile 中有持久账号绑定的旧凭据。升级期间请勿同时运行旧版和新版服务。
 
-```json
-{"backend":"file"}
-```
+旧 Keychain 条目仅作为迁移来源及受限回滚副本。凭据写入、测试、刷新和清除使用新版 profile 存储。若旧存储暂不可用，保留原配置，待该存储恢复后重试。签名制品能否静默读取已有条目须按实际升级组合验证。
 
-设文件权限为 `0600`，再用同一 `APILOT_DATA_DIR` 启动 App 或运行其 `--serve` 入口。重新完成授权，在保存只读仓库连接时明确传 `write_enabled: false`。保存首个连接后，同一 profile 重启仍可复用已存授权。
-
-凭据位于该 profile 的 `github-credentials/` 目录，目录权限为 `0700`，每个凭据文件权限为 `0600`。凭据以未加密形式保存在本机，文件权限保护其免于其他普通用户读取。同一系统用户的进程、管理员或 profile 备份仍可读取。勿共享凭据目录或将它加入 Git。删除连接会清理没有其他连接引用的凭据文件。
-
-切换后端时，已有连接需要重新授权并保存。回退时先停止服务，再将设置改为 `{"backend":"keychain"}` 或移除配置文件，启动后重新授权并保存。两种后端各自保存凭据，切换不会复制或清除原后端内容。内置 GitHub Issues 连接器的 `workbench connector login github-issues` 走独立凭据流程。
+凭据文件以未加密形式保存在本机，存储目录仅属主可访问，文件权限为 `0600`。同一系统用户、管理员或 profile 备份仍可能读取文件。请勿共享这些目录或将其加入 Git。新版清除仅移除其运行时凭据，不会清理旧 Keychain 回滚副本。更新、刷新或清除后不要在已迁移的 profile 上直接运行旧版。若需要恢复，请停止服务并使用经验证的独立升级前备份。恢复备份无法撤销上游令牌轮换或撤销授权。
 
 标签列表用 `workbench label list`，用 `workbench label set FILE|-` 提交 `{"id":"TASK_ID","names":["review"]}` 替换一项任务的标签。任务列表可按 `--label-id` 筛选。用 `workbench task annotation list TASK_ID` 读取批注，`put FILE|-` 提交 `{"id":"TASK_ID","annotation_id":"NOTE_ID","body":"Text"}`，`delete TASK_ID NOTE_ID` 删除批注。
 

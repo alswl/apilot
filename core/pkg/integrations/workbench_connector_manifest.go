@@ -16,6 +16,7 @@ import (
 )
 
 const bundledGitHubConnector = "github-issues"
+const bundledGitHubRuntimeCredentialRelease = "0.2.0"
 
 var (
 	connectorID          = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
@@ -50,7 +51,7 @@ func DiscoverBundledWorkbenchConnectors(executable string) ([]WorkbenchConnector
 	if err != nil {
 		return nil, err
 	}
-	if pkg.Manifest.ConnectorID != bundledGitHubConnector || pkg.Manifest.Entrypoint != "apilot-github-issues" {
+	if pkg.Manifest.ConnectorID != bundledGitHubConnector || pkg.Manifest.ReleaseVersion != bundledGitHubRuntimeCredentialRelease || pkg.Manifest.Entrypoint != "apilot-github-issues" {
 		return nil, errConnectorManifest
 	}
 	pkg.bundledGitHub = true

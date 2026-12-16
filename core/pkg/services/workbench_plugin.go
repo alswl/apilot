@@ -343,6 +343,16 @@ func (s *Service) registerBundledWorkbenchConnector() error {
 			return err
 		}
 		process := integrations.NewWorkbenchConnectorProcess(pkg, namespace)
+		if pkg.Manifest.ConnectorID == "github-issues" {
+			if store, ok := s.store.(interface{ WorkbenchLegacyGitHubIssuesAccounts() ([]string, error) }); ok {
+				accounts, err := store.WorkbenchLegacyGitHubIssuesAccounts()
+				if err != nil {
+					process.Close()
+					return err
+				}
+				process.SetLegacyGitHubAccounts(accounts)
+			}
+		}
 		description, err := process.Describe(s.ctx)
 		if err != nil {
 			process.Close()

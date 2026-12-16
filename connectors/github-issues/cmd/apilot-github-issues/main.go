@@ -8,7 +8,7 @@ import (
 	"github.com/alswl/apilot/connectors/protocol"
 )
 
-const releaseVersion = "0.1.0"
+const releaseVersion = "0.2.0"
 
 func main() {
 	description := protocol.Description{
