@@ -322,13 +322,13 @@ func (m *mockup) nowSidebar(c *ui.Context) {
 			order := m.nowSessionOrder()
 			for _, index := range order[:min(len(order), nowRecentLimit)] {
 				session := m.nowSessions[index]
-				if m.nowSidebarLink(c.Key(index), tr(session.title), "bubble", m.page == nowPage && !m.nowLibraryOpen && m.nowSessionIndex == index) {
+				if m.nowSidebarLink(c.Key(index), tr(session.title), "bubble", "bubble.left", m.page == nowPage && !m.nowLibraryOpen && m.nowSessionIndex == index) {
 					m.openNowSession(index)
 				}
 			}
 		})
 	}
-	if len(m.nowSessions) >= nowRecentLimit && m.nowSidebarLink(c.Key("all"), tr("所有会话"), "square.stack", m.page == nowPage && m.nowLibraryOpen) {
+	if len(m.nowSessions) >= nowRecentLimit && m.nowSidebarLink(c.Key("all"), tr("所有会话"), "square.stack", "", m.page == nowPage && m.nowLibraryOpen) {
 		m.openNowLibrary()
 	}
 }
@@ -389,7 +389,7 @@ func (m *mockup) nowLibrary(c *ui.Context) {
 					continue
 				}
 				found = true
-				if m.nowSidebarLink(c.Key(i), title, "bubble", i == m.nowSessionIndex) {
+				if m.nowSidebarLink(c.Key(i), title, "bubble", "bubble.left", i == m.nowSessionIndex) {
 					m.openNowSession(i)
 				}
 			}
@@ -400,7 +400,7 @@ func (m *mockup) nowLibrary(c *ui.Context) {
 	})
 }
 
-func (m *mockup) nowSidebarLink(c *ui.Context, title, icon string, active bool) bool {
+func (m *mockup) nowSidebarLink(c *ui.Context, title, icon, fallback string, active bool) bool {
 	button := ui.ButtonBase(c).Label(title).Tooltip(title).Grow(1).MinWidth(0).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
 	components.SelectionFeedback(c, button, active)
 	color := c.Theme().TextMuted
@@ -409,7 +409,7 @@ func (m *mockup) nowSidebarLink(c *ui.Context, title, icon string, active bool) 
 	}
 	button.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			components.Symbol(c, icon, color)
+			components.SymbolWithFallback(c, icon, fallback, color)
 			label := components.DataText(c, title).TextColor(c.Theme().Text).SingleLine().Ellipsis("…").MinWidth(0)
 			if active {
 				label.FontWeight(600)

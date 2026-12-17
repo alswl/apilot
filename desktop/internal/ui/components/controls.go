@@ -5,8 +5,21 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const symbolSize = 16
+
 func Symbol(c *ui.Context, name string, color ui.Color) ui.Element {
-	return sfsymbols.Symbol(c, name).Size(16).Natural().Color(color).Element
+	return sfsymbols.Symbol(c, name).Size(symbolSize).Natural().Color(color).Element
+}
+
+// SymbolWithFallback uses another system symbol if the preferred one cannot
+// be drawn, while retaining the preferred symbol's accessibility label.
+func SymbolWithFallback(c *ui.Context, name, fallback string, color ui.Color) ui.Element {
+	if fallback != "" {
+		if _, ok := sfsymbols.Image(name, symbolSize, color, sfsymbols.Options{Natural: true}); !ok {
+			return Symbol(c, fallback, color).Label(name)
+		}
+	}
+	return Symbol(c, name, color)
 }
 
 // IconButton uses the same name for accessibility and the tooltip.
