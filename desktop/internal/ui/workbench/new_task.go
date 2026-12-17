@@ -88,22 +88,22 @@ func (m *mockup) openNewTask() {
 func (m *mockup) newTaskDialog(c *ui.Context) {
 	open := m.newTaskOpen
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(440).Gap(12).Children(func() {
+		components.DialogBody(c, 440).Children(func() {
 			components.Title(c, tr("新建任务"))
 			if m.newTaskPending {
 				if m.devTask != nil {
 					components.Muted(c, m.newTaskDraft)
-					if ui.Button(c.Key("dev-unconfirmed"), "Dev: unconfirmed").Clicked() {
+					if components.Action(c.Key("dev-unconfirmed"), "Dev: unconfirmed").Clicked() {
 						m.resolveDevTask("needs_review")
 						open = m.newTaskOpen
 					}
-					if ui.Button(c.Key("dev-confirm"), "Dev: confirm").Clicked() {
+					if components.Action(c.Key("dev-confirm"), "Dev: confirm").Clicked() {
 						m.resolveDevTask("confirmed")
 						open = m.newTaskOpen
 					}
 				}
 				components.StatusLabel(c.Key("pending"), components.Status{Text: tr("等待来源确认"), Loading: true, Color: c.Theme().Warning})
-				if ui.Button(c.Key("background"), tr("后台处理")).Clicked() {
+				if components.Action(c.Key("background"), tr("后台处理")).Clicked() {
 					open = false
 				}
 				return
@@ -139,11 +139,11 @@ func (m *mockup) newTaskDialog(c *ui.Context) {
 			}
 			title := strings.TrimSpace(m.newTaskDraft)
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					open = false
 					return
 				}
-				save := ui.PrimaryButton(c.Key("create"), tr("创建任务")).Disabled(title == "" || len(sources) == 0 || !validTarget)
+				save := components.Confirm(c.Key("create"), tr("创建任务")).Disabled(title == "" || len(sources) == 0 || !validTarget)
 				if (save.Clicked() || submitted) && title != "" && validTarget {
 					m.createTask(title)
 					open = m.newTaskOpen
@@ -290,7 +290,7 @@ func (m *mockup) newTaskDestinationFields(c *ui.Context) bool {
 	if connection.SourceKind != obsidianTasks {
 		return connection.Writable
 	}
-	if ui.Button(c.Key("reload"), tr("刷新写入位置")).Clicked() {
+	if components.Action(c.Key("reload"), tr("刷新写入位置")).Clicked() {
 		*d = taskDestinations{connectionID: connection.ID, version: connection.Version}
 		m.loadNewTaskNotes(d)
 	}

@@ -167,6 +167,7 @@ func TestConnector011DesktopScopeNavigationAndVisibility(t *testing.T) {
 	}
 	m.page = connectionsPage
 	view := ui.NewTester(m.view, 1190, 730)
+	click(t, view, tr("管理连接"))
 	if !view.HasText("alex") || !view.HasText("example/pay") || !view.HasText("example/ops") || !view.HasText("Work vault") || view.HasText("Hidden fixture") {
 		t.Fatalf("scope list: %v", view.Texts())
 	}
@@ -188,6 +189,7 @@ func TestConnector011DesktopAddsObsidianConnection(t *testing.T) {
 		m := connectorUIFixture()
 		m.page = connectionsPage
 		view := ui.NewTester(m.view, 680, 580)
+		click(t, view, tr("管理连接"))
 		click(t, view, tr("添加连接"))
 		if err := view.ChooseMenuItem("Obsidian Tasks"); err != nil {
 			t.Fatalf("Obsidian Tasks missing from add menu: %v", view.Menu())

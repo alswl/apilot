@@ -4,6 +4,8 @@
 
 推荐通过正式桌面端入口运行：
 
+Run `make prepare-mygo` from the repository root and set `GOTOOLCHAIN=local GOEXPERIMENT=jsonv2` before running the commands below.
+
 ```sh
 go -C desktop run ./cmd/apilot-app --mock
 ```

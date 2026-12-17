@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +75,7 @@ data: [DONE]
 		if resolveErr != nil || !bundled || pi == WorkbenchPiPath {
 			t.Fatal("the fixture needs a bundled Pi")
 		}
-		got, err = runWorkbenchPi(ctx, transport, configured, "synthetic-key", approved, app)
+		got, err = runWorkbenchPi(ctx, transport, configured, "synthetic-key", approved, app, workbenchPiHostSupported())
 	} else {
 		got, err = RunWorkbenchPi(ctx, transport, configured, "synthetic-key", approved)
 	}
@@ -126,5 +126,61 @@ func TestWorkbenchBYOKPiBundleFailsClosed(t *testing.T) {
 	}
 	if _, bundled, err := workbenchPiRuntime(app); err == nil || !bundled {
 		t.Fatal("App must reject a runtime symlink outside its resources")
+	}
+}
+
+func TestWorkbenchBYOKPiMacOSGate(t *testing.T) {
+	for _, tc := range []struct {
+		version   string
+		supported bool
+	}{
+		{"12.0", false}, {"12.7.6", false}, {"13.0", true}, {"27.2.1", true},
+		{"", false}, {"13.invalid", false}, {"+13.0", false}, {"13.", false},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			if got := workbenchPiMacOSSupported(tc.version); got != tc.supported {
+				t.Fatalf("macOS %q supported = %t, want %t", tc.version, got, tc.supported)
+			}
+		})
+	}
+
+	root := t.TempDir()
+	app := filepath.Join(root, "Apilot.app", "Contents", "MacOS", "Apilot")
+	pi := filepath.Join(root, "Apilot.app", "Contents", "Resources", "pi-runtime", "pi")
+	for _, dir := range []string{filepath.Dir(app), filepath.Dir(pi)} {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(app, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Mark the first attempt to execute Pi. Using a mismatched version prevents
+	// the fixture from ever opening a loopback grant or using the transport.
+	marker := filepath.Join(root, "probed")
+	script := fmt.Sprintf("#!/bin/sh\nprintf '%%s' \"$1\" > %s\nprintf 'invalid-test-version\\n'\n", strconv.Quote(marker))
+	if err := os.WriteFile(pi, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	transport := byokFixtureTransport(func(*http.Request) (*http.Response, error) {
+		t.Error("version fixture must not reach provider transport")
+		return nil, BYOKEgressDenied
+	})
+	for _, version := range []string{"12.7.6", "13.0"} {
+		t.Run(version+"/version_probe", func(t *testing.T) {
+			_, err := runWorkbenchPi(t.Context(), transport, WorkbenchBYOKTarget{}, "synthetic-key",
+				WorkbenchBYOKRequest{}, app, workbenchPiMacOSSupported(version))
+			if err != BYOKRuntimeUnavailable {
+				t.Fatalf("runtime error = %v", err)
+			}
+			probed, err := os.ReadFile(marker)
+			if version == "12.7.6" {
+				if !os.IsNotExist(err) {
+					t.Fatalf("Pi started on simulated macOS 12, marker=%q err=%v", probed, err)
+				}
+			} else if err != nil || string(probed) != "--version" {
+				t.Fatalf("Pi version probe on simulated macOS 13: marker=%q err=%v", probed, err)
+			}
+		})
 	}
 }

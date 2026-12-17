@@ -240,7 +240,7 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 				}
 			}
 		}
-		provider := ui.Button(c.Key("provider"), tr("提供商设置"))
+		provider := components.Action(c.Key("provider"), tr("提供商设置"))
 		d := &m.delegation
 		if d.settingsFocus && d.settingsAssistantEntry == entry {
 			provider.Focus()
@@ -277,7 +277,7 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 					components.Muted(c.Key("cancelling"), tr("正在取消助理请求…"))
 				default:
 					components.Muted(c.Key("waiting"), tr("正在等待助理回复…"))
-					if ui.Button(c.Key("cancel"), tr("取消请求")).Clicked() {
+					if components.Action(c.Key("cancel"), tr("取消请求")).Clicked() {
 						thread.problem = "推理已取消"
 						m.stopLiveAssistant()
 					}
@@ -294,7 +294,7 @@ func (m *mockup) liveAssistantComposer(c *ui.Context, entry assistantEntry, scro
 		if config.ConfigVersion == "" {
 			if d.refreshing {
 				components.Muted(c.Key("provider-refreshing"), tr("正在刷新提供商配置…"))
-			} else if ui.Button(c.Key("refresh-provider"), tr("刷新提供商配置")).Clicked() {
+			} else if components.Action(c.Key("refresh-provider"), tr("刷新提供商配置")).Clicked() {
 				m.refreshDelegation()
 			}
 			return

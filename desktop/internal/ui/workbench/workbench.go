@@ -40,6 +40,14 @@ func pageTitle(page int) string {
 }
 
 type mockup struct {
+	shortcutSearch  string
+	taskGroupHidden bool
+	monitor         syncMonitor
+	usageOffsets    [3]ui.ScrollState
+	listSearchOpen  bool
+	labelPickerOpen bool
+	labelQuery      string
+
 	liveAssistantRun     *liveAssistantRun
 	visibleLiveAssistant assistantEntry
 	conversations        storedConversations
@@ -310,6 +318,7 @@ func (m *mockup) setMenu() {
 		{Role: mygo.RoleEditMenu},
 		{Label: tr("命令"), Submenu: []*mygo.MenuItem{
 			m.paletteMenuItem("command.palette", false),
+			{Label: "Debug · " + tr("组件目录"), Accelerator: "CmdOrCtrl+Shift+G", Click: func(*mygo.MenuItem, *mygo.Window) { m.gallery.tab = 0; m.gallery.show() }},
 			m.paletteMenuItem("shortcuts.help", true),
 		}},
 		m.windowMenu(),
@@ -660,57 +669,62 @@ func (m *mockup) view(c *ui.Context) {
 }
 
 func (m *mockup) sidebar(c *ui.Context) {
-	t := c.Theme()
-	ui.Scroll(c).Width(sidebarWidth).Shrink(0).FillHeight().
-		Background(t.Background).Children(func() {
-		ui.Column(c).FillWidth().Padding(12).Gap(4).Children(func() {
-			for i, key := range pages {
-				if i == nowPage && m.adaptiveLayout() {
-					m.nowSidebar(c.Key("now-section"))
-					continue
-				}
-				title := pageTitle(i)
-				entry := ui.ButtonBase(c.Key(key)).Label(title).FillWidth().Height(34).Radius(6).Justify(ui.Start).Padding(8)
-				if keys := m.keyboard.display(pageCommands[i]); keys != "" {
-					entry.Tooltip(title + " · " + keys)
-					for _, item := range m.keyboard.bindings {
-						if item.command == pageCommands[i] && item.second.key == 0 {
-							entry.KeyShortcuts(item.first.mods, item.first.key)
-						}
-					}
-				}
-				selected := m.page == i && !(i == tasksPage && (m.hosted || m.mockTaskPanelNavigation))
-				color := t.TextMuted
-				if selected {
-					entry.Background(t.Selection)
-					color = t.Accent
-				} else if entry.Hovered() {
-					entry.Background(t.SurfaceHover)
-				}
-				entry.Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						components.Symbol(c, []string{"bolt.circle", "checklist", "point.3.connected.trianglepath.dotted", "clock", "chart.bar"}[i], color)
-						label := components.DataText(c, title)
-						if selected {
-							label.FontWeight(600)
-						}
-					})
-				})
-				if m.keyboard.focusNavigation && m.page == i {
-					entry.Focus()
-					m.keyboard.focusNavigation = false
-				}
-				if entry.Clicked() {
-					m.navigate(i)
-				}
-				if i == tasksPage && (m.hosted || m.mockTaskPanelNavigation) {
-					m.taskPanelSidebar(c.Key("task-panels"))
+	ui.Scroll(c).Width(sidebarWidth).Shrink(0).FillHeight().Background(components.SidebarSurface(c.Theme())).Children(func() {
+		ui.Column(c).FillWidth().Padding(12).Gap(3).Children(func() {
+			if m.adaptiveLayout() {
+				m.nowSidebar(c.Key("ai"))
+			} else {
+				m.pageNavigation(c.Key("now"), nowPage, "sparkles")
+			}
+			if !m.hosted && !m.mockTaskPanelNavigation {
+				m.pageNavigation(c.Key("tasks"), tasksPage, "checklist")
+			} else if m.navigationGroup(c.Key("tasks"), tasksPage, "checklist", &m.taskGroupHidden) {
+				m.taskPanelSidebar(c.Key("panels"))
+			}
+			for _, page := range []int{connectionsPage, scheduledPage, usagePage} {
+				icon := [...]string{connectionsPage: "link", scheduledPage: "clock", usagePage: "chart.bar"}[page]
+				row := navigationRow(c.Key(pages[page]), pageTitle(page), icon, false, m.page == page, nil)
+				m.navigationKeys(row, page)
+				if row.Clicked() {
+					m.navigate(page)
 				}
 			}
 		})
 	})
 }
 
+func (m *mockup) navigationKeys(row ui.Element, page int) {
+	if keys := m.keyboard.display(pageCommands[page]); keys != "" {
+		row.Tooltip(pageTitle(page) + " · " + keys)
+	}
+	for _, item := range m.keyboard.bindings {
+		if item.command == pageCommands[page] && item.second.key == 0 {
+			row.KeyShortcuts(item.first.mods, item.first.key)
+		}
+	}
+	if m.keyboard.focusNavigation && m.page == page {
+		row.Focus()
+		m.keyboard.focusNavigation = false
+	}
+}
+
+func (m *mockup) navigationGroup(c *ui.Context, page int, icon string, collapsed *bool) bool {
+	row := navigationRow(c, pageTitle(page), icon, false, *collapsed && m.page == page, collapsed)
+	if m.keyboard.focusNavigation && m.page == page {
+		row.Focus()
+		m.keyboard.focusNavigation = false
+	}
+	if row.Clicked() {
+		*collapsed = !*collapsed
+		c.Invalidate()
+	}
+	return !*collapsed
+}
+
+// Keep click targets and selection backgrounds full width. Only the content indents.
+func navigationRow(c *ui.Context, title, icon string, child, active bool, collapsed *bool) ui.Element {
+	return components.NavigationRow(c, tr, title, icon, child, active, collapsed)
+}
 func (m *mockup) pageContent(c *ui.Context) {
 	ui.Column(c).Grow(1).MinWidth(0).FillHeight().Padding(16).Gap(12).Background(c.Theme().Surface).Children(func() {
 		if m.page == scheduledPage && m.hostPanels.Automation != nil {
@@ -728,6 +742,14 @@ func (m *mockup) pageContent(c *ui.Context) {
 		if !m.adaptiveLayout() && m.page == tasksPage {
 			components.Title(c, pageTitle(m.page))
 		}
+		if m.page == connectionsPage && m.hosted {
+			m.syncOverview(c)
+			return
+		}
+		if m.page == usagePage {
+			m.usage(c)
+			return
+		}
 		ui.Scroll(c.Key(pages[m.page])).Grow(1).FillWidth().TrackScroll(&m.pageScroll[m.page]).Children(func() {
 			ui.Column(c).FillWidth().Gap(12).Children(func() {
 				switch m.page {
@@ -741,8 +763,7 @@ func (m *mockup) pageContent(c *ui.Context) {
 						return
 					}
 					m.automation.view(c, m.after)
-				case usagePage:
-					m.usage(c)
+
 				}
 			})
 		})
@@ -1061,11 +1082,7 @@ func (m *mockup) sourceLogoFilters(c *ui.Context) {
 				name := tr(connection.Name)
 				selected := m.sourceFilter == connection.Name && (m.sourceFilterID == "" || m.sourceFilterID == connection.ID)
 				button := ui.ButtonBase(c.Key(connection.ID)).Label(name).Tooltip(name).Size(32, 30).Radius(6).Center().Selected(selected)
-				if selected {
-					button.Background(c.Theme().Selection)
-				} else if button.Hovered() {
-					button.Background(c.Theme().SurfaceHover)
-				}
+				components.SelectionFeedback(c, button, selected)
 				button.Children(func() {
 					opacity := float32(0.45)
 					if all || selected {
@@ -1167,7 +1184,7 @@ func (m *mockup) liveTaskEmptyState(c *ui.Context) {
 		switch {
 		case m.liveError:
 			components.Muted(c, tr("暂时无法确认任务列表，请检查连接。"))
-			button := ui.Button(c.Key("connections"), tr("查看连接器"))
+			button := components.Action(c.Key("connections"), tr("查看连接器"))
 			m.focusTaskConnectionEntry(func() { button.Focus() })
 			if button.Clicked() {
 				m.openTaskConnections()
@@ -1176,7 +1193,7 @@ func (m *mockup) liveTaskEmptyState(c *ui.Context) {
 			components.Muted(c, tr("正在读取任务…"))
 		case m.search != "" || m.statusFilter != "全部状态" || m.sourceFilter != "全部来源" || m.taskWatchOnly:
 			components.Muted(c, tr("没有符合条件的任务"))
-			if ui.Button(c.Key("clear"), tr("清除筛选")).Clicked() {
+			if components.Action(c.Key("clear"), tr("清除筛选")).Clicked() {
 				m.search, m.statusFilter, m.sourceFilter, m.taskWatchOnly = "", "全部状态", "全部来源", false
 				m.sourceFilterID = ""
 			}
@@ -1218,7 +1235,7 @@ func (m *mockup) unfilteredLiveTaskEmptyState(c *ui.Context) {
 		m.connectionGuidance(c.Key("guidance"), tr("来源尚未完成首次同步。"))
 	case !external:
 		components.Muted(c.Key("guidance"), tr("添加连接后，来源任务会显示在这里。"))
-		button := ui.Button(c.Key("add-connection"), tr("添加连接"))
+		button := components.Action(c.Key("add-connection"), tr("添加连接"))
 		m.focusTaskConnectionEntry(func() { button.Focus() })
 		if button.Clicked() {
 			m.openTaskConnections()
@@ -1369,12 +1386,12 @@ func (m *mockup) writeback(c *ui.Context, o *sourceObject) {
 			components.Heading(c, tr("截止日发生冲突"))
 			m.writebackValues(c, o)
 			ui.Row(c).Wrap().Gap(8).Children(func() {
-				if ui.Button(c.Key("keep"), tr("保留来源值")).Clicked() {
+				if components.Action(c.Key("keep"), tr("保留来源值")).Clicked() {
 					m.mutation.DesiredFields["due"] = taskDueValue(*o)
 					m.dueDraft = taskDueValue(*o)
 					m.mutation.Status, m.state = "confirmed", 2
 				}
-				if ui.PrimaryButton(c.Key("write"), tr("提交本地值")).Clicked() {
+				if components.Confirm(c.Key("write"), tr("提交本地值")).Clicked() {
 					m.queueWrite()
 				}
 			})
@@ -1400,11 +1417,11 @@ func (m *mockup) writeback(c *ui.Context, o *sourceObject) {
 				localizedSelect(c.Key("due"), &m.dueDraft, []string{"11 月 19 日", "11 月 20 日", "11 月 23 日"}, 136)
 			})
 			ui.Row(c).Wrap().Gap(8).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					m.dueDraft = taskDueValue(*o)
 					m.editingDue = false
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("保存截止日")).Disabled(m.dueDraft == taskDueValue(*o)).Clicked() {
+				if components.Confirm(c.Key("save"), tr("保存截止日")).Disabled(m.dueDraft == taskDueValue(*o)).Clicked() {
 					m.mutation.DesiredFields["due"] = m.dueDraft
 					m.editingDue = false
 					m.queueWrite()
@@ -1414,7 +1431,7 @@ func (m *mockup) writeback(c *ui.Context, o *sourceObject) {
 		case "unknown":
 			components.StatusLabel(c.Key("unknown"), components.Status{Text: tr("回写结果待核对"), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 			m.writebackValues(c, o)
-			if ui.Button(c.Key("verify"), tr("核对来源截止日")).Clicked() {
+			if components.Action(c.Key("verify"), tr("核对来源截止日")).Clicked() {
 				m.dueDraft = m.mutation.DesiredFields["due"]
 				if taskDueValue(*o) == m.dueDraft {
 					m.mutation.Status, m.state = "confirmed", 2
@@ -1648,5 +1665,13 @@ func (m *mockup) taskAssistantComposer(c *ui.Context, object *sourceObject, thre
 		m.keyboard.editingText = m.keyboard.editingText || group.FocusWithin()
 	} else {
 		m.assistantNeedsFocus = false
+	}
+}
+
+func (m *mockup) pageNavigation(c *ui.Context, page int, icon string) {
+	row := navigationRow(c, pageTitle(page), icon, false, m.page == page, nil)
+	m.navigationKeys(row, page)
+	if row.Clicked() {
+		m.navigate(page)
 	}
 }

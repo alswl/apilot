@@ -376,7 +376,7 @@ func TestTaskListDiscoveryConnectorRouteKeepsListText(t *testing.T) {
 	m.selectTaskView("pending")
 	m.navigate(connectionsPage)
 	p := ui.NewTester(m.view, 1190, 730)
-	click(t, p, "查看任务 · example/pay")
+	click(t, p, "管理连接", "查看任务 · example/pay")
 	input := m.taskListInput()
 	if m.page != tasksPage || !m.usesTaskListDiscovery() || input.ListQuery != "rollout" ||
 		!slices.Equal(input.SourceIDs, []string{"pay"}) || m.taskView != "pending" {
@@ -570,8 +570,8 @@ func TestHostedListShowsCoreSortTimestampAndReadableNativeID(t *testing.T) {
 	expect := func(stamp string) {
 		t.Helper()
 		instant, _ := time.Parse(time.RFC3339, stamp)
-		want := "fixture/a · #7 · 待处理 · " + instant.Local().Format("01-02 · 15:04")
-		if !p.HasText(want) {
+		want := instant.Local().Format("01-02 · 15:04")
+		if !p.HasText("fixture/a · #7") || !p.HasText("待处理") || !p.HasText(want) {
 			t.Fatalf("expected matching sort timestamp: %s", want)
 		}
 	}
@@ -654,6 +654,66 @@ func TestHostedListFailedCountRearmsOnNavigation(t *testing.T) {
 	}
 }
 
+func TestHostedListRecoveryReturnsFocusToSearch(t *testing.T) {
+	oldLanguage := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(oldLanguage) })
+	const wireMessage = "Start the Apilot local server and retry"
+	for _, locale := range []struct {
+		name, diagnostic string
+		english          bool
+		width, height    int
+	}{
+		{"zh-Hans", "请启动 Apilot 本地服务后重试。", false, 1190, 730},
+		{"en", wireMessage, true, 680, 580},
+	} {
+		t.Run(locale.name, func(t *testing.T) {
+			englishUI.Store(locale.english)
+			m := hostedTaskListFixture(t)
+			m.taskPageSizeOverride = 1
+			q := &m.taskList
+			q.text = "rollout"
+			m.updateTaskListInput(m.taskListInput())
+			q.err = common.Err("APP_NOT_RUNNING", wireMessage)
+			p := ui.NewTester(m.view, locale.width, locale.height)
+			if !p.HasText(locale.diagnostic) || (!locale.english && p.HasText(wireMessage)) {
+				t.Errorf("wrong stopped-service diagnostic: %v", p.Texts())
+			}
+			if got := taskListDiagnostic(common.Err("IPC_UNAVAILABLE", wireMessage)); got != wireMessage {
+				t.Errorf("unrelated error was remapped to %q", got)
+			}
+			search := tr("搜索任务")
+			assertPending := func(query string) {
+				t.Helper()
+				p.Frame()
+				if q.err != nil || q.input.ListQuery != query || !p.HasText(tr("正在读取任务…")) || !p.Focused(search) {
+					t.Errorf("recovery must load %q with search focused, query=%q err=%v focused=%t", query, q.input.ListQuery, q.err, p.Focused(search))
+				}
+			}
+			confirmResult := func() {
+				t.Helper()
+				q.result = &common.WorkbenchTaskQueryResult{Revision: 9, QueryTotal: 1, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+				q.resultPage = q.page
+				m.finishTaskListSelection(false)
+				p.Frame()
+				if !p.HasText("Alpha rollout") || !p.Focused(search) {
+					t.Errorf("recovered row visible=%t search focused=%t", p.HasText("Alpha rollout"), p.Focused(search))
+				}
+			}
+			click(t, p, tr("重试"))
+			assertPending("rollout")
+			confirmResult()
+
+			q.text = "no matches"
+			m.updateTaskListInput(m.taskListInput())
+			q.result = &common.WorkbenchTaskQueryResult{Revision: 9}
+			p.Frame()
+			click(t, p, tr("清除筛选"))
+			assertPending("")
+			confirmResult()
+		})
+	}
+}
+
 func TestHostedListEmptyResultsOnlyOfferEffectiveClear(t *testing.T) {
 	m := hostedTaskListFixture(t)
 	m.taskPageSizeOverride = 10
@@ -702,5 +762,135 @@ func TestHostedListMixedDetailClosure(t *testing.T) {
 		if m.inspector || m.fullTask || m.layout.detailExpanded || q.page != 1 || !p.Focused(m.objects[1].Title) {
 			t.Fatalf("%s lost return: inspector=%t full=%t expanded=%t page=%d rowFocus=%t editing=%t", route, m.inspector, m.fullTask, m.layout.detailExpanded, q.page, p.Focused(m.objects[1].Title), m.keyboard.editingText)
 		}
+	}
+}
+
+func TestTaskListSearchSurvivesAutomaticPageSizing(t *testing.T) {
+	m := hostedTaskListFixture(t)
+	q := &m.taskList
+	q.text = "rollout AND ("
+	m.updateTaskListInput(m.taskListInput())
+	request := q.input
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	q.cancel = cancel
+
+	// The open search row and filter wrapping can produce different measured
+	// heights while the first request is still waiting to run.
+	for _, size := range []int{10, 8, 9, 10} {
+		m.fitTaskListPage(size)
+		m.updateTaskListInput(m.taskListInput())
+		if ctx.Err() != nil || !reflect.DeepEqual(q.input, request) {
+			t.Fatalf("automatic fit %d cancelled/replaced identical search: before %+v, after %+v", size, request, q.input)
+		}
+	}
+
+	q.stop()
+	q.err = common.Err("INVALID_ARGUMENT", "Expected a predicate at line 1, column 14")
+	m.fitTaskListPage(7)
+	m.updateTaskListInput(m.taskListInput())
+	if q.err == nil || !reflect.DeepEqual(q.input, request) {
+		t.Fatal("resizing discarded a terminal diagnostic")
+	}
+	q.text = ""
+	m.updateTaskListInput(m.taskListInput())
+	if q.err != nil || q.input.ListQuery != "" || q.input.Limit != 7 || q.page != 0 {
+		t.Fatalf("clearing the search did not reset the query at the current size: %+v", q)
+	}
+}
+
+func TestHostedListSortEntryPointsAtThreeWidths(t *testing.T) {
+	oldLanguage := englishUI.Swap(false)
+	t.Cleanup(func() { englishUI.Store(oldLanguage) })
+	for _, scene := range []struct {
+		width, height int
+		headers       []string
+		overflow      []string
+	}{
+		{1190, 730, []string{"title", "status", "source", "due", "updated"}, []string{"priority", "assignee"}},
+		{860, 580, []string{"title", "status", "source", "due"}, []string{"priority", "updated", "assignee"}},
+		{680, 580, []string{"title", "status", "source", "due"}, []string{"priority", "updated", "assignee"}},
+	} {
+		t.Run(strconv.Itoa(scene.width), func(t *testing.T) {
+			m := hostedTaskListFixture(t)
+			m.layout.detailHidden = true
+			p := ui.NewTester(m.view, scene.width, scene.height)
+			p.Frame()
+			var fields []string
+			for _, col := range m.taskListOverflowSortColumns() {
+				fields = append(fields, col.ID)
+			}
+			if !slices.Equal(fields, scene.overflow) {
+				t.Fatalf("list width %.0f: overflow fields %v, want %v", m.layout.listWidth, fields, scene.overflow)
+			}
+
+			// Walk Tab order from the window root to the new bounded field menu.
+			for range 60 {
+				if p.Focused("其他排序字段") {
+					break
+				}
+				p.Key(0, ui.KeyTab)
+			}
+			if !p.Focused("其他排序字段") {
+				t.Fatal("sort menu missing from tab order")
+			}
+			p.Key(0, ui.KeyEnter)
+			for _, field := range scene.headers {
+				for _, descending := range []bool{false, true} {
+					label := taskSortLabel(ui.SortOrder{Column: field, Descending: descending})
+					if slices.Contains(p.Menu(), label) {
+						t.Fatalf("menu repeats visible header %q", label)
+					}
+				}
+			}
+			choice := taskSortLabel(ui.SortOrder{Column: scene.overflow[0], Descending: true})
+			if err := p.ChooseMenuItem(choice); err != nil {
+				t.Fatalf("keyboard did not open the expected native menu: %v (%v)", err, p.Menu())
+			}
+			if got := m.taskSort; got != (ui.SortOrder{Column: scene.overflow[0], Descending: true}) {
+				t.Fatalf("keyboard overflow selection = %+v", got)
+			}
+
+			if len(scene.headers) != 0 {
+				for range 60 {
+					if p.Focused("截止日") {
+						break
+					}
+					p.Key(0, ui.KeyTab)
+				}
+				if !p.Focused("截止日") {
+					t.Fatalf("sort header missing from tab order: %v", p.Texts())
+				}
+				p.Key(0, ui.KeyEnter)
+				if m.taskSort.Column != "due" || m.taskSort.Descending {
+					t.Fatalf("keyboard header selection = %+v", m.taskSort)
+				}
+			}
+		})
+	}
+}
+
+func TestHostedListSearchDiagnosticLanguageAndClear(t *testing.T) {
+	oldLanguage := englishUI.Swap(false)
+	t.Cleanup(func() { englishUI.Store(oldLanguage) })
+	m := hostedTaskListFixture(t)
+	m.taskList.text = "rollout AND ("
+	m.updateTaskListInput(m.taskListInput())
+	problem := common.Err("INVALID_ARGUMENT", "Expected a predicate at line 1, column 14")
+	problem.Details["line"], problem.Details["column"] = float64(1), float64(14)
+	m.taskList.err = problem
+	p := ui.NewTester(m.view, 1190, 730)
+	zh := "需要一个查询条件（第 1 行，第 14 列）"
+	if field, ok := p.Access("搜索任务"); !ok || field.Description != zh || !p.HasText(zh) || p.HasText("正在读取任务…") {
+		t.Fatalf("missing Chinese terminal diagnostic: %+v %v", field, p.Texts())
+	}
+	englishUI.Store(true)
+	p.Frame()
+	if field, ok := p.Access("Search tasks"); !ok || field.Description != problem.Message || !p.HasText(problem.Message) {
+		t.Fatalf("missing English terminal diagnostic: %+v %v", field, p.Texts())
+	}
+	click(t, p, "Clear search")
+	if m.taskList.err != nil || m.taskList.input.ListQuery != "" || p.HasText(problem.Message) {
+		t.Fatal("clearing the input kept the error or the malformed query")
 	}
 }

@@ -141,7 +141,7 @@ Use `--env-file PATH` for explicit `KEY=VALUE` environment definitions. Values a
 
 ## Build from source
 
-Requires macOS, Xcode Command Line Tools, Python 3 and Go. The project pins **Go 1.27.3** through `go.mod` and the Makefile. Toolchain and dependency downloads need network access.
+Requires macOS, Xcode Command Line Tools, Python 3 and Go. The project pins **Go 1.26.11** through `go.mod` and the Makefile. Install the pinned compiler locally. A cold module cache requires access to the configured Go proxy. `make prepare-mygo` verifies the pinned MyGo archive and applies the checked-in compatibility patch in `tmp/`.
 
 ```sh
 git clone https://github.com/alswl/apilot.git
@@ -171,7 +171,8 @@ The Go core is separate from MyGo UI: `core/pkg/services` owns application behav
 Run the desktop app with bundled fixture data in an isolated session.
 
 ```sh
-go -C desktop run ./cmd/apilot-app --mock
+make prepare-mygo
+GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 go -C desktop run ./cmd/apilot-app --mock
 ```
 
 The [Workbench guide](docs/workbench.md) covers task search, pagination, source actions and screenshots.
@@ -204,4 +205,4 @@ Run `make dev SCENE=task-create-pending` to open the pending task form with repe
 
 `make dev-watch CASE=local-create` and `make dev-watch CASE=local-create-cli` repeat focused tests after source changes. `make dev-live` starts the workbench with a data directory specific to the current worktree. Use `scripts/dev cli -- workbench task list --json` in another terminal to query it. Stop the workbench before `make dev-reset` clears that worktree's development data.
 
-The root Makefile coordinates the `core/` and `desktop/` Go modules. Run `go -C core test ./...` or `go -C desktop test ./...` to test either module separately.
+The root Makefile coordinates the `core/` and `desktop/` Go modules. Run `make test-core` for Core or `make test` to include Desktop. For direct Desktop Go commands, run `make prepare-mygo` first and set `GOTOOLCHAIN=local GOEXPERIMENT=jsonv2`.

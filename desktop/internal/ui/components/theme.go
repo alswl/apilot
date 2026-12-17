@@ -4,7 +4,11 @@ import "github.com/egoist/mygo/ui"
 
 // ApplyTheme applies the Apilot palette to native presentation.
 func ApplyTheme(c *ui.Context) {
-	t := *c.Theme()
+	t := apilotTheme(*c.Theme())
+	c.SetTheme(&t)
+}
+
+func apilotTheme(t ui.Theme) ui.Theme {
 	if t.Dark {
 		t.Background = ui.Hex("#201a23")
 		t.Surface = ui.Hex("#2c2430")
@@ -40,5 +44,5 @@ func ApplyTheme(c *ui.Context) {
 	}
 	t.Focus = t.Accent
 	t.Radius = 8
-	c.SetTheme(&t)
+	return t
 }

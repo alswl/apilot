@@ -5,8 +5,10 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
@@ -67,6 +69,15 @@ def verify(runtime):
     for name in NOTICES:
         if digest(runtime / name) != digest(HERE / "pi" / name):
             raise ValueError(f"Pi notice changed: {name}")
+    if sys.platform == "darwin":
+        macos = subprocess.check_output(
+            ["/usr/sbin/sysctl", "-n", "kern.osproductversion"], text=True, timeout=8,
+        ).strip()
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", macos):
+            raise ValueError("Could not verify the macOS product version")
+        if int(macos.split(".", 1)[0]) < 13:
+            print(f"Pi --version skipped on macOS {macos} (requires 13.0); static integrity and signature checks passed.")
+            return
     with tempfile.TemporaryDirectory(prefix="apilot-pi-version-") as work:
         env = {"PATH": "/usr/bin:/bin", "HOME": work, "TMPDIR": work, "PI_OFFLINE": "1", "PI_TELEMETRY": "0"}
         version = subprocess.check_output([runtime / "pi", "--version"], cwd=work, env=env, text=True, timeout=8)

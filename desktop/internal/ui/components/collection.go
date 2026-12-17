@@ -23,11 +23,7 @@ func ListRow(c *ui.Context, item ListItem) bool {
 	}
 	entry := ui.ButtonBase(c).Label(strings.Join(labels, ", ")).Tooltip(item.Title).
 		Selected(item.Selected).Radius(6).Justify(ui.Start).Grow(1).Padding(8)
-	if item.Selected {
-		entry.Background(c.Theme().Selection).TextColor(c.Theme().Text)
-	} else if entry.Hovered() {
-		entry.Background(c.Theme().SurfaceHover)
-	}
+	secondary := CollectionFeedback(c, entry, item.Selected)
 	entry.Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			if item.Icon != "" {
@@ -36,11 +32,15 @@ func ListRow(c *ui.Context, item ListItem) bool {
 			ui.Column(c.Key("summary")).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				DataText(c.Key("title"), item.Title).Ellipsis("…")
 				if item.Subtitle != "" {
-					ui.Text(c.Key("subtitle"), item.Subtitle).FontSize(12).Ellipsis("…").TextColor(c.Theme().TextMuted)
+					ui.Text(c.Key("subtitle"), item.Subtitle).FontSize(12).Ellipsis("…").TextColor(secondary)
 				}
 			})
 			if item.Status.Text != "" {
-				StatusLabel(c.Key("status"), item.Status)
+				status := item.Status
+				if item.Selected || entry.Pressed() {
+					status.Color = c.Theme().Text.Mix(status.Color, .55)
+				}
+				StatusLabel(c.Key("status"), status)
 			}
 		})
 	})
@@ -122,7 +122,7 @@ func DataTable(c *ui.Context, state *ui.ListState, columns []ui.TableColumn, row
 		if cell.RowDoubleClicked() {
 			activated = row.ID
 		}
-	}).FillWidth().Height(headerHeight + float32(len(rows))*rowHeight).Clip()
+	}).FillWidth().Height(headerHeight + 1 + float32(len(rows))*rowHeight).Clip()
 	result := TableInteraction{ActivatedID: activated}
 	if picked >= 0 && picked < len(rows) {
 		result.SelectedID = rows[picked].ID

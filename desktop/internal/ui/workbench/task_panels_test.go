@@ -277,12 +277,36 @@ func TestMockTasksPanelSidebar(t *testing.T) {
 	englishUI.Store(false)
 	preview.SetSize(680, 580)
 	click(t, preview, "收起侧边栏")
-	view, found = preview.Find("视图")
-	if !m.layout.sidebarHidden || !found || view.Y <= 50 {
-		t.Fatal("the task toolbar should offer View when the sidebar is hidden")
+	if !m.layout.sidebarHidden || preview.HasText("视图") || preview.HasText("列表") {
+		t.Fatal("collapsed sidebar must not duplicate List and View in the toolbar")
 	}
-	click(t, preview, "视图", "显示侧边栏", "列表")
+	click(t, preview, "显示侧边栏", "视图", "列表")
 	if m.layout.sidebarHidden || m.tasksPanel != tasksListPanel || m.search != "temporary query" {
-		t.Fatal("switching from the compact toolbar should preserve the List session")
+		t.Fatal("restoring the sidebar should preserve the List session")
+	}
+}
+
+func TestHostedTasksPanelSwitchStaysInSidebarAtThreeWidths(t *testing.T) {
+	oldLanguage := englishUI.Swap(false)
+	t.Cleanup(func() { englishUI.Store(oldLanguage) })
+	for _, size := range [][2]int{{1190, 730}, {860, 580}, {680, 580}} {
+		m := hostedTaskListFixture(t)
+		m.layout.detailHidden = true
+		p := ui.NewTester(m.view, size[0], size[1])
+		for _, panel := range []string{"列表", "视图"} {
+			click(t, p, panel)
+			selected := m.tasksPanel
+			click(t, p, "收起侧边栏")
+			for _, label := range []string{"列表", "视图"} {
+				if _, exists := p.Access(label); exists || slices.Contains(p.Texts(), label) {
+					access, _ := p.Access(label)
+					t.Fatalf("%d pt, %s: collapsed sidebar exposed %q (%+v); texts %v", size[0], panel, label, access, p.Texts())
+				}
+			}
+			click(t, p, "显示侧边栏")
+			if m.tasksPanel != selected {
+				t.Fatalf("%d pt: restoring sidebar changed %s", size[0], panel)
+			}
+		}
 	}
 }

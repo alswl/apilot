@@ -44,13 +44,10 @@ func (m *mockup) usesProjectView() bool {
 
 func (m *mockup) projectViewControls(c *ui.Context) {
 	ui.Row(c.Key("tabs")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-		if m.layout.sidebarHidden {
-			m.taskPanelSelector(c.Key("task-panel"))
-		}
 		ui.Column(c.Key("view-list")).Grow(1).MinWidth(0).Children(func() {
 			m.taskViewStrip(c.Key("views"))
 		})
-		if ui.Button(c.Key("new-view"), tr("新视图")).Shrink(0).Clicked() {
+		if components.SoftButton(c.Key("new-view"), "plus", tr("新视图"), false).Shrink(0).Clicked() {
 			if m.customQuery.path != "" {
 				m.queryTabAction("new")
 			} else {
@@ -63,7 +60,7 @@ func (m *mockup) projectViewControls(c *ui.Context) {
 		return
 	}
 	ui.Row(c.Key("query")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-		input := ui.TextInput(c.Key("search"), &m.search).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Grow(1).MinWidth(54)
+		input := ui.SearchField(c.Key("search"), &m.search).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Grow(1).MinWidth(54)
 		if m.keyboard.focusSearch {
 			input.Focus()
 			m.keyboard.focusSearch = false
@@ -73,7 +70,7 @@ func (m *mockup) projectViewControls(c *ui.Context) {
 		if m.taskBoard {
 			m.taskBoardScrollButtons(c.Key("board-scroll"), taskBoardWidth)
 		}
-		settings := ui.Button(c.Key("settings"), tr("视图设置")).Shrink(0).Selected(m.taskDisplayOpen)
+		settings := components.SoftButton(c.Key("settings"), "slider.horizontal.3", tr("视图设置"), m.taskDisplayOpen).Shrink(0)
 		if settings.Clicked() {
 			m.taskDisplayOpen = !m.taskDisplayOpen
 		}

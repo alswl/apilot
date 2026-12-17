@@ -1,0 +1,158 @@
+{
+  "baseline": "soft-light-2x-page-sample-v1",
+  "windows": {
+    "general": [
+      750,
+      518
+    ],
+    "settings": [
+      750,
+      518
+    ],
+    "automation": [
+      750,
+      518
+    ],
+    "extensions": [
+      750,
+      518
+    ],
+    "shortcuts": [
+      750,
+      518
+    ],
+    "cli": [
+      750,
+      518
+    ],
+    "gallery": [
+      660,
+      388
+    ],
+    "task-edit": [
+      580,
+      508
+    ],
+    "observer-edit": [
+      580,
+      508
+    ]
+  },
+  "roles": {
+    "范围与选项分段": {
+      "targets": {
+        "任务列表": [
+          "tasks"
+        ],
+        "视图表格": [
+          "table"
+        ],
+        "视图看板": [
+          "board"
+        ],
+        "连接观测": [
+          "sync",
+          "missing"
+        ],
+        "定时任务·计划": [
+          "auto"
+        ],
+        "定时任务·观察器": [
+          "observers"
+        ],
+        "用量·模型": [
+          "usage"
+        ],
+        "任务详情": [
+          "detail"
+        ],
+        "定时任务·执行历史": [
+          "history"
+        ],
+        "定时任务·需要关注": [
+          "attention"
+        ],
+        "用量·会话": [
+          "sessions"
+        ],
+        "用量·同步": [
+          "syncusage"
+        ],
+        "组件预览·控件": [
+          "gallery"
+        ],
+        "定时任务编辑": [
+          "task-edit"
+        ],
+        "观察器编辑": [
+          "observer-edit"
+        ]
+      },
+      "checks": {
+        "fill": "#B5472E",
+        "solid_height_px": 52
+      },
+      "probe": "segment"
+    },
+    "侧栏选中行": {
+      "targets": {
+        "所有会话": [
+          "library"
+        ],
+        "管理连接": [
+          "manage"
+        ]
+      },
+      "checks": {
+        "fill": "#F7D9CF",
+        "solid_height_px": 64
+      },
+      "probe": "navigation"
+    },
+    "设置导航选中行": {
+      "targets": {
+        "设置·常规": [
+          "general"
+        ],
+        "设置·AI 助理": [
+          "settings"
+        ],
+        "设置·自动化": [
+          "automation"
+        ],
+        "设置·扩展": [
+          "extensions"
+        ],
+        "设置·快捷键": [
+          "shortcuts"
+        ],
+        "设置·命令行工具": [
+          "cli"
+        ]
+      },
+      "checks": {
+        "fill": "#F7D9CF",
+        "solid_height_px": 64
+      },
+      "probe": "settings-navigation"
+    },
+    "空输入框发送按钮": {
+      "targets": {
+        "新建会话": [
+          "chat"
+        ],
+        "每日简报": [
+          "brief"
+        ],
+        "任务助理弹窗": [
+          "assistant"
+        ]
+      },
+      "checks": {
+        "fill": "#FBF6F4",
+        "solid_height_px": 62
+      },
+      "probe": "send"
+    }
+  }
+}

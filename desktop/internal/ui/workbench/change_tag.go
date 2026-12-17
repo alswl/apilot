@@ -12,7 +12,7 @@ func (m *mockup) changeTag(c *ui.Context, key, explanation string) {
 		tag := ui.ButtonBase(c.Key("tag")).Label(tr("新增：") + explanation).
 			Padding(4).Radius(0).Background(c.Theme().Success)
 		tag.Children(func() {
-			ui.Text(c, "NEW").Bold().FontSize(11).TextColor(ui.Hex("#ffffff"))
+			ui.Text(c, "NEW").Bold().FontSize(11).TextColor(c.Theme().AccentText)
 		})
 		if tag.Clicked() {
 			m.closedTips[key] = !m.closedTips[key]

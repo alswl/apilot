@@ -2,26 +2,29 @@ include hack/project.mk
 .DEFAULT_GOAL := build
 include hack/makefile-go/general.mk
 
-.PHONY: test-connectors generate-openapi build cli download clean check check-format fmt vet check-version check-architecture check-docs check-workbench check-openapi check-portable check-app-platform lint test test-core race race-core race-ui app icons verify-ui verify-lifecycle verify verify-app-path
+.PHONY: prepare-mygo test-connectors generate-openapi build cli download clean check check-format fmt vet check-version check-architecture check-docs check-workbench check-openapi check-portable check-app-platform lint test test-core race race-core race-ui app icons verify-ui verify-lifecycle verify verify-app-path
 .NOTPARALLEL: verify race
 
 ##@ Checks
+prepare-mygo: ## Verify and prepare the pinned MyGo source for Go 1.26
+	python3 scripts/prepare-mygo.py
+
 check: check-format vet check-version check-architecture check-docs check-workbench check-openapi check-portable ## Run read-only checks
 lint: check ## Run read-only checks
 check-format: ## Check first-party Go formatting
 	python3 scripts/check-source.py format
 fmt: ## Format first-party Go source
 	python3 scripts/check-source.py fmt
-vet: ## Run Go static analysis
+vet: prepare-mygo ## Run Go static analysis
 	go -C core vet ./...
 	go -C desktop vet ./...
 check-version: ## Check App/CLI source versions
 	python3 scripts/check-source.py version
-check-architecture: ## Check logic and test dependencies contain no MyGo
+check-architecture: prepare-mygo ## Check logic and test dependencies contain no MyGo
 	scripts/check-architecture.sh
 check-docs: ## Check local documentation links and pinned standards
 	python3 scripts/check-docs.py
-check-workbench: ## Check workbench data, launch docs, UI literals, keybindings and empty-state guidance
+check-workbench: prepare-mygo ## Check workbench data, launch docs, UI literals, keybindings and empty-state guidance
 	python3 scripts/check-workbench.py
 	go -C desktop tool mygo i18n check
 	go -C desktop test ./internal/ui/workbench -run 'Test(DocumentedKeybindingProfiles|WorkbenchUILiterals|EmptyFrameworkNavigationAndConnectorScaffolds)$$'
@@ -43,7 +46,7 @@ check-portable: ## Cross-compile shared packages for Linux and Windows
 TEST_FLAGS ?=
 
 ##@ Tests (macOS; core requires no desktop session)
-test: ## Run all Go tests
+test: prepare-mygo ## Run all Go tests
 	go -C core test $(TEST_FLAGS) ./...
 	go -C desktop test $(TEST_FLAGS) ./...
 test-connectors: ## Test independent Connector modules
@@ -54,23 +57,31 @@ test-core: ## Run logic and real-resource integration tests without MyGo
 	go -C core test $(TEST_FLAGS) ./...
 race-core: ## Run logic tests with race detection
 	go -C core test -race -vet=off $(TEST_FLAGS) ./...
-race-ui: ## Run MyGo presentation tests with race detection
+race-ui: prepare-mygo ## Run MyGo presentation tests with race detection
 	go -C desktop test -race -vet=off $(TEST_FLAGS) ./...
-race: ## Run the complete suite once, with Go scheduling packages concurrently
+race: prepare-mygo ## Run the complete suite once, with Go scheduling packages concurrently
 	go -C core test -race -vet=off $(TEST_FLAGS) ./...
 	go -C desktop test -race -vet=off $(TEST_FLAGS) ./...
 
 ##@ Build (macOS + Xcode Command Line Tools)
-build: check-version ## Build both binaries with the shared toolkit
+version_ldflags = $(if $(APILOT_BUILD_VERSION),-X github.com/alswl/apilot/core/pkg/common.Version=$(APILOT_BUILD_VERSION))
+ifeq ($(shell uname -s),Darwin)
+darwin_target_flags = -O2 -g -mmacosx-version-min=12.0 $(if $(SDKROOT),-isysroot "$(SDKROOT)")
+app build cli: export MACOSX_DEPLOYMENT_TARGET := 12.0
+app build cli: export CGO_CFLAGS := $(darwin_target_flags)
+app build cli: export CGO_CXXFLAGS := $(darwin_target_flags)
+app build cli: export CGO_LDFLAGS := $(darwin_target_flags)
+endif
+build: prepare-mygo check-version ## Build both binaries with the shared toolkit
 	mkdir -p bin
-	go -C core build -o ../bin/apilot ./cmd/apilot
-	go -C desktop build -o ../bin/apilot-app ./cmd/apilot-app
+	go -C core build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot ./cmd/apilot
+	go -C desktop build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot-app ./cmd/apilot-app
 	@for target in apilot apilot-app; do cp "bin/$$target" "bin/$$target-$(GOOS)-$(GOARCH)"; cp "bin/$$target" "bin/$$target-$(GOOS)-$(GOARCH)-$(VERSION)"; cp "bin/$$target" "bin/$$target-$(VERSION)"; done
 cli: check-version ## Build the standalone CLI with the shared toolkit
 	mkdir -p bin
-	go -C core build -o ../bin/apilot ./cmd/apilot
+	go -C core build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot ./cmd/apilot
 	@cp bin/apilot "bin/apilot-$(GOOS)-$(GOARCH)"; cp bin/apilot "bin/apilot-$(GOOS)-$(GOARCH)-$(VERSION)"; cp bin/apilot "bin/apilot-$(VERSION)"
-download: ## Download Go dependencies
+download: prepare-mygo ## Download Go dependencies
 	go -C core mod download
 	go -C desktop mod download
 clean: ## Remove generated binaries only
@@ -78,13 +89,13 @@ clean: ## Remove generated binaries only
 MYGO_BUILD_FLAGS ?= -skip-notarize
 check-app-platform:
 	@test "$(GOOS)" = darwin && test "$$(go env GOHOSTOS)" = darwin && test "$(GOARCH)" = "$$(go env GOHOSTARCH)" || { echo 'App packaging currently requires native macOS; other platforms need runtime adapters and acceptance.' >&2; exit 1; }
-app: check-app-platform cli ## Build native macOS App and DMG
+app: prepare-mygo check-app-platform cli ## Build native macOS App and DMG
 	go -C connectors/github-issues build -tags= -o ../../bin/apilot-github-issues ./cmd/apilot-github-issues
 	python3 scripts/prepare-resources.py --os $(GOOS) --arch $(GOARCH)
-	cd desktop && go tool mygo build -platform $(GOOS)/$(GOARCH) -skip-dmg -skip-notarize $(filter-out -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS))
+	cd desktop && MYGO_LDFLAGS="$${MYGO_LDFLAGS:-} $(version_ldflags)" go tool mygo build -platform $(GOOS)/$(GOARCH) -skip-dmg -skip-notarize $(if $(APILOT_SIGNING_IDENTITY),-sign "$${APILOT_SIGNING_IDENTITY}") $(filter-out -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS))
 	python3 packaging/darwin/finalize-connectors.py build/$(GOOS)-$(GOARCH)/Apilot.app --arch $(GOARCH) $(addprefix -,$(filter -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS)))
 	python3 scripts/verify-built-app.py --record
-icons: ## Render committed brand masters
+icons: prepare-mygo ## Render committed brand masters
 	mkdir -p tmp
 	go -C desktop build -o ../tmp/render-icons ../design/render-icons.go
 	./tmp/render-icons

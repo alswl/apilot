@@ -421,15 +421,8 @@ func TestWorkbenchDuplicateIdentityPreservesOnlyAmbiguousTasks(t *testing.T) {
 	if err := os.WriteFile(note, []byte("- [ ] First 🆔 a\n- [ ] Other 🆔 b\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := openService(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	store, err := s.workbenchStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	// Seed the last confirmed snapshot before any scan can import these keys.
+	s, store, _ := openManualReconcileFixture(t, t.TempDir())
 	conn := common.WorkbenchConnection{ID: "ambiguous", Kind: common.WorkbenchObsidianTasks, Name: "Vault", Vault: vault, Scope: ".", Version: 1}
 	if err := store.SaveWorkbench(conn, false); err != nil {
 		t.Fatal(err)
@@ -446,6 +439,7 @@ func TestWorkbenchDuplicateIdentityPreservesOnlyAmbiguousTasks(t *testing.T) {
 	if err := os.WriteFile(note, []byte("- [x] Changed 🆔 a\n- [ ] Duplicate 🆔 a\n- [x] Updated 🆔 b\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	s.signalWorkbenchWatchReady(conn.ID, conn.Version, true)
 	if err := s.SyncWorkbench(conn.ID); err != nil {
 		t.Fatal(err)
 	}

@@ -20,21 +20,21 @@ func (m *mockup) queryFieldsDialog(c *ui.Context) {
 	q := &m.customQuery
 	wasOpen := q.fieldsOpen
 	ui.Modal(c, &q.fieldsOpen, func() {
-		ui.Column(c).Width(460).Gap(10).Children(func() {
+		components.DialogBody(c, 460).Children(func() {
 			components.Title(c, tr("管理字段"))
 			if q.field == nil {
 				for _, field := range q.config.Fields {
-					if ui.Button(c.Key(field.ID), field.Name+" · "+field.Key).Clicked() {
+					if components.Action(c.Key(field.ID), field.Name+" · "+field.Key).Clicked() {
 						draft := field
 						draft.Mappings = maps.Clone(field.Mappings)
 						q.field, q.fieldID, q.fieldPreview, q.fieldProblem = &draft, field.ID, nil, ""
 					}
 				}
-				if ui.PrimaryButton(c.Key("new"), tr("新字段")).Clicked() {
+				if components.Confirm(c.Key("new"), tr("新字段")).Clicked() {
 					q.field = &common.WorkbenchQueryField{ID: common.ID(), Type: "text", Mappings: map[string]common.WorkbenchQueryMapping{}}
 					q.fieldID, q.fieldPreview, q.fieldProblem = "", nil, ""
 				}
-				if ui.Button(c.Key("done"), tr("完成")).Clicked() {
+				if components.Action(c.Key("done"), tr("完成")).Clicked() {
 					q.fieldsOpen = false
 				}
 			} else if q.fieldDelete {
@@ -87,17 +87,17 @@ func (m *mockup) queryFieldEditor(c *ui.Context, draft *common.WorkbenchQueryFie
 		components.Muted(c.Key("store-problem"), q.problem)
 	}
 	ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
-		if ui.Button(c.Key("back"), tr("返回")).Clicked() {
+		if components.Action(c.Key("back"), tr("返回")).Clicked() {
 			m.cancelFieldPreview()
 			q.field, q.fieldPreview, q.fieldProblem = nil, nil, ""
 		}
-		if ui.Button(c.Key("preview"), tr("预览")).Clicked() {
+		if components.Action(c.Key("preview"), tr("预览")).Clicked() {
 			m.previewQueryField(*draft, false)
 		}
-		if q.fieldID != "" && ui.Button(c.Key("delete"), tr("删除")).Clicked() {
+		if q.fieldID != "" && components.Action(c.Key("delete"), tr("删除")).Clicked() {
 			q.fieldDelete = true
 		}
-		if ui.PrimaryButton(c.Key("save"), tr("保存")).Disabled(strings.TrimSpace(draft.Name) == "" || strings.TrimSpace(draft.Key) == "").Clicked() {
+		if components.Confirm(c.Key("save"), tr("保存")).Disabled(strings.TrimSpace(draft.Name) == "" || strings.TrimSpace(draft.Key) == "").Clicked() {
 			m.previewQueryField(*draft, true)
 		}
 	})
@@ -123,10 +123,10 @@ func (m *mockup) queryFieldDeleteConfirmation(c *ui.Context, field common.Workbe
 		components.Muted(c.Key("notice"), tr("没有已保存的视图引用此字段"))
 	}
 	ui.Row(c.Key("actions")).Gap(8).Justify(ui.End).Children(func() {
-		if ui.Button(c.Key("cancel"), tr("取消")).AutoFocus().Clicked() {
+		if components.Action(c.Key("cancel"), tr("取消")).AutoFocus().Clicked() {
 			q.fieldDelete = false
 		}
-		if ui.Button(c.Key("confirm"), tr("确认删除")).Disabled(len(references) > 0).Clicked() {
+		if components.Destructive(c.Key("confirm"), tr("确认删除")).Disabled(len(references) > 0).Clicked() {
 			err := m.updateTaskQueryConfig(func(cfg *taskQueryConfig) error {
 				cfg.Fields = slices.DeleteFunc(cfg.Fields, func(candidate common.WorkbenchQueryField) bool { return candidate.ID == field.ID })
 				return nil

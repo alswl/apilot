@@ -20,6 +20,7 @@ type command struct {
 func (m *mockup) navigate(page int) {
 	if m.page == connectionsPage && page != connectionsPage {
 		m.connectionReturnToTasks = false
+		m.monitor.tabs = nil
 	}
 	if page == nowPage {
 		m.nowLibraryOpen = false
@@ -402,26 +403,18 @@ func (m *mockup) paletteResults(commands []command) []commandResult {
 func (m *mockup) commandPalette(c *ui.Context, commands []command) {
 	k := &m.keyboard
 	ui.Modal(c, &k.palette, func() {
-		ui.Column(c).Width(500).MaxHeight(460).Gap(12).Children(func() {
+		components.DialogBody(c, 500).MaxHeight(460).Children(func() {
 			if k.help {
 				components.Title(c, tr("快捷键"))
 				ui.Scroll(c.Key("bindings")).MaxHeight(320).FillWidth().Children(func() {
 					ui.Column(c).FillWidth().Gap(8).Children(func() {
 						components.Muted(c, tr("列表 ↑↓ 移动 · Return 打开 · Esc 返回"))
-						for _, id := range slices.Sorted(maps.Keys(defaultBindings)) {
-							if keys := k.display(id); keys != "" {
-								label := tr(shortcutTitle(id))
-								ui.Row(c.Key(id)).FillWidth().Gap(12).Children(func() {
-									components.DataText(c, label).Grow(1)
-									components.Muted(c, keys)
-								})
-							}
-						}
+						m.shortcutRows(c.Key("keys"), "")
 					})
 				})
 				return
 			}
-			search := ui.SearchField(c.Key("query"), &k.query).Label(tr("搜索命令或任务")).Placeholder(tr("搜索命令或任务")).AutoFocus()
+			search := components.Search(c.Key("query"), &k.query, tr("搜索命令或任务"), tr("搜索命令或任务")).AutoFocus()
 			if search.Changed() {
 				k.cursor = 0
 			}
@@ -470,4 +463,21 @@ func shortcutTitle(id string) string {
 		"task.editDeadline": "编辑当前任务截止日", "settings.open": "打开设置",
 		"task.new": "新建任务", "now.reply": "查看客户答复任务", "view.save": "保存视图", "task.open": "打开完整任务", "task.edit": "编辑任务", "task.labels": "管理标签", "view.prevPage": "上一页", "view.nextPage": "下一页", "task.toggle": "切换任务状态",
 	}[id]
+}
+
+func (m *mockup) shortcutRows(c *ui.Context, query string) {
+	query = strings.ToLower(strings.TrimSpace(query))
+	found := false
+	for _, id := range slices.Sorted(maps.Keys(defaultBindings)) {
+		keys := m.keyboard.display(id)
+		title := tr(shortcutTitle(id))
+		if keys == "" || !strings.Contains(strings.ToLower(title+" "+keys+" "+id), query) {
+			continue
+		}
+		components.ShortcutRow(c.Key(id), title, keys)
+		found = true
+	}
+	if !found {
+		components.Muted(c, tr("没有匹配项，试试其他关键词。"))
+	}
 }

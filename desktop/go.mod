@@ -1,13 +1,12 @@
 module github.com/alswl/apilot/desktop
 
-go 1.27.3
+go 1.26.11
 
 require (
 	cel.dev/cel-go v0.33.4
 	github.com/alswl/apilot/connectors/protocol v0.0.0
 	github.com/alswl/apilot/core v0.0.0
 	github.com/egoist/mygo v0.8.4-0.20261111042631-b4882ccc2592
-	github.com/lobehub/lobe-mygo v0.0.0-20261108194841-248a7f9e48bc
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.44.0
 	google.golang.org/genproto/googleapis/api v0.0.0-20240826202546-f6391c0de4c7
@@ -44,6 +43,7 @@ require (
 replace (
 	github.com/alswl/apilot/connectors/protocol => ../connectors/protocol
 	github.com/alswl/apilot/core => ../core
+	github.com/egoist/mygo => ../tmp/mygo-compat-b4882ccc2592-ff2773b4
 )
 
 tool github.com/egoist/mygo/cmd/mygo

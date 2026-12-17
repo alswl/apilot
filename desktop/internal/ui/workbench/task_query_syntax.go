@@ -6,7 +6,7 @@ import (
 )
 
 func (m *mockup) taskSyntaxButton(c *ui.Context) {
-	if m.customQuery.path != "" && ui.Button(c, tr("查询语法")).Shrink(0).Clicked() {
+	if m.customQuery.path != "" && components.Action(c, tr("查询语法")).Shrink(0).Clicked() {
 		m.setTaskSyntaxMode(true)
 	}
 }
@@ -40,7 +40,7 @@ func (m *mockup) taskSyntaxControls(c *ui.Context, view taskQueryView) {
 			m.changeTaskQuery(view)
 			m.ensureCustomQuery(view)
 		}
-		if ui.Button(c.Key("text-search"), tr("文本搜索")).Shrink(0).Clicked() {
+		if components.Action(c.Key("text-search"), tr("文本搜索")).Shrink(0).Clicked() {
 			m.setTaskSyntaxMode(false)
 		}
 	})

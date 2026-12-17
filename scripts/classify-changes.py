@@ -21,7 +21,9 @@ def requires_pi_smoke(paths, event, baseline_available):
         return False
     return not baseline_available or any(
         path in {'packaging/darwin/pi_runtime.py', 'packaging/darwin/finalize-connectors.py', 'scripts/verify-built-app.py'}
-        or path.startswith('packaging/darwin/pi/')
+        or path in {'.tool-versions', 'Makefile', 'hack/project.mk', 'core/go.mod', 'desktop/go.mod',
+                    'scripts/prepare-mygo.py', 'scripts/verify-macos-target.py', 'scripts/verify-build-revision.py'}
+        or path.startswith(('packaging/darwin/pi/', 'packaging/mygo/'))
         for path in paths
     )
 

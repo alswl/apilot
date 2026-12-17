@@ -67,9 +67,7 @@ func (m *mockup) workspaceBreadcrumb(c *ui.Context) {
 
 func breadcrumbButton(c *ui.Context, title, label string) bool {
 	button := ui.ButtonBase(c).Label(label).Tooltip(label).MinHeight(28).Padding(2, 4).Radius(4)
-	if button.Hovered() {
-		button.Background(c.Theme().SurfaceHover)
-	}
+	components.SelectionFeedback(c, button, false)
 	button.Children(func() { components.DataText(c, title).SingleLine().FontWeight(600) })
 	return button.Clicked()
 }
@@ -194,9 +192,9 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 		return
 	}
 	ui.Modal(c, &m.assistantOpen, func() {
-		ui.Column(c).Width(558).Height(430).Gap(12).Children(func() {
+		components.DialogBody(c, 558).Height(430).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				components.Title(c, tr("问助理"))
+				components.SectionHeading(c, "sparkles", tr("问助理"))
 				ui.Spacer(c).Grow(1)
 				if components.IconButton(c.Key("close"), "xmark", tr("关闭助理"), false).Clicked() {
 					m.assistantOpen = false

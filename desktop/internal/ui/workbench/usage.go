@@ -43,18 +43,39 @@ type usageMetric struct {
 }
 
 func (m *mockup) usage(c *ui.Context) {
-	ui.Tabs(c.Key("tabs"), &m.usageTab, tr("模型"), tr("会话"), tr("同步")).FillWidth()
+	ui.Row(c.Key("bar")).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
+		components.SegmentedChoice(c.Key("tabs"), tr("用量范围"), []string{tr("模型"), tr("会话"), tr("同步")}, &m.usageTab)
+		ui.Spacer(c).Grow(1)
+		if !m.framework {
+			components.Muted(c.Key("period"), tr("最近 7 天 · 演示数据"))
+		}
+	})
 	if m.framework {
 		if m.live != nil && m.usageTab == 2 {
-			m.liveSyncUsage(c.Key("live-sync"))
+			components.ScrollPane(c.Key("sync"), &m.usageOffsets[2], 12, func() { m.liveSyncUsage(c.Key("live-sync")) })
 			return
+		}
+		if m.hosted && m.usageTab < 2 {
+			title := tr("模型用量暂不可用")
+			if m.usageTab == 1 {
+				title = tr("会话用量暂不可用")
+			}
+			var metrics []components.Metric
+			for _, key := range []string{"请求", "Token", "估算费用"} {
+				metrics = append(metrics, components.Metric{Label: tr(key), Value: "—", Ink: c.Theme().TextMuted})
+			}
+			components.Metrics(c.Key("unavailable"), metrics...)
+			components.StatusLabel(c.Key("data"), components.Status{Text: title, Icon: "info.circle", Color: c.Theme().TextMuted})
 		}
 		components.Muted(c.Key("period"), tr("暂无用量数据"))
 		components.Muted(c.Key("guidance"), tr("有模型请求或同步记录后，会在这里显示用量。"))
 		return
 	}
-	components.Muted(c.Key("period"), tr("最近 7 天 · 演示数据"))
-	ui.Divider(c)
+	components.ScrollPane(c.Key(m.usageTab), &m.usageOffsets[m.usageTab], 12, func() {
+		m.usageDetails(c)
+	})
+}
+func (m *mockup) usageDetails(c *ui.Context) {
 	switch m.usageTab {
 	case 0:
 		m.modelUsage(c.Key("models"))
@@ -119,7 +140,7 @@ func (m *mockup) liveSyncUsage(c *ui.Context) {
 	if len(summaries) == 0 {
 		components.Muted(c.Key("empty"), tr("暂无同步记录"))
 		components.Muted(c.Key("guidance"), tr("连接来源并完成同步后，会在这里显示记录。"))
-		if ui.Button(c.Key("connections"), tr("查看连接器")).Clicked() {
+		if components.Action(c.Key("connections"), tr("查看连接器")).Clicked() {
 			m.navigate(connectionsPage)
 		}
 		return
@@ -154,19 +175,12 @@ func (m *mockup) liveSyncUsage(c *ui.Context) {
 }
 
 func usageMetrics(c *ui.Context, metrics ...usageMetric) {
-	ui.Row(c).FillWidth().Wrap().Gap(16).Children(func() {
-		for _, metric := range metrics {
-			ui.Column(c.Key(metric.title)).MinWidth(124).Grow(1).Gap(5).Padding(8, 0).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					components.Symbol(c, metric.icon, c.Theme().TextMuted)
-					components.Muted(c, tr(metric.title))
-				})
-				ui.Text(c, metric.value).FontSize(22).FontWeight(600)
-			})
-		}
-	})
+	items := []components.Metric{}
+	for _, v := range metrics {
+		items = append(items, components.Metric{Label: tr(v.title), Value: v.value, Ink: c.Theme().Text})
+	}
+	components.Metrics(c, items...)
 }
-
 func (m *mockup) modelUsage(c *ui.Context) {
 	var requests, tokens int
 	var cost float64

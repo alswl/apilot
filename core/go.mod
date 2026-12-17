@@ -1,6 +1,6 @@
 module github.com/alswl/apilot/core
 
-go 1.27.3
+go 1.26.11
 
 require (
 	cel.dev/cel-go v0.33.4

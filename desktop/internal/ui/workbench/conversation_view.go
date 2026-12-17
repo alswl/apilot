@@ -19,32 +19,28 @@ func (m *mockup) ensureConversationList(group *storedConversationCollection) {
 func (m *mockup) storedNowSidebar(c *ui.Context) {
 	group := m.conversationGroup(workbenchConversationScope)
 	m.ensureConversationList(group)
-	ui.Row(c.Key("header")).FillWidth().AlignItems(ui.Center).Gap(4).Children(func() {
-		icon, label := "chevron.down", "收起 AI 会话"
-		if m.nowSessionsHidden {
-			icon, label = "chevron.right", "展开 AI 会话"
-		}
-		if components.IconButton(c.Key("sessions"), icon, tr(label), false).Clicked() {
-			m.nowSessionsHidden = !m.nowSessionsHidden
-		}
-		name := ui.ButtonBase(c.Key("now")).Label(aiPageTitle).Grow(1).MinHeight(30).Justify(ui.Start).Radius(6)
-		name.Children(func() { components.DataText(c, aiPageTitle).FontWeight(600) })
-		if m.keyboard.focusNavigation && m.page == nowPage {
-			name.Focus()
-			m.keyboard.focusNavigation = false
-		}
-		if name.Clicked() {
-			m.navigate(nowPage)
-		}
-		newButton := components.IconButton(c.Key("new"), "plus", tr("新建会话"), false)
-		if group.focusNew {
-			newButton.Focus()
-			group.focusNew = false
-		}
-		if newButton.Clicked() {
-			m.newNowSession()
-		}
-	})
+	header := navigationRow(c.Key("header"), aiPageTitle, "sparkles", false, m.nowSessionsHidden && m.page == nowPage, &m.nowSessionsHidden)
+	if m.nowSessionsHidden {
+		header.Label(tr("展开 AI 会话"))
+	} else {
+		header.Label(tr("收起 AI 会话"))
+	}
+	m.navigationKeys(header, nowPage)
+	if header.Clicked() {
+		m.nowSessionsHidden = !m.nowSessionsHidden
+		c.Invalidate()
+	}
+	if m.nowSessionsHidden {
+		return
+	}
+	newButton := navigationRow(c.Key("new"), tr("新建会话"), "plus", true, m.page == nowPage && !m.nowLibraryOpen && group.active != nil && group.active == group.scratch && group.active.thread.draft == "", nil)
+	if group.focusNew {
+		newButton.Focus()
+		group.focusNew = false
+	}
+	if newButton.Clicked() {
+		m.newNowSession()
+	}
 	if !m.nowSessionsHidden {
 		ui.Column(c.Key("recent")).FillWidth().Gap(4).Children(func() {
 			m.conversationPageStatus(c.Key("status"), group, &group.recent, "")
@@ -52,12 +48,12 @@ func (m *mockup) storedNowSidebar(c *ui.Context) {
 			for _, session := range recent[:min(len(recent), nowRecentLimit)] {
 				m.storedConversationRow(c.Key(session.meta.ID), group, session, "sidebar")
 			}
-			if group.scratch != nil && (group.active == group.scratch || strings.TrimSpace(group.scratch.thread.draft) != "") {
+			if group.scratch != nil && strings.TrimSpace(group.scratch.thread.draft) != "" {
 				m.storedConversationRow(c.Key("draft"), group, group.scratch, "sidebar")
 			}
 		})
 	}
-	if m.nowSidebarLink(c.Key("all"), tr("所有会话"), "square.stack", m.page == nowPage && m.nowLibraryOpen) {
+	if navigationRow(c.Key("all"), tr("所有会话"), "square.stack", true, m.page == nowPage && m.nowLibraryOpen, nil).Clicked() {
 		m.openNowLibrary()
 	}
 }
@@ -68,7 +64,7 @@ func (m *mockup) conversationPageStatus(c *ui.Context, group *storedConversation
 	}
 	if page.problem != "" {
 		components.Muted(c.Key("problem"), tr(page.problem))
-		if ui.Button(c.Key("retry"), tr("重新读取会话")).Clicked() {
+		if components.Action(c.Key("retry"), tr("重新读取会话")).Clicked() {
 			m.loadConversationPage(group, page, query, false)
 		}
 	}
@@ -82,15 +78,16 @@ func (m *mockup) storedConversationRow(c *ui.Context, group *storedConversationC
 		if origin == "library" {
 			label = fmt.Sprintf(tr("打开会话：%s"), title)
 		}
-		button := ui.ButtonBase(c.Key("select")).Label(label).Tooltip(title).MinWidth(0).Grow(1).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
-		if selected {
-			button.Selected(true).Background(c.Theme().Selection)
-		} else if button.Hovered() {
-			button.Background(c.Theme().SurfaceHover)
+		var button ui.Element
+		if origin == "sidebar" {
+			button = navigationRow(c.Key("select"), title, "bubble.left", true, selected, nil).Grow(1).Basis(0).MinWidth(0)
+		} else {
+			button = ui.ButtonBase(c.Key("select")).Label(label).Tooltip(title).MinWidth(0).Grow(1).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
+			components.SelectionFeedback(c, button, selected)
+			button.Children(func() {
+				components.DataText(c, title).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+			})
 		}
-		button.Children(func() {
-			components.DataText(c, title).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-		})
 		if origin == group.focusOrigin && group.focusRow != "" && group.focusRow == session.meta.ID {
 			button.Focus()
 			group.focusRow = ""
@@ -127,7 +124,7 @@ func (m *mockup) storedDeleteButton(c *ui.Context, group *storedConversationColl
 
 func (m *mockup) storedConversationLibrary(c *ui.Context) {
 	group := m.conversationGroup(workbenchConversationScope)
-	search := ui.SearchField(c.Key("query"), &group.query).Label(tr("搜索会话")).Placeholder(tr("搜索会话")).FillWidth()
+	search := components.Search(c.Key("query"), &group.query, tr("搜索会话"), tr("搜索会话")).FillWidth()
 	if group.focusSearch {
 		search.Focus()
 		group.focusSearch = false
@@ -160,7 +157,7 @@ func (m *mockup) storedConversationLibrary(c *ui.Context) {
 			for _, session := range page.items {
 				m.storedConversationRow(c.Key(session.meta.ID), group, session, "library")
 			}
-			if page.more && ui.Button(c.Key("more"), tr("加载更多会话")).Clicked() {
+			if page.more && components.Action(c.Key("more"), tr("加载更多会话")).Clicked() {
 				m.loadConversationPage(group, page, group.query, true)
 			}
 		})
@@ -176,14 +173,14 @@ func (m *mockup) storedMessageHistory(c *ui.Context, group *storedConversationCo
 	}
 	if session.problem != "" {
 		components.Muted(c.Key("problem"), tr(session.problem))
-		if ui.Button(c.Key("retry"), tr("重新读取会话")).Clicked() {
+		if components.Action(c.Key("retry"), tr("重新读取会话")).Clicked() {
 			m.loadStoredConversation(group, session, false)
 		}
 	}
 	if !session.loaded || session.problem != "" {
 		return
 	}
-	if session.before != 0 && ui.Button(c.Key("older"), tr("加载更早的消息")).Disabled(session.loadingOlder).Clicked() {
+	if session.before != 0 && components.Action(c.Key("older"), tr("加载更早的消息")).Disabled(session.loadingOlder).Clicked() {
 		m.loadStoredConversation(group, session, true)
 	}
 	for _, turn := range session.turns {
@@ -206,6 +203,31 @@ func (m *mockup) storedNowConversation(c *ui.Context) {
 	}
 	if m.layout.focusAssistant {
 		group.focusComposer, m.layout.focusAssistant = true, false
+	}
+	if session == group.scratch && session.meta.ID == "" && len(session.turns) == 0 && m.conversations.run == nil && session.problem == "" {
+		ui.Scroll(c.Key("start")).FillWidth().MinHeight(0).Grow(1).Children(func() {
+			ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+				_, h := c.Size()
+				ui.Box(c).Height(max(4, (h-410)/3))
+				ui.Column(c.Key("draft")).MaxWidth(640).FillWidth().Gap(14).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.Center).Children(func() { components.DocumentTitle(c, tr("想先处理什么？")) })
+					m.storedConversationComposer(c.Key("composer"), group, session)
+					if strings.TrimSpace(session.thread.draft) == "" {
+						ui.Row(c.Key("hints")).FillWidth().Gap(8).Justify(ui.Center).Wrap().Children(func() {
+							for idx, hint := range [][3]string{{"calendar", tr("安排今天"), tr("帮我按优先级安排今天的任务，列出最先做的三件事。")}, {"clock", tr("查看逾期"), tr("哪些任务已经逾期？按截止时间列出来。")}, {"doc.text", tr("总结本周"), tr("总结本周的工作进展，列出已完成的任务和还没解决的问题。")}} {
+								unavailable := m.delegation.provider.State != "configured" || m.delegation.provider.ConfigVersion == ""
+								if components.SoftButton(c.Key(idx), hint[0], hint[1], false).Disabled(unavailable).Clicked() {
+									session.thread.draft = hint[2]
+									group.focusComposer = true
+									c.Invalidate()
+								}
+							}
+						})
+					}
+				})
+			})
+		})
+		return
 	}
 	ui.Scroll(c.Key(session.meta.ID)).Grow(1).MinHeight(0).FillWidth().TrackScroll(&session.scroll).Children(func() {
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -232,10 +254,10 @@ func (m *mockup) storedTaskConversations(c *ui.Context, task *sourceObject) {
 	group := m.conversationGroup(taskConversationScope(task))
 	m.ensureConversationList(group)
 	ui.Row(c.Key("controls")).FillWidth().Wrap().Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c.Key("list"), tr("所有会话")).Clicked() {
+		if components.Action(c.Key("list"), tr("所有会话")).Clicked() {
 			group.showTaskList = !group.showTaskList
 		}
-		newButton := ui.Button(c.Key("new"), tr("新建会话"))
+		newButton := components.Action(c.Key("new"), tr("新建会话"))
 		if group.focusNew {
 			newButton.Focus()
 			group.focusNew = false
@@ -254,7 +276,7 @@ func (m *mockup) storedTaskConversations(c *ui.Context, task *sourceObject) {
 		if group.scratch != nil && strings.TrimSpace(group.scratch.thread.draft) != "" {
 			m.storedConversationRow(c.Key("draft"), group, group.scratch, "task")
 		}
-		if group.recent.more && ui.Button(c.Key("more"), tr("加载更多会话")).Clicked() {
+		if group.recent.more && components.Action(c.Key("more"), tr("加载更多会话")).Clicked() {
 			m.loadConversationPage(group, &group.recent, "", true)
 		}
 		return
@@ -287,7 +309,7 @@ func (m *mockup) storedConversationComposer(c *ui.Context, group *storedConversa
 				case <-active.stop:
 					label = "正在取消助理请求…"
 				default:
-					if ui.Button(c.Key("cancel"), tr("取消请求")).Clicked() {
+					if components.Action(c.Key("cancel"), tr("取消请求")).Clicked() {
 						m.stopStoredConversation()
 					}
 				}
@@ -303,15 +325,19 @@ func (m *mockup) storedConversationComposer(c *ui.Context, group *storedConversa
 		if !session.loaded || session.problem != "" {
 			return
 		}
-		if ui.Button(c.Key("provider"), tr("提供商设置")).Clicked() {
+		if components.Action(c.Key("provider"), tr("提供商设置")).AlignSelf(ui.Start).Clicked() {
 			m.openProviderSettings()
 		}
 		if config.State != "configured" {
 			components.Muted(c.Key("unconfigured"), tr("请先配置提供商以使用助理。"))
+			ui.Row(c.Key("unavailable")).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.TextInput(c.Key("draft"), &thread.draft).Label(tr("助理消息")).Placeholder(tr("配置提供商后可发送消息")).Disabled(true).Grow(1).MinHeight(40)
+				components.IconButton(c.Key("send"), "arrow.up", tr("发送"), true)
+			})
 			return
 		}
 		if config.ConfigVersion == "" {
-			if ui.Button(c.Key("refresh-provider"), tr("刷新提供商配置")).Disabled(m.delegation.refreshing).Clicked() {
+			if components.Action(c.Key("refresh-provider"), tr("刷新提供商配置")).Disabled(m.delegation.refreshing).Clicked() {
 				m.refreshDelegation()
 			}
 			return
@@ -360,7 +386,7 @@ func (m *mockup) storedConversationDeleteDialog(c *ui.Context) {
 		return
 	}
 	ui.Modal(c, &deletion.open, func() {
-		ui.Column(c).Width(390).Gap(12).Children(func() {
+		components.DialogBody(c, 390).Children(func() {
 			components.Title(c.Key("title"), tr("删除会话？"))
 			components.DataText(c.Key("target"), deletion.session.title()).SingleLine().Ellipsis("…").Tooltip(deletion.session.title())
 			components.Body(c.Key("notice"), tr("会话将从此工作区移除，重启后也不会恢复。"))
@@ -368,7 +394,7 @@ func (m *mockup) storedConversationDeleteDialog(c *ui.Context) {
 				components.Muted(c.Key("problem"), tr(deletion.problem))
 			}
 			ui.Row(c.Key("actions")).Gap(8).Justify(ui.End).Children(func() {
-				cancel := ui.Button(c.Key("cancel"), tr("取消")).Disabled(deletion.busy)
+				cancel := components.Action(c.Key("cancel"), tr("取消")).Disabled(deletion.busy)
 				if !deletion.focused {
 					cancel.Focus()
 					deletion.focused = true
@@ -376,7 +402,7 @@ func (m *mockup) storedConversationDeleteDialog(c *ui.Context) {
 				if cancel.Clicked() {
 					deletion.open = false
 				}
-				if ui.Button(c.Key("confirm"), tr("确认删除")).Disabled(deletion.busy).Clicked() {
+				if components.Destructive(c.Key("confirm"), tr("确认删除")).Disabled(deletion.busy).Clicked() {
 					m.deleteStoredConversation(deletion)
 				}
 			})

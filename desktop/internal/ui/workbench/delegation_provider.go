@@ -97,7 +97,7 @@ func (m *mockup) providerSettings(c *ui.Context) {
 		if !d.settingsLoaded {
 			if d.providerError != "" {
 				components.Muted(c.Key("error"), delegationProblem(d.providerError))
-				if ui.Button(c.Key("reload"), tr("重新读取配置")).Clicked() {
+				if components.Action(c.Key("reload"), tr("重新读取配置")).Clicked() {
 					d.providerError = ""
 					c.Invalidate()
 				}
@@ -109,12 +109,12 @@ func (m *mockup) providerSettings(c *ui.Context) {
 	}
 	components.Muted(c.Key("protocol"), "OpenAI Chat Completions · HTTPS")
 	ui.Row(c.Key("provider-model")).FillWidth().Gap(12).Children(func() {
-		providerField(c.Key("name"), tr("提供商名称"), &d.providerID, false, true)
-		providerField(c.Key("model"), tr("模型 ID"), &d.model, false, true)
+		components.LabeledField(c.Key("name"), tr("提供商名称"), &d.providerID, false, true)
+		components.LabeledField(c.Key("model"), tr("模型 ID"), &d.model, false, true)
 	})
-	providerField(c.Key("url"), tr("HTTPS 基地址"), &d.endpoint, false, false)
-	providerField(c.Key("token-limit"), tr("令牌上限参数（可选）"), &d.tokenField, false, false)
-	providerField(c.Key("secret"), tr("API 密钥"), &d.password, true, false)
+	components.LabeledField(c.Key("url"), tr("HTTPS 基地址"), &d.endpoint, false, false)
+	components.LabeledField(c.Key("token-limit"), tr("令牌上限参数（可选）"), &d.tokenField, false, false)
+	components.LabeledField(c.Key("secret"), tr("API 密钥"), &d.password, true, false)
 	if hasProviderConfig(d.provider) {
 		components.Muted(c.Key("keep"), tr("密钥留空会保留当前凭据，仅限同一提供商地址。"))
 	}
@@ -136,51 +136,35 @@ func (m *mockup) providerSettings(c *ui.Context) {
 	}
 	disabled := d.settingsBusy || d.inferenceActive()
 	ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
-		if ui.Button(c.Key("save"), tr("保存配置")).Disabled(disabled || strings.TrimSpace(d.endpoint) == "" || strings.TrimSpace(d.model) == "").Clicked() {
+		if components.Confirm(c.Key("save"), tr("保存配置")).Disabled(disabled || strings.TrimSpace(d.endpoint) == "" || strings.TrimSpace(d.model) == "").Clicked() {
 			input := common.WorkbenchBYOKConfigInput{Provider: d.providerID, Endpoint: d.endpoint, Model: d.model, TokenLimitField: d.tokenField, Credential: d.password}
 			d.password = ""
 			m.changeProvider("workbench.byok.save", input)
 		}
-		if d.provider.State == "configured" && ui.Button(c.Key("probe"), tr("测试连接")).Disabled(disabled).Clicked() {
+		if d.provider.State == "configured" && components.Action(c.Key("probe"), tr("测试连接")).Disabled(disabled).Clicked() {
 			m.testProvider()
 		}
-		if hasProviderConfig(d.provider) && ui.Button(c.Key("remove"), tr("删除配置")).Disabled(disabled).Clicked() {
+		if hasProviderConfig(d.provider) && components.Action(c.Key("remove"), tr("删除配置")).Disabled(disabled).Clicked() {
 			d.confirmRemoval = true
 			c.Invalidate()
 		}
-		if r := d.provider.LatestRun; r != nil && r.Status == "running" && ui.Button(c.Key("stop"), tr("停止推理")).Disabled(d.settingsBusy).Clicked() {
+		if r := d.provider.LatestRun; r != nil && r.Status == "running" && components.Action(c.Key("stop"), tr("停止推理")).Disabled(d.settingsBusy).Clicked() {
 			m.cancelProviderRun(r.ID)
 		}
 	})
 	if d.confirmRemoval {
 		components.Muted(c.Key("confirm-text"), tr("删除配置和保存的密钥？"))
 		ui.Row(c.Key("confirm-buttons")).Wrap().Gap(8).Children(func() {
-			if ui.Button(c.Key("confirm"), tr("确认删除")).Disabled(disabled).Clicked() {
+			if components.Destructive(c.Key("confirm"), tr("确认删除")).Disabled(disabled).Clicked() {
 				d.password = ""
 				m.changeProvider("workbench.byok.clear", nil)
 			}
-			if ui.Button(c.Key("keep"), tr("保留配置")).Clicked() {
+			if components.Action(c.Key("keep"), tr("保留配置")).Clicked() {
 				d.confirmRemoval = false
 				c.Invalidate()
 			}
 		})
 	}
-}
-
-func providerField(c *ui.Context, label string, value *string, password, paired bool) {
-	field := ui.Column(c).Gap(3)
-	if paired {
-		field.Grow(1).Basis(0).MinWidth(0)
-	} else {
-		field.FillWidth()
-	}
-	field.Children(func() {
-		components.Muted(c.Key("label"), label)
-		input := ui.TextInput(c.Key("field"), value).Label(label).FillWidth()
-		if password {
-			input.Password()
-		}
-	})
 }
 
 func (m *mockup) finishProviderChange(err error) {

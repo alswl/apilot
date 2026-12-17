@@ -14,6 +14,8 @@ import (
 )
 
 type taskListDiscovery struct {
+	otherLabels                            []string
+	matchAll                               bool
 	text, state, label, sourceID, assignee string
 	countRequest                           *taskListCountRequest
 	countCancel                            context.CancelFunc
@@ -45,6 +47,8 @@ func (q *taskListDiscovery) hasFacets() bool {
 }
 
 func (q *taskListDiscovery) clearFilters() {
+	q.otherLabels = nil
+	q.matchAll = false
 	q.text, q.state, q.label, q.sourceID, q.assignee = "", "", "", "", ""
 }
 
@@ -125,7 +129,19 @@ func (m *mockup) taskListInput() common.WorkbenchTaskQuery {
 	}
 	var conditions []string
 	if q.label != "" {
-		conditions = append(conditions, strconv.Quote(q.label)+" in task.labels")
+		expr := strconv.Quote(q.label) + " in task.labels"
+		if len(q.otherLabels) > 0 {
+			op := " || "
+			if q.matchAll {
+				op = " && "
+			}
+			parts := []string{expr}
+			for _, label := range q.otherLabels {
+				parts = append(parts, strconv.Quote(label)+" in task.labels")
+			}
+			expr = "(" + strings.Join(parts, op) + ")"
+		}
+		conditions = append(conditions, expr)
 	}
 	if q.assignee != "" {
 		conditions = append(conditions, strconv.Quote(q.assignee)+" in task.assignees")
@@ -161,6 +177,15 @@ func readTaskListPage(ctx context.Context, remote taskQueryRunner, input common.
 
 func (m *mockup) updateTaskListInput(input common.WorkbenchTaskQuery) {
 	q := &m.taskList
+	if m.taskPageSizeOverride == 0 && (q.cancel != nil || q.err != nil) {
+		// Measuring the viewport can change the automatic limit while a query
+		// is in flight or after its diagnostic has changed the search row.
+		atCurrentLimit := input
+		atCurrentLimit.Limit = q.input.Limit
+		if reflect.DeepEqual(q.input, atCurrentLimit) {
+			return
+		}
+	}
 	if reflect.DeepEqual(q.input, input) {
 		return
 	}
@@ -174,11 +199,8 @@ func (m *mockup) updateTaskListInput(input common.WorkbenchTaskQuery) {
 
 func (m *mockup) fitTaskListPage(size int) {
 	q := &m.taskList
-	if size == q.autoLimit {
-		return
-	}
 	q.autoLimit = size
-	if q.input.Limit == 0 || q.input.Limit == size {
+	if q.input.Limit == 0 || q.input.Limit == size || q.cancel != nil || q.err != nil {
 		return
 	}
 	input := m.taskListInput()
@@ -187,7 +209,6 @@ func (m *mockup) fitTaskListPage(size int) {
 		return
 	}
 	if q.result == nil && q.page == 0 {
-		q.stop()
 		q.input.Limit = size
 		return
 	}

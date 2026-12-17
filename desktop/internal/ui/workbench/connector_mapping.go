@@ -113,7 +113,7 @@ func (m *mockup) connectorMappingDialog(c *ui.Context) {
 	open := true
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(500).Gap(12).Children(func() {
+		components.DialogBody(c, 500).Children(func() {
 			components.Title(c.Key("title"), tr("字段映射"))
 			components.Muted(c.Key("scope"), m.connectionName(p.scope))
 			if p.draft != nil {
@@ -212,13 +212,13 @@ func (m *mockup) connectorMappingDialog(c *ui.Context) {
 			}
 			ui.Row(c.Key("footer")).FillWidth().Wrap().Justify(ui.End).Gap(8).Children(func() {
 				ui.Checkbox(c.Key("restore"), &p.restore, tr("恢复默认映射")).Disabled(p.loading || p.draft == nil)
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					open = false
 				}
-				if ui.Button(c.Key("preview"), tr("预览")).Disabled(p.loading || p.draft == nil).Clicked() {
+				if components.Action(c.Key("preview"), tr("预览")).Disabled(p.loading || p.draft == nil).Clicked() {
 					m.submitConnectorMapping(p, false)
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("保存配置")).Disabled(p.loading || p.draft == nil).Clicked() {
+				if components.Confirm(c.Key("save"), tr("保存配置")).Disabled(p.loading || p.draft == nil).Clicked() {
 					m.submitConnectorMapping(p, true)
 				}
 			})

@@ -4,23 +4,48 @@ import "github.com/egoist/mygo/ui"
 
 type ViewItem struct {
 	ID, Title, Label string
+	Leading          func(*ui.Context, ui.Color)
 }
 
 func SegmentedChoice(c *ui.Context, label string, options []string, selected *int) bool {
 	segments := ui.SegmentedBase(c, selected, len(options))
-	theme := c.Theme()
-	segments.Track.Label(label).Shrink(0).Padding(2).Gap(2).Radius(6).Border(1, theme.Border).Children(func() {
+	scopeTrack(c, segments.Track.Label(label).Shrink(0)).Children(func() {
 		for i, option := range options {
-			segment := segments.Segment(i).Label(option).Padding(3, 8).MinHeight(24).Radius(4)
-			if i == *selected {
-				segment.Background(theme.Selection)
-			} else if segment.Hovered() {
-				segment.Background(theme.SurfaceHover)
-			}
-			segment.Children(func() { DataText(c, option).TextColor(theme.Text).SingleLine() })
+			scopeItem(c, segments.Segment(i).Label(option), option, i == *selected, nil)
 		}
 	})
 	return segments.Track.Changed()
+}
+
+// Scope controls share the same visual hierarchy while retaining their
+// native selection and scrolling behavior.
+func scopeTrack(c *ui.Context, track ui.Element) ui.Element {
+	return track.Padding(2).Gap(2).Radius(15).Background(c.Theme().Background)
+}
+
+func scopeItem(c *ui.Context, item ui.Element, title string, active bool, leading func(*ui.Context, ui.Color)) {
+	t := c.Theme()
+	item.Padding(0, 9).MinHeight(26).Radius(13).Center()
+	fg := t.Text
+	switch {
+	case item.Pressed():
+		item.Background(t.SurfacePressed)
+	case active:
+		item.Background(t.Accent)
+		fg = t.AccentText
+	case item.Hovered():
+		item.Background(t.SurfaceHover)
+	}
+	item.Children(func() {
+		if leading == nil {
+			DataText(c, title).TextColor(fg).SingleLine()
+			return
+		}
+		ui.Row(c.Key("label")).Gap(6).AlignItems(ui.Center).Children(func() {
+			leading(c.Key("icon"), fg)
+			DataText(c.Key("title"), title).TextColor(fg).SingleLine()
+		})
+	})
 }
 
 func ViewStrip(c *ui.Context, items []ViewItem, active string) string {
@@ -35,7 +60,7 @@ func ScrollableViewStrip(c *ui.Context, items []ViewItem, active string, reveal 
 
 func viewStrip(c *ui.Context, items []ViewItem, active string, wrap, reveal bool) string {
 	var chosen string
-	row := ui.Row(c).Gap(8)
+	row := scopeTrack(c, ui.Row(c))
 	if wrap {
 		row.FillWidth().Wrap()
 	}
@@ -45,19 +70,11 @@ func viewStrip(c *ui.Context, items []ViewItem, active string, wrap, reveal bool
 			if label == "" {
 				label = item.Title
 			}
-			entry := ui.ButtonBase(c.Key(item.ID)).Label(label).Selected(active == item.ID).
-				Padding(6, 10).MinHeight(28).Radius(6)
-			color := c.Theme().TextMuted
-			if active == item.ID {
-				if reveal {
-					entry.ScrollIntoView()
-				}
-				entry.Background(c.Theme().SurfaceHover)
-				color = c.Theme().Text
-			} else if entry.Hovered() {
-				entry.Background(c.Theme().SurfaceHover)
+			entry := ui.ButtonBase(c.Key(item.ID)).Label(label).Selected(active == item.ID)
+			if active == item.ID && reveal {
+				entry.ScrollIntoView()
 			}
-			entry.Children(func() { DataText(c, item.Title).TextColor(color).SingleLine() })
+			scopeItem(c.Key(item.ID), entry, item.Title, active == item.ID, item.Leading)
 			if entry.Clicked() {
 				chosen = item.ID
 			}
@@ -129,15 +146,13 @@ func PropertyGrid(c *ui.Context, properties []Property, columns int) {
 }
 
 func Tag(c *ui.Context, value string) {
-	ui.Row(c).Padding(3, 6).Radius(4).Background(c.Theme().SurfaceHover).Children(func() {
-		DataText(c, value).Tooltip(value)
-	})
+	CategoryTag(c, value, value)
 }
 
 func LabelChoices(c *ui.Context, labels []string, selected func(string) bool, toggle func(string)) {
 	ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 		for _, label := range labels {
-			if ui.Button(c.Key(label), label).Selected(selected(label)).Clicked() {
+			if FilterButton(c.Key(label), "tag", label, selected(label)).Clicked() {
 				toggle(label)
 			}
 		}
@@ -145,9 +160,10 @@ func LabelChoices(c *ui.Context, labels []string, selected func(string) bool, to
 }
 
 func KeyValueTag(c *ui.Context, key, value string) {
-	ui.Row(c).Padding(3, 6).Radius(4).Gap(4).AlignItems(ui.Center).
-		Background(c.Theme().SurfaceHover).Tooltip(key + ": " + value).Children(func() {
-		DataText(c.Key("key"), key).TextColor(c.Theme().TextMuted).SingleLine().Ellipsis("…")
-		DataText(c.Key("value"), value).SingleLine().Ellipsis("…").FontWeight(600)
+	bg, fg := tagColors(c.Theme(), categorySeed(key))
+	ui.Row(c).Padding(2, 5).Radius(10).Gap(4).AlignItems(ui.Center).
+		Background(bg).Tooltip(key + ": " + value).Children(func() {
+		DataText(c.Key("key"), key).FontSize(12).TextColor(fg).SingleLine().Ellipsis("…")
+		DataText(c.Key("value"), value).FontSize(12).TextColor(fg).SingleLine().Ellipsis("…").FontWeight(600)
 	})
 }

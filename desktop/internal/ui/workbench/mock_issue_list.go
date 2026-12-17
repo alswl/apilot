@@ -10,9 +10,6 @@ import (
 	"github.com/alswl/apilot/core/pkg/common"
 	"github.com/alswl/apilot/desktop/internal/ui/components"
 	"github.com/egoist/mygo/ui"
-	"github.com/lobehub/lobe-mygo/pkg/action"
-	"github.com/lobehub/lobe-mygo/pkg/display"
-	lobetheme "github.com/lobehub/lobe-mygo/pkg/theme"
 )
 
 const taskSummaryRowHeight = 52
@@ -44,9 +41,7 @@ func (m *mockup) mockIssueListControls(c *ui.Context) {
 				selected = i
 			}
 		}
-		if action.Segmented(c.Key("status"), &selected, options[:], action.SegmentedProps{
-			Variant: action.SegmentedOutlined, Size: lobetheme.Small,
-		}).Label(tr("状态")).Shrink(0).Changed() {
+		if components.SegmentedChoice(c.Key("status"), tr("状态"), options[:], &selected) {
 			m.statusFilter = states[selected]
 		}
 		ui.Spacer(c.Key("space")).Grow(1)
@@ -54,7 +49,7 @@ func (m *mockup) mockIssueListControls(c *ui.Context) {
 		if m.sourceFilter != "全部来源" {
 			source = fmt.Sprintf(tr("来源：%s"), m.sourceText(m.sourceFilter))
 		}
-		ui.MenuButton(c.Key("source"), source, func(menu *ui.Menu) {
+		components.FilterButton(c.Key("source"), "tray.2", source, m.sourceFilter != "全部来源").Menu(func(menu *ui.Menu) {
 			if menu.Item(tr("全部来源")).Checked(m.sourceFilter == "全部来源").Chosen() {
 				m.sourceFilter, m.sourceFilterID = "全部来源", ""
 			}
@@ -64,14 +59,14 @@ func (m *mockup) mockIssueListControls(c *ui.Context) {
 				}
 			}
 		})
-		ui.MenuButton(c.Key("labels"), m.mockIssueFilterLabel(mockIssueLabel, tr("标签")), func(menu *ui.Menu) {
+		components.FilterButton(c.Key("labels"), "tag", m.mockIssueFilterLabel(mockIssueLabel, tr("标签")), m.mockIssueFilters[mockIssueLabel] != "").Menu(func(menu *ui.Menu) {
 			m.mockIssueFilterMenu(menu, mockIssueLabel)
 		})
-		ui.MenuButton(c.Key("assignee"), m.mockIssueFilterLabel(mockIssueAssignee, tr("经办人")), func(menu *ui.Menu) {
+		components.FilterButton(c.Key("assignee"), "person", m.mockIssueFilterLabel(mockIssueAssignee, tr("经办人")), m.mockIssueFilters[mockIssueAssignee] != "").Menu(func(menu *ui.Menu) {
 			m.mockIssueFilterMenu(menu, mockIssueAssignee)
 		})
 		sort := m.effectiveLegacyTaskSort()
-		ui.MenuButton(c.Key("sort"), taskSortLabel(sort), func(menu *ui.Menu) {
+		components.FilterButton(c.Key("sort"), "arrow.up.arrow.down", taskSortLabel(sort), false).Menu(func(menu *ui.Menu) {
 			for _, column := range taskColumns {
 				if !column.Sortable || !m.taskColumnAvailable(column.ID) {
 					continue
@@ -162,11 +157,7 @@ func (m *mockup) taskSummaryRows(c *ui.Context, rows []int) {
 		}
 		button := ui.ButtonBase(key).Label(title).Tooltip(strings.Join([]string{title, values[6], details, deadline}, "\n")).
 			FillWidth().MinWidth(0).Height(taskSummaryRowHeight).Radius(6).Padding(6, 8).Justify(ui.Start).Selected(selected)
-		if selected {
-			button.Background(theme.Selection)
-		} else if button.Hovered() {
-			button.Background(theme.SurfaceHover)
-		}
+		secondary := components.CollectionFeedback(c, button, selected)
 		button.Children(func() {
 			ui.Column(key).FillWidth().MinWidth(0).Gap(3).Children(func() {
 				ui.Row(key.Key("title-row")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
@@ -174,11 +165,11 @@ func (m *mockup) taskSummaryRows(c *ui.Context, rows []int) {
 					m.taskSummaryTags(key.Key("labels"), labels)
 				})
 				ui.Row(key.Key("metadata")).FillWidth().MinWidth(0).AlignItems(ui.Center).Gap(6).Children(func() {
-					components.DataText(key.Key("meta"), details).TextColor(theme.TextMuted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+					components.DataText(key.Key("meta"), details).TextColor(secondary).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
 					if deadline != "" {
-						color := theme.TextMuted
+						color := secondary
 						if exception != "" {
-							color = theme.Warning
+							color = theme.Text.Mix(theme.Warning, .64)
 						}
 						components.DataText(key.Key("due"), deadline).TextColor(color).SingleLine().Shrink(0)
 					}
@@ -212,12 +203,12 @@ func (m *mockup) taskSummaryTags(c *ui.Context, labels []string) {
 		if runes := []rune(label); len(runes) > 12 {
 			short = string(runes[:12]) + "…"
 		}
-		display.Tag(c.Key(strconv.Itoa(i)), short, display.TagProps{Size: lobetheme.Small}).
-			Tooltip(label).Shrink(0).Background(theme.SurfaceHover).TextColor(theme.Text)
+		components.CategoryTag(c.Key(strconv.Itoa(i)), short, label).Shrink(0)
+
 	}
 	if remaining := len(labels) - limit; remaining > 0 {
 		components.DataText(c.Key("more"), fmt.Sprintf("+%d", remaining)).
-			TextColor(theme.TextMuted).Tooltip(strings.Join(labels[limit:], ", ")).Shrink(0)
+			TextColor(theme.Text).Tooltip(strings.Join(labels[limit:], ", ")).Shrink(0)
 	}
 }
 

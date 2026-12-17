@@ -40,7 +40,7 @@ The matrix below documents the earlier proposal for reference. Its broader proto
 
 1. Run [Core/API controls](contracts/workbench.md) independently on the baseline. Use repository test harnesses, `make test-core`, `make check-openapi` and `make test-connectors` as applicable. Capture outcomes and the Core review signature before opening the native baseline gate.
 2. Capture the pre-change UI from the baseline build with isolated app data. The repository's `make dev SCENE=workbench-events` and `make dev SCENE=task-create-pending` are existing tools for events and pending writes. Use a disposable native fixture or test harness for the full task/connectors scenarios. For packaged checks use `make app` then `make VERIFY_SKIP_BUILD=1 verify-ui verify-lifecycle`.
-3. Once the candidate is built, run `make check-workbench` and repeat the same native scenarios independently. Compare evidence from equivalent datasets, sizes, language and appearance. Use the [native manual lint rubric](../../../.agents/skills/workbench-ui-lint/SKILL.md). Evidence records build SHA, native window dimensions in points, macOS/build identity, configuration and reviewer.
+3. Once the candidate is built, run `make check-workbench` and repeat the same native scenarios independently. Compare evidence from equivalent datasets, sizes, language and appearance. Use the [native manual lint rubric](../../../.agents/skills/apilot-ui-lint/SKILL.md). Evidence records build SHA, native window dimensions in points, macOS/build identity, configuration and reviewer.
 
 ## Native Before and After Review Matrix
 

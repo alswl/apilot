@@ -107,7 +107,7 @@ func (m *mockup) queryTabDialog(c *ui.Context) {
 	q := &m.customQuery
 	open := q.dialog != ""
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(370).Gap(12).Children(func() {
+		components.DialogBody(c, 370).Children(func() {
 			label := map[string]string{"new": "新视图", "rename": "重命名", "copy": "复制视图", "delete": "删除视图", "convert": "另存为 CEL 视图"}[q.dialog]
 			components.Title(c, tr(label))
 			submitted := false
@@ -120,10 +120,10 @@ func (m *mockup) queryTabDialog(c *ui.Context) {
 				submitted = ui.TextInput(c.Key("name"), &q.name).Label(tr("视图名称")).AutoFocus().Submitted()
 			}
 			ui.Row(c.Key("actions")).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					open = false
 				}
-				if ui.PrimaryButton(c.Key("apply"), tr(map[bool]string{true: "删除", false: "保存"}[q.dialog == "delete"])).Disabled(strings.TrimSpace(q.name) == "").Clicked() || submitted {
+				if components.Confirm(c.Key("apply"), tr(map[bool]string{true: "删除", false: "保存"}[q.dialog == "delete"])).Disabled(strings.TrimSpace(q.name) == "").Clicked() || submitted {
 					if m.applyQueryTabAction() {
 						open = false
 					}
@@ -231,7 +231,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	var lookupButton ui.Element
 	ui.Row(c.Key("query")).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 		if !view.SyntaxMode {
-			input := ui.SearchField(c.Key("keyword"), &view.Keyword).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).MinWidth(60).Grow(1)
+			input := components.Search(c.Key("keyword"), &view.Keyword, tr("搜索任务"), tr("搜索任务")).MinWidth(60).Grow(1)
 			if m.keyboard.focusSearch {
 				input.Focus()
 				m.keyboard.focusSearch = false
@@ -253,7 +253,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 			q.conditionOpen = true
 		}
 		advanced := func(c *ui.Context) {
-			lookupButton = ui.Button(c.Key("lookup"), tr("查找 Issue")).Tooltip(tr("按 Issue 精确查找"))
+			lookupButton = components.Action(c.Key("lookup"), tr("查找 Issue")).Tooltip(tr("按 Issue 精确查找"))
 			if lookupButton.Clicked() {
 				m.openTaskQueryLookup(view)
 			}
@@ -307,7 +307,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	summary := func(c *ui.Context) {
 		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
 			if view.Expression != "" && (len(view.Chips) == 0 || view.ChipBase != "") {
-				if ui.Button(c.Key("expression-summary"), tr("自定义表达式")).Clicked() {
+				if components.Action(c.Key("expression-summary"), tr("自定义表达式")).Clicked() {
 					q.expressionOpen = true
 				}
 				if components.IconButton(c.Key("clear-expression"), "xmark", tr("清除表达式"), false).Clicked() {
@@ -316,27 +316,27 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				}
 			}
 			if lookup := taskQueryLookupSummary(view); lookup != "" {
-				if ui.Button(c.Key("lookup-summary"), lookup+" ×").Tooltip(tr("清除 Issue 查找") + " · " + lookup).Clicked() {
+				if components.FilterButton(c.Key("lookup-summary"), "", lookup+" ×", true).Tooltip(tr("清除 Issue 查找") + " · " + lookup).Clicked() {
 					view.clearGitHubLookup()
 					m.changeTaskQuery(view)
 				}
 			}
 			for i, chip := range view.Chips {
-				if ui.Button(c.Key(fmt.Sprintf("chip-%d", i)), chip.Label+" ×").Tooltip(tr("移除条件") + " · " + chip.Label).Clicked() {
+				if components.FilterButton(c.Key(fmt.Sprintf("chip-%d", i)), "", chip.Label+" ×", true).Tooltip(tr("移除条件") + " · " + chip.Label).Clicked() {
 					view.removeCondition(i)
 					m.changeTaskQuery(view)
 					break
 				}
 			}
-			if m.sourceFilter != "全部来源" && ui.Button(c.Key("source"), tr(m.sourceFilter)+" ×").Clicked() {
+			if m.sourceFilter != "全部来源" && components.FilterButton(c.Key("source"), "", tr(m.sourceFilter)+" ×", true).Clicked() {
 				m.sourceFilter, m.sourceFilterID = "全部来源", ""
 				q.page = 0
 			}
-			if m.statusFilter != "全部状态" && ui.Button(c.Key("status"), tr(m.statusFilter)+" ×").Clicked() {
+			if m.statusFilter != "全部状态" && components.FilterButton(c.Key("status"), "", tr(m.statusFilter)+" ×", true).Clicked() {
 				m.statusFilter = "全部状态"
 				q.page = 0
 			}
-			if m.taskWatchOnly && ui.Button(c.Key("watch"), tr("关注中")+" ×").Clicked() {
+			if m.taskWatchOnly && components.FilterButton(c.Key("watch"), "", tr("关注中")+" ×", true).Clicked() {
 				m.taskWatchOnly = false
 				q.page = 0
 			}
@@ -373,7 +373,7 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 	}
 	m.customQueryFeedback(c)
 	ui.Modal(c.Key("editor"), &q.expressionOpen, func() {
-		ui.Column(c).Width(440).Gap(8).Children(func() {
+		components.DialogBody(c, 440).Children(func() {
 			components.Title(c, tr("CEL 表达式"))
 			current := view.Expression
 			if ui.TextArea(c.Key("text"), &current).Label(tr("CEL 表达式")).Height(110).FillWidth().Changed() {
@@ -385,10 +385,10 @@ func (m *mockup) customQueryControls(c *ui.Context, view taskQueryView) {
 				components.Muted(c.Key("diagnostic"), q.diagnostic)
 			}
 			ui.Row(c.Key("actions")).Gap(8).Children(func() {
-				if ui.Button(c.Key("copy"), tr("复制表达式")).Clicked() {
+				if components.Action(c.Key("copy"), tr("复制表达式")).Clicked() {
 					c.WriteClipboard(view.Expression)
 				}
-				if ui.Button(c.Key("done"), tr("完成")).Clicked() {
+				if components.Action(c.Key("done"), tr("完成")).Clicked() {
 					q.expressionOpen = false
 				}
 			})
@@ -429,7 +429,7 @@ func (m *mockup) openTaskQueryLookup(view taskQueryView) {
 func (m *mockup) taskQueryLookupDialog(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	ui.Modal(c, &q.lookupOpen, func() {
-		ui.Column(c).Width(420).Gap(12).Children(func() {
+		components.DialogBody(c, 420).Children(func() {
 			components.Title(c, tr("精确查找 GitHub Issue"))
 			components.Muted(c, tr("按稳定来源 ID 或仓库编号定位；现有搜索和筛选会继续生效。"))
 			modeOptions := []string{taskLookupStableID, taskLookupIssue}
@@ -461,15 +461,15 @@ func (m *mockup) taskQueryLookupDialog(c *ui.Context, view taskQueryView) {
 				components.StatusLabel(c.Key("problem"), components.Status{Text: q.lookupProblem, Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 			}
 			ui.Row(c.Key("actions")).Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("clear"), tr("清除查找")).Disabled(taskQueryLookupSummary(view) == "").Clicked() {
+				if components.Action(c.Key("clear"), tr("清除查找")).Disabled(taskQueryLookupSummary(view) == "").Clicked() {
 					view.clearGitHubLookup()
 					m.changeTaskQuery(view)
 					q.lookupOpen = false
 				}
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					q.lookupOpen = false
 				}
-				if ui.PrimaryButton(c.Key("apply"), tr("应用")).Clicked() {
+				if components.Confirm(c.Key("apply"), tr("应用")).Clicked() {
 					candidate := view
 					if err := candidate.setGitHubLookup(q.lookupMode, q.lookupID, q.lookupRepository, q.lookupNumber); err != nil {
 						q.lookupProblem = err.Error()
@@ -558,7 +558,7 @@ func (m *mockup) queryConditionFields(result *common.WorkbenchTaskQueryResult) [
 func (m *mockup) queryConditionDialog(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	ui.Modal(c, &q.conditionOpen, func() {
-		ui.Column(c).Width(390).Gap(8).Children(func() {
+		components.DialogBody(c, 390).Children(func() {
 			components.Title(c, tr("添加条件"))
 			if q.result == nil || len(q.result.Fields) == 0 {
 				components.Muted(c, tr("正在读取任务…"))
@@ -585,7 +585,7 @@ func (m *mockup) queryConditionDialog(c *ui.Context, view taskQueryView) {
 				m.conditionSuggestions(c.Key("suggestions"), field)
 				submit = components.TextField(c.Key("value"), tr("条件值"), &q.conditionValue).Submitted()
 			}
-			if ui.PrimaryButton(c.Key("apply"), tr("应用")).Clicked() || submit {
+			if components.Confirm(c.Key("apply"), tr("应用")).Clicked() || submit {
 				raw := q.conditionValue
 				if field.Type == "single_select" && !strings.HasPrefix(field.ID, "task.") {
 					raw = foldQueryOption(raw)
@@ -680,7 +680,7 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 		}
 	}
 	sortChanged := queryFieldSelect(c.Key("sort"), &display.SortBy, fields, tr("排序字段"), tr("任务"), func(f common.WorkbenchQueryFieldInfo) bool { return canSort(f) && f.ID != "task.title" })
-	if ui.Button(c.Key("sort-direction"), tr(map[bool]string{true: "降序", false: "升序"}[effective.Descending])).Disabled(display.SortBy != effective.SortBy && !sortChanged).Clicked() {
+	if components.Action(c.Key("sort-direction"), tr(map[bool]string{true: "降序", false: "升序"}[effective.Descending])).Disabled(display.SortBy != effective.SortBy && !sortChanged).Clicked() {
 		display.Descending = !effective.Descending
 		sortChanged = true
 	}
@@ -750,7 +750,7 @@ func (m *mockup) customQueryDisplay(c *ui.Context, view taskQueryView) {
 		display.Fields = append(slices.Clone(display.Fields), added)
 		changed = true
 	}
-	if ui.Button(c.Key("manage"), tr("管理字段")).Clicked() {
+	if components.Action(c.Key("manage"), tr("管理字段")).Clicked() {
 		q.viewOpen, q.fieldsOpen = false, true
 	}
 	if changed {
@@ -812,7 +812,7 @@ func (m *mockup) projectQueryCount(c *ui.Context, view taskQueryView) {
 
 func (m *mockup) projectQuerySettings(c *ui.Context, view taskQueryView, advanced func(*ui.Context)) {
 	q := &m.customQuery
-	button := ui.Button(c.Key("open"), tr("视图设置")).Shrink(0).Selected(q.viewOpen)
+	button := components.SoftButton(c.Key("open"), "slider.horizontal.3", tr("视图设置"), q.viewOpen).Shrink(0)
 	if q.returnFocus == "settings" || (!q.viewOpen && q.returnFocus != "") {
 		button.Focus()
 		q.returnFocus = ""

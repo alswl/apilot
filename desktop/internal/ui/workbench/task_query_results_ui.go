@@ -31,7 +31,7 @@ func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 	q := &m.customQuery
 	result := m.taskQueryDisplayResult(view)
 	if result == nil {
-		if q.diagnostic != "" && ui.Button(c.Key("retry"), tr("重试")).Clicked() {
+		if q.diagnostic != "" && components.Action(c.Key("retry"), tr("重试")).Clicked() {
 			m.invalidateTaskQuery()
 		}
 		return
@@ -49,7 +49,7 @@ func (m *mockup) customQueryResults(c *ui.Context, view taskQueryView) {
 			}
 			if m.taskBoard {
 				m.customQueryBoard(c.Key("board"), result, display, view)
-				if len(result.Items) < result.SliceTotal && ui.Button(c.Key("more"), tr("加载更多")).Disabled(q.loading).Clicked() {
+				if len(result.Items) < result.SliceTotal && components.Action(c.Key("more"), tr("加载更多")).Disabled(q.loading).Clicked() {
 					q.page++
 					q.immediate = true
 				}
@@ -88,9 +88,7 @@ func (m *mockup) customQuerySlices(c *ui.Context, result *common.WorkbenchTaskQu
 			for _, option := range options {
 				button := ui.ButtonBase(c.Key(option.ID)).Label(option.Title).Tooltip(option.Title).
 					Selected(option.ID == current).FillWidth().MinWidth(0).Padding(5, 6)
-				if option.ID == current {
-					button.Background(c.Theme().Selection)
-				}
+				components.SelectionFeedback(c, button, option.ID == current)
 				button.Children(func() { components.DataText(c, option.Title).SingleLine().Ellipsis("…") })
 				if button.Clicked() {
 					q.slice = nil
@@ -114,11 +112,34 @@ func (m *mockup) customQueryList(c *ui.Context, result *common.WorkbenchTaskQuer
 			if len(result.Items) == 0 {
 				return
 			}
-			ui.Row(c.Key("header")).Gap(8).Children(func() {
-				components.Heading(c.Key("title"), tr("任务")).Width(m.queryListFieldWidth(view, "task.title", 210))
+			ui.Row(c.Key("header")).Gap(8).AlignItems(ui.Center).Background(c.Theme().Background).Radius(5).Children(func() {
+				components.DataText(c.Key("title"), tr("任务")).FontWeight(600).TextColor(c.Theme().TextMuted).Width(m.queryListFieldWidth(view, "task.title", 210))
 				for _, id := range display.Fields {
 					field := queryInfo(result.Fields, id)
-					if ui.Button(c.Key(id), queryFieldTitle(field)).Width(m.queryListFieldWidth(view, id, 104)).Disabled(!field.Sort).Clicked() {
+					title := queryFieldTitle(field)
+					key := c.Key(id)
+					button := ui.ButtonBase(key).Label(title).Tooltip(title).Height(28).Width(m.queryListFieldWidth(view, id, 104)).Justify(ui.Start).Radius(4).Disabled(!field.Sort)
+					active := field.Sort && display.SortBy == id
+					ink := c.Theme().TextMuted
+					if active {
+						ink = c.Theme().Accent
+					}
+					if field.Sort {
+						components.SelectionFeedback(c, button, false)
+					}
+					button.Children(func() {
+						ui.Row(key).AlignItems(ui.Center).Gap(4).Children(func() {
+							components.DataText(key.Key("name"), title).FontWeight(600).TextColor(ink).SingleLine().Ellipsis("…").MinWidth(0)
+							if active {
+								symbol := "chevron.up"
+								if display.Descending {
+									symbol = "chevron.down"
+								}
+								components.Symbol(key.Key("direction"), symbol, ink)
+							}
+						})
+					})
+					if button.Clicked() {
 						view.List.Descending = view.List.SortBy == id && !view.List.Descending
 						view.List.SortBy = id
 						m.changeTaskQuery(view)
@@ -195,7 +216,7 @@ func (m *mockup) customQueryBoard(c *ui.Context, result *common.WorkbenchTaskQue
 					}
 					ui.Row(c.Key("cells")).Gap(8).AlignItems(ui.Start).Children(func() {
 						for _, column := range result.Columns {
-							ui.Column(c.Key(column.Key)).Width(queryBoardColumnWidth).Gap(5).Padding(7).Background(c.Theme().Background).Children(func() {
+							components.BoardLane(c.Key(column.Key)).Width(queryBoardColumnWidth).Gap(5).Padding(7).Children(func() {
 								for _, item := range cells[[2]string{lane.Key, column.Key}] {
 									m.customQueryItem(c.Key(item.Task.ID), item, display.Fields, view, true)
 								}
@@ -223,12 +244,10 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 	titleText := m.taskListTitle(item.Task)
 	theme := c.Theme()
 	row := ui.Row(c).Gap(8).AlignItems(ui.Center)
+	secondary := theme.TextMuted
 	if board {
-		background := theme.Surface
-		if selected {
-			background = theme.Selection
-		}
-		row.Wrap().FillWidth().Padding(8).Gap(5).Radius(6).Border(1, theme.Border).Background(background)
+		row.Wrap().FillWidth().Padding(8).Gap(5)
+		secondary = components.BoardCard(c, row, selected)
 	}
 	row.Children(func() {
 		title := ui.ButtonBase(c.Key("title")).Label(titleText).Tooltip(titleText).
@@ -238,23 +257,22 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 		} else {
 			title.Width(m.queryListFieldWidth(view, "task.title", 210))
 		}
-		if selected && !board {
-			title.Background(theme.Selection)
-		} else if title.Hovered() {
-			title.Background(theme.SurfaceHover)
+		if available {
+			if board {
+				components.SelectionFeedback(c, title, selected)
+			} else {
+				components.CollectionFeedback(c, title, selected)
+			}
 		}
 		title.Children(func() {
 			if board && m.usesProjectView() {
 				source := taskListScopeLabelForIssue(item.Task, "", m.sourceText(m.connectionName(item.Task.ConnectionID)))
 				ui.Column(c.Key("card-summary")).FillWidth().MinWidth(0).Gap(3).Children(func() {
-					components.DataText(c.Key("source"), source).TextColor(theme.TextMuted).FillWidth()
+					m.viewCardSource(c.Key("source"), item.Task, source, secondary)
 					components.DataText(c.Key("title"), titleText).FontWeight(600).FillWidth()
 				})
 			} else {
-				label := components.DataText(c, titleText).MinWidth(0).SingleLine().Ellipsis("…")
-				if board {
-					label.FontWeight(600)
-				}
+				components.DataText(c, titleText).MinWidth(0).SingleLine().Ellipsis("…").FontWeight(600)
 			}
 		})
 		if m.restoreTaskFocus && m.taskSelection == item.Task.ID {
@@ -287,11 +305,12 @@ func (m *mockup) customQueryItem(c *ui.Context, item common.WorkbenchQueryItem, 
 			if !board {
 				button.Width(m.queryListFieldWidth(view, id, 104))
 			}
-			if button.Hovered() {
-				button.Background(theme.SurfaceHover)
+			fieldInk := components.SelectionFeedback(c, button, false)
+			if board && selected {
+				fieldInk = secondary
 			}
 			button.Children(func() {
-				components.DataText(c, text).TextColor(theme.TextMuted).MinWidth(0).SingleLine().Ellipsis("…")
+				components.DataText(c, text).TextColor(fieldInk).MinWidth(0).SingleLine().Ellipsis("…")
 			})
 			if button.Clicked() {
 				op, raw := "等于", text

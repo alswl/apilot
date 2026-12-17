@@ -119,7 +119,7 @@ func (m *mockup) taskSourceFeedback(c *ui.Context, o *sourceObject) {
 		m.connectorConflictView(c.Key("conflict"), *o)
 		if review.SyncState == common.WorkbenchOperationNeedsReview && !pending {
 			components.Muted(c.Key("review-status"), tr("来源尚未确认"))
-			if ui.Button(c.Key("reconcile"), tr("核对操作")).Clicked() {
+			if components.Action(c.Key("reconcile"), tr("核对操作")).Clicked() {
 				m.reconcileLiveTask(o.ID, review.RequestID)
 			}
 		}
@@ -134,7 +134,7 @@ func (m *mockup) taskSourceControls(c *ui.Context, o *sourceObject) {
 				if components.IconButton(c.Key("edit"), "pencil", tr("编辑任务"), blocked).Clicked() {
 					m.openConnectorTaskEditor(*o, false)
 				}
-				if m.isManagedConnector(o.Kind) && ui.Button(c.Key("transition"), tr("状态操作")).Disabled(blocked).Clicked() {
+				if m.isManagedConnector(o.Kind) && components.Action(c.Key("transition"), tr("状态操作")).Disabled(blocked).Clicked() {
 					m.openConnectorTaskEditor(*o, true)
 				}
 			})
@@ -150,7 +150,7 @@ func (m *mockup) taskSourceControls(c *ui.Context, o *sourceObject) {
 	}
 	if conn.Status != "同步正常" {
 		components.Muted(c, tr("连接断开，恢复后可编辑"))
-		if ui.Button(c.Key("reconnect"), tr("重新连接")).Disabled(m.pendingSync[conn.ID]).Clicked() {
+		if components.Action(c.Key("reconnect"), tr("重新连接")).Disabled(m.pendingSync[conn.ID]).Clicked() {
 			m.syncConnection(conn, m.after)
 		}
 		return
@@ -339,7 +339,7 @@ func (m *mockup) sourceEditDialog(c *ui.Context) {
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
 		edit := m.sourceEditor
-		ui.Column(c).Width(500).Gap(12).Children(func() {
+		components.DialogBody(c, 500).Children(func() {
 			components.Title(c, tr("编辑任务"))
 			ui.Scroll(c).FillWidth().MaxHeight(max(200, min(520, height-145))).Children(func() {
 				ui.Column(c).FillWidth().Gap(12).Children(func() {
@@ -381,10 +381,10 @@ func (m *mockup) sourceEditDialog(c *ui.Context) {
 				components.Muted(c, edit.problem)
 			}
 			ui.Row(c).FillWidth().Gap(8).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("cancel"), tr("取消")).Clicked() {
+				if components.Action(c.Key("cancel"), tr("取消")).Clicked() {
 					open = false
 				}
-				if ui.PrimaryButton(c.Key("save"), tr("提交")).Clicked() {
+				if components.Confirm(c.Key("save"), tr("提交")).Clicked() {
 					edit.problem = m.submitSourceEdit(*edit, m.after)
 					open = edit.problem != ""
 				}

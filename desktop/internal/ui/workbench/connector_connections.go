@@ -555,7 +555,7 @@ func (m *mockup) connectorLoginDialog(c *ui.Context) {
 	open := true
 	_, height := c.Size()
 	ui.Modal(c, &open, func() {
-		ui.Column(c).Width(480).Gap(12).Children(func() {
+		components.DialogBody(c, 480).Children(func() {
 			components.Title(c.Key("title"), tr("添加连接"))
 			if p.parent != "" {
 				components.Muted(c.Key("relogin"), tr("重新登录原账号"))
@@ -610,24 +610,24 @@ func (m *mockup) connectorLoginDialog(c *ui.Context) {
 				if p.finished() {
 					closeLabel = "关闭"
 				}
-				if ui.Button(c.Key("cancel"), tr(closeLabel)).Clicked() {
+				if components.Action(c.Key("cancel"), tr(closeLabel)).Clicked() {
 					open = false
 				}
 				if p.auth.Status != "waiting" && p.auth.Status != "authorized" {
 					recent := m.connectorRecentAuthorization
 					if p.parent == "" && recent.ConnectorID == p.kind && recent.Status == "authorized" && time.Now().Before(recent.ExpiresAt) {
-						if ui.Button(c.Key("reuse-account"), tr("使用账号")+" "+recent.DisplayName).Disabled(p.busy).Clicked() {
+						if components.Action(c.Key("reuse-account"), tr("使用账号")+" "+recent.DisplayName).Disabled(p.busy).Clicked() {
 							p.auth = recent
 							p.setReuseEndpoint(recent.SavedEndpointSchemaVersion > 0)
 							p.problem = ""
 							m.loadConnectorChoices(p, "")
 						}
 					}
-					if ui.PrimaryButton(c.Key("login"), tr("登录")).Disabled(p.busy).Clicked() {
+					if components.Confirm(c.Key("login"), tr("登录")).Disabled(p.busy).Clicked() {
 						m.startConnectorLogin(p)
 					}
 				}
-				if p.auth.Status == "authorized" && !p.finished() && ui.PrimaryButton(c.Key("save"), tr("保存所选范围")).Disabled(p.busy || !p.canSave()).Clicked() {
+				if p.auth.Status == "authorized" && !p.finished() && components.Confirm(c.Key("save"), tr("保存所选范围")).Disabled(p.busy || !p.canSave()).Clicked() {
 					m.saveConnectorChoices(p)
 				}
 			})
@@ -692,14 +692,14 @@ func (m *mockup) connectorScopeForm(c *ui.Context, p *connectorLoginPanel, heigh
 					continue
 				}
 				if p.jsonDraft != nil {
-					if ui.Button(optionKey("option", choice.Value), choice.Label).Disabled(p.busy || p.saving || p.finished()).Clicked() {
+					if components.Action(optionKey("option", choice.Value), choice.Label).Disabled(p.busy || p.saving || p.finished()).Clicked() {
 						p.jsonDraft.choose(p.optionLevel, p.optionField, choice.Value, p.reuseEndpoint)
 						p.activateOptions(connectorConfigField{})
 					}
 					continue
 				}
 				if p.form != nil && (p.optionLevel != "scope" || p.optionField != p.form.primary) {
-					if ui.Button(optionKey("option", choice.Value), choice.Label).Disabled(p.busy).Clicked() {
+					if components.Action(optionKey("option", choice.Value), choice.Label).Disabled(p.busy).Clicked() {
 						p.chooseDraftOption(choice.Value)
 						m.loadConnectorChoices(p, "")
 					}
@@ -718,7 +718,7 @@ func (m *mockup) connectorScopeForm(c *ui.Context, p *connectorLoginPanel, heigh
 					}
 				}
 			}
-			if p.next != "" && ui.Button(optionKey("pagination", ""), tr("加载更多")).Disabled(p.busy || p.saving || p.finished()).Clicked() {
+			if p.next != "" && components.Action(optionKey("pagination", ""), tr("加载更多")).Disabled(p.busy || p.saving || p.finished()).Clicked() {
 				m.loadConnectorChoices(p, p.next)
 			}
 		})
@@ -787,7 +787,7 @@ func connectorProblem(value string) string {
 }
 
 func openURLButton(c *ui.Context, label, raw string) {
-	if raw != "" && ui.Button(c, label).Clicked() {
+	if raw != "" && components.Action(c, label).Clicked() {
 		c.OpenURL(raw)
 	}
 }
@@ -831,7 +831,7 @@ func (m *mockup) managedConnections(c *ui.Context) {
 					}
 					m.expandedConnectors[p.ID] = !expanded
 				}
-				if ui.Button(c.Key("all"), tr("同步全部")).Disabled(disabled || p.AuthState != "authorized").Clicked() {
+				if components.Action(c.Key("all"), tr("同步全部")).Disabled(disabled || p.AuthState != "authorized").Clicked() {
 					connectorUIRequest[connectorItems[common.WorkbenchConnectorScopeResult]](m, "workbench.connector.connection.sync", map[string]string{"id": p.ID}, func(value connectorItems[common.WorkbenchConnectorScopeResult], err error) {
 						m.connectorProblem = ""
 						if err != nil {
@@ -846,10 +846,10 @@ func (m *mockup) managedConnections(c *ui.Context) {
 						m.refreshLive()
 					})
 				}
-				if ui.Button(c.Key("relogin"), tr("重新登录原账号")).Disabled(disabled).Clicked() {
+				if components.Action(c.Key("relogin"), tr("重新登录原账号")).Disabled(disabled).Clicked() {
 					m.openConnectorLogin(p.ConnectorID, p.ID)
 				}
-				logs := ui.Button(c.Key("logs"), tr("同步日志"))
+				logs := components.Action(c.Key("logs"), tr("同步日志"))
 				if m.syncLogRestoreFocus == p.ID {
 					logs.Focus()
 					m.syncLogRestoreFocus = ""
@@ -931,7 +931,7 @@ func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorCon
 			}
 			connectionStatusRow(c.Key("metadata"), state, last)
 			ui.Row(c.Key("scope-actions")).FillWidth().Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
-				tasks := ui.Button(c.Key("tasks"), tr("查看任务")).Label(tr("查看任务") + " · " + scope.Label)
+				tasks := components.Action(c.Key("tasks"), tr("查看任务")).Label(tr("查看任务") + " · " + scope.Label)
 				if m.connectorScopeFocus == scope.ScopeID {
 					tasks.Focus()
 					m.connectorScopeFocus = ""
@@ -952,7 +952,7 @@ func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorCon
 						m.toggleConnectorScopeWrite(conn, write)
 					}
 				}
-				if ui.Button(c.Key("mapping"), tr("字段映射")).Label(tr("字段映射") + " · " + scope.Label).
+				if components.Action(c.Key("mapping"), tr("字段映射")).Label(tr("字段映射") + " · " + scope.Label).
 					Disabled(disabled || scope.AccessState != "available").Clicked() {
 					m.openConnectorMapping(scope.ScopeID, "")
 				}

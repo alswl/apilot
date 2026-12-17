@@ -107,7 +107,7 @@ func (m *mockup) connectorJSONFields(c *ui.Context, p *connectorLoginPanel) {
 			if title == "" {
 				title = field
 			}
-			if ui.Button(c.Key([3]string{config.level, "option", field}), tr("查找选项")+" · "+title).Disabled(p.saving || !p.canSave()).Clicked() {
+			if components.Action(c.Key([3]string{config.level, "option", field}), tr("查找选项")+" · "+title).Disabled(p.saving || !p.canSave()).Clicked() {
 				p.activateOptions(connectorConfigField{key: field, level: config.level})
 				m.loadConnectorChoices(p, "")
 			}

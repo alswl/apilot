@@ -22,6 +22,9 @@ class ClassificationTest(unittest.TestCase):
         self.assertTrue(module.requires_pi_smoke(['packaging/darwin/pi_runtime.py'], 'pull_request', True))
         self.assertTrue(module.requires_pi_smoke(['packaging/darwin/pi/NOTICE.txt'], 'pull_request', True))
         self.assertTrue(module.requires_pi_smoke([], 'pull_request', False))
+        self.assertTrue(module.requires_pi_smoke(['packaging/mygo/go126.patch'], 'pull_request', True))
+        self.assertTrue(module.requires_pi_smoke(['hack/project.mk'], 'pull_request', True))
+        self.assertFalse(module.requires_pi_smoke(['docs/workbench.md'], 'pull_request', True))
         self.assertFalse(module.requires_pi_smoke(['core/pkg/integrations/workbench_pi.go'], 'pull_request', True))
         self.assertFalse(module.requires_pi_smoke(['packaging/darwin/pi_runtime.py'], 'push', True))
 
