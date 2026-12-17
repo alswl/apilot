@@ -1,13 +1,35 @@
 package workbench
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/alswl/apilot/connectors/protocol"
 	"github.com/alswl/apilot/core/pkg/common"
+	"github.com/alswl/apilot/core/pkg/services"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestHostedTaskDetailRendersSourceAndExcerptTogether(t *testing.T) {
+	m := newFramework()
+	m.hosted = true
+	m.live = services.NewRemote(filepath.Join(t.TempDir(), "no-service", "apilot.sock"))
+	m.connectionsData = []connection{{ID: "local", Name: "Fixture source", SourceKind: common.WorkbenchLocal}}
+	m.objects = []sourceObject{{
+		ID: "task", ConnectionID: "local", Kind: common.WorkbenchLocal, Title: "Fixture task",
+		State: "open", TargetVersion: "fixture",
+		NativeFields: map[string]string{"excerpt": "Fixture source excerpt"},
+	}}
+	m.openTask(0)
+
+	view := ui.NewTester(m.layoutTaskDetail, 680, 580)
+	for _, text := range []string{"Fixture source", "Fixture source excerpt"} {
+		if !view.HasText(text) {
+			t.Errorf("hosted Links tab did not render %q", text)
+		}
+	}
+}
 
 func TestTaskSourceInformationKeepsBodyInBothViews(t *testing.T) {
 	old := englishUI.Swap(true)

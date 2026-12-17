@@ -214,7 +214,7 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 	switch detail.tab {
 	case taskLinksTab:
 		if excerpt := object.NativeFields["excerpt"]; excerpt != "" {
-			components.ContentSection(c.Key("source"), tr("来源摘录"), func() {
+			components.ContentSection(c.Key("source-excerpt"), tr("来源摘录"), func() {
 				components.Muted(c, m.sourceText(object.Locator))
 				components.Body(c, tr(excerpt))
 			})
