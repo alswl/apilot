@@ -654,6 +654,66 @@ func TestHostedListFailedCountRearmsOnNavigation(t *testing.T) {
 	}
 }
 
+func TestHostedListRecoveryReturnsFocusToSearch(t *testing.T) {
+	oldLanguage := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(oldLanguage) })
+	const wireMessage = "Start the Apilot local server and retry"
+	for _, locale := range []struct {
+		name, diagnostic string
+		english          bool
+		width, height    int
+	}{
+		{"zh-Hans", "请启动 Apilot 本地服务后重试。", false, 1190, 730},
+		{"en", wireMessage, true, 680, 580},
+	} {
+		t.Run(locale.name, func(t *testing.T) {
+			englishUI.Store(locale.english)
+			m := hostedTaskListFixture(t)
+			m.taskPageSizeOverride = 1
+			q := &m.taskList
+			q.text = "rollout"
+			m.updateTaskListInput(m.taskListInput())
+			q.err = common.Err("APP_NOT_RUNNING", wireMessage)
+			p := ui.NewTester(m.view, locale.width, locale.height)
+			if !p.HasText(locale.diagnostic) || (!locale.english && p.HasText(wireMessage)) {
+				t.Errorf("wrong stopped-service diagnostic: %v", p.Texts())
+			}
+			if got := taskListDiagnostic(common.Err("IPC_UNAVAILABLE", wireMessage)); got != wireMessage {
+				t.Errorf("unrelated error was remapped to %q", got)
+			}
+			search := tr("搜索任务")
+			assertPending := func(query string) {
+				t.Helper()
+				p.Frame()
+				if q.err != nil || q.input.ListQuery != query || !p.HasText(tr("正在读取任务…")) || !p.Focused(search) {
+					t.Errorf("recovery must load %q with search focused, query=%q err=%v focused=%t", query, q.input.ListQuery, q.err, p.Focused(search))
+				}
+			}
+			confirmResult := func() {
+				t.Helper()
+				q.result = &common.WorkbenchTaskQueryResult{Revision: 9, QueryTotal: 1, Items: []common.WorkbenchQueryItem{{Task: m.objects[1]}}}
+				q.resultPage = q.page
+				m.finishTaskListSelection(false)
+				p.Frame()
+				if !p.HasText("Alpha rollout") || !p.Focused(search) {
+					t.Errorf("recovered row visible=%t search focused=%t", p.HasText("Alpha rollout"), p.Focused(search))
+				}
+			}
+			click(t, p, tr("重试"))
+			assertPending("rollout")
+			confirmResult()
+
+			q.text = "no matches"
+			m.updateTaskListInput(m.taskListInput())
+			q.result = &common.WorkbenchTaskQueryResult{Revision: 9}
+			p.Frame()
+			click(t, p, tr("清除筛选"))
+			assertPending("")
+			confirmResult()
+		})
+	}
+}
+
 func TestHostedListEmptyResultsOnlyOfferEffectiveClear(t *testing.T) {
 	m := hostedTaskListFixture(t)
 	m.taskPageSizeOverride = 10

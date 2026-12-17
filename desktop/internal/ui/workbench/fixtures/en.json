@@ -606,6 +606,7 @@
   "暂无评论": "No comments",
   "暂无链接": "No links",
   "暂无需要处理的新变化": "Nothing new needs your attention",
+  "请启动 Apilot 本地服务后重试。": "Start the Apilot local server and retry",
   "暂时无法确认任务列表，请检查连接。": "Can't confirm the task list. Check your connections.",
   "暂时无法确认操作结果": "Unable to confirm the operation yet",
   "更新工单里的退款进度与客服说明。": "Update refund progress and support notes in the issue.",

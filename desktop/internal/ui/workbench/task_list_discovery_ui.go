@@ -253,6 +253,7 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: taskListDiagnostic(q.err), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && components.Action(c.Key("retry"), tr("重试")).Clicked() {
 					q.reset()
+					m.keyboard.focusSearch = true
 					c.Invalidate()
 				}
 			case result == nil:
@@ -263,6 +264,8 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 				components.Muted(c.Key("empty"), tr("没有符合条件的任务"))
 				if (q.hasFacets() || q.state != "") && components.Action(c.Key("recover"), tr("清除筛选")).Clicked() {
 					q.clearFilters()
+					m.keyboard.focusSearch = true
+					c.Invalidate()
 				}
 			default:
 				if m.layout.listWidth >= 480 {
@@ -278,6 +281,9 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 
 func taskListDiagnostic(err error) string {
 	problem := common.ProtocolError(err)
+	if problem.Code == "APP_NOT_RUNNING" {
+		return tr("请启动 Apilot 本地服务后重试。")
+	}
 	if problem.Code != "INVALID_ARGUMENT" {
 		return err.Error()
 	}
