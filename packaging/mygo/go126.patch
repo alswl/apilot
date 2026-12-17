@@ -1,0 +1,22 @@
+--- a/ui/inspector_gocode.go
++++ b/ui/inspector_gocode.go
+@@ -61,7 +61,7 @@
+ // nil for one that has none.
+ func goCalls(name, value string) []string {
+ 	// The parsers read the value, on an element of its own.
+-	e := &node{shrink: 1}
++	e := &node{layoutStyle: layoutStyle{shrink: 1}}
+ 	if !setStyle(e, name, value) {
+ 		return nil
+ 	}
+--- a/ui/inspector_edit_test.go
++++ b/ui/inspector_edit_test.go
+@@ -296,7 +296,7 @@
+ func TestStyleKnownCoversOwnStyles(t *testing.T) {
+ 	// Every known property turns off without setStyle's help, and setStyle
+ 	// knows no others.
+-	e := &node{kind: kindBox, shrink: 1}
++	e := &node{layoutStyle: layoutStyle{kind: kindBox, shrink: 1}}
+ 	for _, name := range []string{"color", "padding", "box-shadow", "white-space"} {
+ 		if !styleKnown(name) {
+ 			t.Errorf("%s is not known", name)

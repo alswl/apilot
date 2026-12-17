@@ -1,6 +1,6 @@
 # macOS 工作台使用指南
 
-从仓库启动工作台，或给已安装的 Apilot 传入同样的参数。
+从仓库运行下面的命令前，先执行 `make prepare-mygo`，并在同一终端设置 `export GOTOOLCHAIN=local GOEXPERIMENT=jsonv2`。已安装的 Apilot 可直接传入同样的运行参数。
 
 ```sh
 go -C desktop run ./cmd/apilot-app --workbench

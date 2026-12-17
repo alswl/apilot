@@ -204,7 +204,8 @@ opens no window.
 candidate="$PWD/tmp/uc01-$(git rev-parse --short HEAD)"
 mkdir -p "$candidate"
 go -C core build -o "$candidate/apilot" ./cmd/apilot
-go -C desktop build -o "$candidate/apilot-app" ./cmd/apilot-app
+make prepare-mygo
+GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 go -C desktop build -o "$candidate/apilot-app" ./cmd/apilot-app
 go -C connectors/protocol build -o "$candidate/apilot-fixture" ./cmd/apilot-fixture
 go -C connectors/github-issues build -o "$candidate/apilot-github-issues" ./cmd/apilot-github-issues
 python3 scripts/verify-uc01-core.py "$candidate"
@@ -635,7 +636,7 @@ its generated `connector-publishers.json` for both GUI versions. Put the
 publisher file only in the disposable data directory for each run.
 
 ```sh
-export GOTOOLCHAIN=go1.27.3 GOPROXY=off
+export GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOPROXY=off
 candidate_dir="$(mktemp -d)"
 go -C core build -o "$candidate_dir/apilot" ./cmd/apilot
 bash scripts/build-scoped-connector-fixture.sh "$candidate_dir" 0.1.0 synthetic-scope-edit scope-edit-paged
@@ -684,7 +685,7 @@ for this fixture. Keep the previously pinned `scope-edit-paged` package
 for the paired native comparison.
 
 ```sh
-export GOTOOLCHAIN=go1.27.3 GOPROXY=off
+export GOTOOLCHAIN=local GOEXPERIMENT=jsonv2 GOPROXY=off
 review_fixture="$(mktemp -d)"
 bash scripts/build-scoped-connector-fixture.sh "$review_fixture" 0.1.0 synthetic-scope-edit scope-edit
 go -C core test ./pkg/server -run '^TestConnectorScopeEdit$' -count=1 -v

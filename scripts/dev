@@ -2,6 +2,7 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$root"
+export GOTOOLCHAIN=local GOEXPERIMENT=jsonv2
 usage() {
   printf '%s\n' 'Usage: scripts/dev {scene|test|watch|live|cli|reset} [name or arguments]' >&2
 }
@@ -11,6 +12,7 @@ case "${1:-}" in
       task-create-pending|workbench-events|workbench-delegation) ;;
       *) printf '%s\n' 'Available scenes: task-create-pending, workbench-events, workbench-delegation' >&2; exit 2 ;;
     esac
+    make prepare-mygo
     if [[ "$1" == scene ]]; then
       export APILOT_DEV_SCENARIO="$2"
       export CGO_ENABLED=1
@@ -32,6 +34,7 @@ case "${1:-}" in
     exec "$root/scripts/dev-watch" "$2"
     ;;
   live)
+    make prepare-mygo
     export APILOT_DATA_DIR="$("$root/scripts/dev-profile" path)"
     printf 'Worktree: %s\nData: %s\nCLI: scripts/dev cli -- <arguments>\n' "$root" "$APILOT_DATA_DIR"
     exec "$root/scripts/dev-profile" run go -C desktop run ./cmd/apilot-app --workbench

@@ -11,7 +11,7 @@ exports DMG, App ZIP, CLI archive, provenance and SHA256SUMS into `dist/`.
 `desktop/mygo.json` is the shared configuration. `make app` stages the CLI under
 `desktop/resources/darwin-GOARCH/bin/`, then explicitly selects that MyGo build target;
 resources from other targets are excluded. Current download packaging remains
-macOS arm64. Linux/Windows application builds are not yet supported.
+macOS arm64. Linux/Windows application builds are not yet supported. The packaging checks read macOS 12.0 deployment metadata and the Go 1.26.11 / jsonv2 / CGO settings from the App, CLI and GitHub Issues helper. The pinned Pi runtime has a separate macOS 13.0 minimum. Binary metadata verification does not substitute for native macOS 12 acceptance.
 
 ## Install and first launch
 
