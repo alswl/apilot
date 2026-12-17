@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -38,10 +39,13 @@ func RunWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	if err != nil {
 		return "", BYOKRuntimeUnavailable
 	}
-	return runWorkbenchPi(ctx, transport, target, credential, approved, executable)
+	return runWorkbenchPi(ctx, transport, target, credential, approved, executable, workbenchPiHostSupported())
 }
 
-func runWorkbenchPi(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, executable string) (string, error) {
+func runWorkbenchPi(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential string, approved WorkbenchBYOKRequest, executable string, hostSupported bool) (string, error) {
+	if !hostSupported {
+		return "", BYOKRuntimeUnavailable
+	}
 	dir, err := os.MkdirTemp("", "apilot-pi-")
 	if err != nil {
 		return "", BYOKRuntimeUnavailable
@@ -154,6 +158,18 @@ func runWorkbenchPi(ctx context.Context, transport http.RoundTripper, target Wor
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+// The bundled Pi 0.84.1 executable has a macOS 13.0 deployment target.
+func workbenchPiMacOSSupported(version string) bool {
+	parts := strings.Split(version, ".")
+	for _, part := range parts {
+		if part == "" || strings.Trim(part, "0123456789") != "" {
+			return false
+		}
+	}
+	n, err := strconv.Atoi(parts[0])
+	return err == nil && n >= 13
 }
 
 // Bundled hosts fail closed if their runtime is missing or resolves outside the

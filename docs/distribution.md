@@ -16,7 +16,18 @@ metadata cannot come from the enclosing checkout of a linked worktree.
 `desktop/mygo.json` is the shared configuration. `make app` stages the CLI under
 `desktop/resources/darwin-GOARCH/bin/`, then explicitly selects that MyGo build target;
 resources from other targets are excluded. Current download packaging remains
-macOS arm64. Linux/Windows application builds are not yet supported. The packaging checks read macOS 12.0 deployment metadata and the Go 1.26.11 / jsonv2 / CGO settings from the App, CLI and GitHub Issues helper. The pinned Pi runtime has a separate macOS 13.0 minimum. Binary metadata verification does not substitute for native macOS 12 acceptance.
+macOS arm64. Linux/Windows application builds are not yet supported. The
+packaging checks read macOS 12.0 deployment metadata and the Go 1.26.11 /
+jsonv2 / CGO settings from the App, CLI and GitHub Issues helper.
+
+The bundled Pi 0.84.1 runtime has a separate macOS 13.0 minimum. On macOS 12,
+Pi-backed provider connection checks and task inference return
+`runtime_unavailable`. The workbench, direct assistant chat and local
+clarification remain available. Packaging checks the pinned archive checksum,
+bundled binary integrity and signatures on every supported build host. Hosts
+below macOS 13 skip the dynamic Pi version probe after static verification, and
+macOS 13 or later requires that probe to pass. Native macOS 12 acceptance
+requires a separate run on that OS.
 
 ## Install and first launch
 

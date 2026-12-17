@@ -53,8 +53,9 @@ func (log *byokTestLog) String() string {
 }
 
 func TestWorkbenchBYOKUnixAPI(t *testing.T) {
-	if os.Getenv("APILOT_TEST_PI") != "1" {
-		t.Skip("set APILOT_TEST_PI=1 to verify the pinned host Pi with a local TLS fixture")
+	mode := os.Getenv("APILOT_TEST_PI")
+	if mode != "1" && mode != "unavailable" {
+		t.Skip("set APILOT_TEST_PI=1 for pinned Pi or unavailable for a host that cannot run Pi")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
@@ -94,6 +95,7 @@ func TestWorkbenchBYOKUnixAPI(t *testing.T) {
 	markers := []string{rejectedKey, validKey, privateResponse, privateTitle, "blocking-token", "redirect-token",
 		invalidOutputKey, customKey, customRejected, customRedirect, normalReply, emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey, conflictingKey}
 	observed := make(chan string, 8)
+	var providerRequests atomic.Int32
 	type providerRequest struct {
 		Model               string                              `json:"model"`
 		Messages            []integrations.WorkbenchBYOKMessage `json:"messages"`
@@ -207,6 +209,7 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 		t.Fatal(err)
 	}
 	transport := byokTestTransport(func(req *http.Request) (*http.Response, error) {
+		providerRequests.Add(1)
 		if req.URL.Scheme != "https" ||
 			!(req.URL.Host == "api.deepseek.com" && req.URL.Path == "/chat/completions" ||
 				req.URL.Host == customHost && req.URL.Path == customPath) {
@@ -321,64 +324,6 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 			t.Fatal("no Provider request observed")
 		}
 	}
-	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://account@api.deepseek.com", "model": "deepseek-flash", "credential": rejectedKey}, 400, nil)
-	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://api.deepseek.com", "model": "deepseek-flash", "credential": strings.Repeat(rejectedKey, 80)}, 422, nil)
-	request(http.MethodPost, workbenchBYOKRunsPath, common.WorkbenchBYOKRunInput{Purpose: "connection_check"}, 403, nil)
-	configure(rejectedKey)
-	probe := common.WorkbenchBYOKRunInput{Purpose: "connection_check", AllowEgress: true}
-	finish(start(probe), "failed", "credential_invalid")
-	waitOutbound(probePrompt)
-	var status common.WorkbenchBYOKStatus
-	request(http.MethodGet, workbenchBYOKConfigPath, nil, 200, &status)
-	if status.State != "credential_invalid" {
-		t.Fatal("invalid credential was not exposed as a repairable status")
-	}
-
-	configure(validKey)
-	eventReq, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://apilot"+workbenchPath+"/events", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	events, err := client.Do(eventReq)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer events.Body.Close()
-	scan := bufio.NewScanner(events.Body)
-	if !scan.Scan() || !strings.Contains(scan.Text(), `"type":"snapshot"`) {
-		t.Fatal("missing initial status event")
-	}
-	run := start(probe)
-	for scan.Scan() {
-		if strings.Contains(scan.Text(), `"type":"changed"`) {
-			break
-		}
-	}
-	if scan.Err() != nil || !strings.Contains(scan.Text(), `"type":"changed"`) {
-		t.Fatal("missing status change event")
-	}
-	finish(run, "succeeded", "connection_verified")
-	waitOutbound(probePrompt)
-
-	for _, key := range []string{emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey} {
-		configure(key)
-		finish(start(probe), "failed", "invalid_response")
-		waitOutbound(probePrompt)
-	}
-	t.Log("connection check accepted an arbitrary completed reply; rejected empty, error, incomplete and token-limited streams")
-	configure("redirect-token")
-	finish(start(probe), "failed", "provider_rejected")
-	waitOutbound(probePrompt)
-	configure("blocking-token")
-	run = start(probe)
-	waitOutbound(probePrompt)
-	request(http.MethodDelete, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, nil)
-	finish(run, "cancelled", "cancelled")
-	run = start(probe)
-	waitOutbound(probePrompt)
-	finish(run, "timed_out", "timed_out")
-
-	configure(validKey)
 	vault := filepath.Join(dir, "vault")
 	if err := os.Mkdir(vault, 0700); err != nil {
 		t.Fatal(err)
@@ -455,6 +400,91 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	taskState := common.WorkbenchBYOKRunInput{Purpose: "task_state", AllowEgress: true, DelegationID: delegation, ObjectID: "outside-delegation", DesiredState: "done"}
 	request(http.MethodPost, workbenchBYOKRunsPath, taskState, 403, nil)
 	taskState.ObjectID = object
+	if mode == "unavailable" {
+		configure(validKey)
+		denied := []common.WorkbenchBYOKRunInput{
+			{Purpose: "connection_check", AllowEgress: true},
+			taskState,
+			{Purpose: "short_intent", AllowEgress: true, DelegationID: delegation, ObjectID: object, Intent: completeIntent},
+		}
+		for _, input := range denied {
+			unapproved := input
+			unapproved.AllowEgress = false
+			request(http.MethodPost, workbenchBYOKRunsPath, unapproved, 403, nil)
+			if run := finish(start(input), "failed", "runtime_unavailable"); run.ProposalID != "" {
+				t.Fatal("unavailable Pi created a proposal")
+			}
+		}
+		var clarification common.WorkbenchBYOKRun
+		request(http.MethodPost, workbenchBYOKRunsPath, common.WorkbenchBYOKRunInput{
+			Purpose: "short_intent", AllowEgress: true, DelegationID: delegation, Intent: completeIntent,
+		}, 200, &clarification)
+		if clarification.Status != "needs_input" || clarification.Question == nil {
+			t.Fatalf("local clarification did not complete: %+v", clarification)
+		}
+		if providerRequests.Load() != 0 || sourceWrites.Load() != 0 {
+			t.Fatal("unavailable Pi sent a provider request or changed the task source")
+		}
+		t.Log("connection check, task state and inferred short intent returned runtime_unavailable; local clarification remained available")
+		return
+	}
+	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://account@api.deepseek.com", "model": "deepseek-flash", "credential": rejectedKey}, 400, nil)
+	request(http.MethodPut, workbenchBYOKConfigPath, map[string]any{"endpoint": "https://api.deepseek.com", "model": "deepseek-flash", "credential": strings.Repeat(rejectedKey, 80)}, 422, nil)
+	request(http.MethodPost, workbenchBYOKRunsPath, common.WorkbenchBYOKRunInput{Purpose: "connection_check"}, 403, nil)
+	configure(rejectedKey)
+	probe := common.WorkbenchBYOKRunInput{Purpose: "connection_check", AllowEgress: true}
+	finish(start(probe), "failed", "credential_invalid")
+	waitOutbound(probePrompt)
+	var status common.WorkbenchBYOKStatus
+	request(http.MethodGet, workbenchBYOKConfigPath, nil, 200, &status)
+	if status.State != "credential_invalid" {
+		t.Fatal("invalid credential was not exposed as a repairable status")
+	}
+
+	configure(validKey)
+	eventReq, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://apilot"+workbenchPath+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := client.Do(eventReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer events.Body.Close()
+	scan := bufio.NewScanner(events.Body)
+	if !scan.Scan() || !strings.Contains(scan.Text(), `"type":"snapshot"`) {
+		t.Fatal("missing initial status event")
+	}
+	run := start(probe)
+	for scan.Scan() {
+		if strings.Contains(scan.Text(), `"type":"changed"`) {
+			break
+		}
+	}
+	if scan.Err() != nil || !strings.Contains(scan.Text(), `"type":"changed"`) {
+		t.Fatal("missing status change event")
+	}
+	finish(run, "succeeded", "connection_verified")
+	waitOutbound(probePrompt)
+
+	for _, key := range []string{emptyStreamKey, errorFrameKey, missingDoneKey, lengthStopKey} {
+		configure(key)
+		finish(start(probe), "failed", "invalid_response")
+		waitOutbound(probePrompt)
+	}
+	t.Log("connection check accepted an arbitrary completed reply; rejected empty, error, incomplete and token-limited streams")
+	configure("redirect-token")
+	finish(start(probe), "failed", "provider_rejected")
+	waitOutbound(probePrompt)
+	configure("blocking-token")
+	run = start(probe)
+	waitOutbound(probePrompt)
+	request(http.MethodDelete, workbenchBYOKRunsPath+"/"+run.ID, nil, 200, nil)
+	finish(run, "cancelled", "cancelled")
+	run = start(probe)
+	waitOutbound(probePrompt)
+	finish(run, "timed_out", "timed_out")
+
 	configure(invalidOutputKey)
 	invalid := finish(start(taskState), "failed", "invalid_response")
 	waitOutbound("Current state: open. Requested state: done.")
