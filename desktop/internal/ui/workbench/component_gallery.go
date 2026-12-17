@@ -38,7 +38,7 @@ func (g *componentGallery) show() {
 func (g *componentGallery) view(c *ui.Context) {
 	components.ApplyTheme(c)
 	components.WindowBody(c).Children(func() {
-		components.SegmentedChoice(c.Key("sections"), tr("组件分类"), []string{tr("控件与状态"), tr("表格"), tr("任务详情"), tr("对话"), "组合示例"}, &g.tab)
+		components.SegmentedChoice(c.Key("sections"), tr("组件分类"), []string{tr("控件与状态"), tr("表格"), tr("任务详情"), tr("对话"), tr("组合示例")}, &g.tab)
 		ui.Divider(c)
 		switch g.tab {
 		case 0:
@@ -56,31 +56,31 @@ func (g *componentGallery) view(c *ui.Context) {
 }
 
 func (g *componentGallery) controls(c *ui.Context) {
-	components.Group(c.Key("decisions"), "按钮 · 操作层级", func() {
+	components.Group(c.Key("decisions"), tr("按钮 · 操作层级"), func() {
 		for i, name := range []string{"编辑字段", "解除连接", "不可用"} {
 			ui.Row(c.Key(name)).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				components.Body(c.Key("label"), name)
+				components.Body(c.Key("label"), tr(name))
 				ui.Row(c.Key("space")).Grow(1)
 				if i == 1 {
-					if components.Action(c.Key("keep"), "保留连接").Clicked() {
+					if components.Action(c.Key("keep"), tr("保留连接")).Clicked() {
 						g.feedback = "保留连接"
 					}
-					if components.Destructive(c.Key("remove"), "确认解除连接").Clicked() {
+					if components.Destructive(c.Key("remove"), tr("确认解除连接")).Clicked() {
 						g.feedback = "确认解除连接"
 					}
 				} else {
-					if components.Action(c.Key("cancel"), "取消").Disabled(i == 2).Clicked() {
+					if components.Action(c.Key("cancel"), tr("取消")).Disabled(i == 2).Clicked() {
 						g.feedback = "取消"
 					}
-					if components.Confirm(c.Key("save"), "保存").Disabled(i == 2).Clicked() {
+					if components.Confirm(c.Key("save"), tr("保存")).Disabled(i == 2).Clicked() {
 						g.feedback = "保存"
 					}
 				}
 			})
 		}
-		hint := "仅演示按钮反馈，操作不会写入数据"
+		hint := tr("仅演示按钮反馈，操作不会写入数据")
 		if g.feedback != "" {
-			hint = "模拟操作 · " + g.feedback
+			hint = fmt.Sprintf(tr("模拟操作 · %s"), tr(g.feedback))
 		}
 		components.Muted(c.Key("hint"), hint)
 	})
@@ -203,8 +203,8 @@ func (g *componentGallery) catalog(c *ui.Context) {
 		g.pick(0)
 	}
 	ui.Row(c.Key("tools")).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
-		components.Search(c.Key("search"), &g.query, "搜索组件", "名称、分类或文件").Grow(1)
-		components.SegmentedChoice(c.Key("filter"), "按标记筛选", []string{"全部", "仅未看", "仅需改"}, &g.filter)
+		components.Search(c.Key("search"), &g.query, tr("搜索组件"), tr("名称、分类或文件")).Grow(1)
+		components.SegmentedChoice(c.Key("filter"), tr("按标记筛选"), []string{tr("全部"), tr("仅未看"), tr("仅需改")}, &g.filter)
 		count, fix := 0, 0
 		for _, state := range g.marks {
 			if state > 0 {
@@ -214,7 +214,7 @@ func (g *componentGallery) catalog(c *ui.Context) {
 				fix++
 			}
 		}
-		components.Muted(c.Key("progress"), fmt.Sprintf("已看 %d / %d   需改 %d", count, len(catalogItems), fix))
+		components.Muted(c.Key("progress"), fmt.Sprintf(tr("已看 %d / %d   需改 %d"), count, len(catalogItems), fix))
 	})
 	var ids []int
 	pos := -1
@@ -231,8 +231,8 @@ func (g *componentGallery) catalog(c *ui.Context) {
 		ids = append(ids, i)
 	}
 	if len(ids) == 0 {
-		components.Muted(c.Key("empty"), "没有匹配的组件")
-		if components.Action(c.Key("all"), "查看全部").AlignSelf(ui.Start).Clicked() {
+		components.Muted(c.Key("empty"), tr("没有匹配的组件"))
+		if components.Action(c.Key("all"), tr("查看全部")).AlignSelf(ui.Start).Clicked() {
 			g.filter = 0
 			g.query = ""
 			c.Invalidate()
@@ -279,12 +279,12 @@ func (g *componentGallery) catalog(c *ui.Context) {
 			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				components.Title(c.Key("name"), item.name).Grow(1)
 				components.Muted(c.Key("position"), fmt.Sprintf("%d / %d", pos+1, len(ids)))
-				if components.IconButton(c.Key("prev"), "chevron.left", "上一项", pos == 0).Clicked() && pos > 0 {
+				if components.IconButton(c.Key("prev"), "chevron.left", tr("上一项"), pos == 0).Clicked() && pos > 0 {
 					g.pick(ids[pos-1])
 					c.Invalidate()
 					return
 				}
-				if components.IconButton(c.Key("next"), "chevron.right", "下一项", pos+1 == len(ids)).Clicked() && pos+1 < len(ids) {
+				if components.IconButton(c.Key("next"), "chevron.right", tr("下一项"), pos+1 == len(ids)).Clicked() && pos+1 < len(ids) {
 					g.pick(ids[pos+1])
 					c.Invalidate()
 					return
@@ -316,12 +316,12 @@ func (g *componentGallery) catalog(c *ui.Context) {
 			ui.Divider(c)
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				mark := g.marks[g.current]
-				if components.SegmentedChoice(c.Key("mark"), "盘点标记", []string{"未看", "已看", "需改"}, &mark) {
+				if components.SegmentedChoice(c.Key("mark"), tr("盘点标记"), []string{tr("未看"), tr("已看"), tr("需改")}, &mark) {
 					g.marks[g.current] = mark
 					c.Invalidate()
 				}
 				ui.Spacer(c).Grow(1)
-				if components.Action(c.Key("reset"), "重置示例").Clicked() {
+				if components.Action(c.Key("reset"), tr("重置示例")).Clicked() {
 					g.pick(g.current)
 					c.Invalidate()
 				}

@@ -209,7 +209,14 @@ func (m *mockup) syncOverview(c *ui.Context) {
 		rate = fmt.Sprintf("%.1f%%", 100*float64(sum.succeeded)/float64(sum.succeeded+sum.failed))
 	}
 	_, height := c.Size()
-	ui.Column(c.Key("overview")).FillWidth().Height(min(float32(342), height-288)).Shrink(0).Children(func() {
+	recordsReserve := float32(288)
+	if w < 720 && !m.layout.sidebarHidden {
+		// The heatmap heading wraps beside its metric choices in the narrow pane.
+		// Give that extra line room before allocating the remaining height to records.
+		recordsReserve -= 28
+	}
+	overviewHeight := min(float32(342), height-recordsReserve)
+	ui.Column(c.Key("overview")).FillWidth().Height(overviewHeight).Shrink(0).Children(func() {
 		components.ScrollPane(c.Key(s.kind), &v.overview, 6, func() {
 			ui.Row(c.Key("summary")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				if s.kind != "" {
