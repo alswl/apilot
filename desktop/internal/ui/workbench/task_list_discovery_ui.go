@@ -26,7 +26,7 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 		ui.Row(c.Key("search-row")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			diagnostic := ""
 			if q.err != nil && common.ProtocolError(q.err).Code == "INVALID_ARGUMENT" {
-				diagnostic = q.err.Error()
+				diagnostic = taskListDiagnostic(q.err)
 			}
 			input := ui.TextInput(c.Key("search"), &q.text).Label(tr("搜索任务")).Placeholder(tr("搜索任务")).Description(diagnostic).Grow(1).MinWidth(60)
 			if m.keyboard.focusSearch {
@@ -150,6 +150,10 @@ func (m *mockup) taskListAssigneeOptions() []string {
 }
 
 func (m *mockup) taskListSortMenu(c *ui.Context) {
+	columns := m.taskListOverflowSortColumns()
+	if len(columns) == 0 {
+		return
+	}
 	sort := m.nativeTaskListSort()
 	result := m.taskListResult()
 	label := taskSortLabel(sort)
@@ -158,10 +162,7 @@ func (m *mockup) taskListSortMenu(c *ui.Context) {
 		label = m.taskListSortLabel(result)
 	}
 	components.IconButton(c, "ellipsis.circle", tr("其他排序字段"), overridden).Tooltip(label).Menu(func(menu *ui.Menu) {
-		for _, column := range taskColumns {
-			if !column.Sortable || !m.taskColumnAvailable(column.ID) || taskListSortFields[column.ID] == "" {
-				continue
-			}
+		for _, column := range columns {
 			for _, descending := range []bool{false, true} {
 				order := ui.SortOrder{Column: column.ID, Descending: descending}
 				if menu.Item(taskSortLabel(order)).Checked(sort == order).Disabled(overridden).Chosen() {
@@ -170,6 +171,24 @@ func (m *mockup) taskListSortMenu(c *ui.Context) {
 			}
 		}
 	})
+}
+
+func (m *mockup) taskListOverflowSortColumns() []ui.TableColumn {
+	var headers []issueField
+	if m.layout.listWidth >= 480 {
+		headers = m.issueFields()
+	}
+	var columns []ui.TableColumn
+	for _, column := range taskColumns {
+		if !column.Sortable || !m.taskColumnAvailable(column.ID) || taskListSortFields[column.ID] == "" {
+			continue
+		}
+		if slices.ContainsFunc(headers, func(field issueField) bool { return taskColumns[field.index].ID == column.ID }) {
+			continue
+		}
+		columns = append(columns, column)
+	}
+	return columns
 }
 
 func (m *mockup) taskListScopeLabel(selected connection) string {
@@ -231,7 +250,7 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 			case m.liveError || m.liveDisconnected:
 				return
 			case q.err != nil:
-				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: q.err.Error(), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
+				components.StatusLabel(c.Key("diagnostic"), components.Status{Text: taskListDiagnostic(q.err), Icon: "exclamationmark.circle", Color: c.Theme().Warning})
 				if common.ProtocolError(q.err).Code != "INVALID_ARGUMENT" && components.Action(c.Key("retry"), tr("重试")).Clicked() {
 					q.reset()
 					c.Invalidate()
@@ -255,6 +274,33 @@ func (m *mockup) layoutTaskListDiscovery(c *ui.Context) {
 		})
 	})
 	m.taskListFooter(c.Key("footer"))
+}
+
+func taskListDiagnostic(err error) string {
+	problem := common.ProtocolError(err)
+	if problem.Code != "INVALID_ARGUMENT" {
+		return err.Error()
+	}
+	line, lineErr := strconv.Atoi(fmt.Sprint(problem.Details["line"]))
+	column, columnErr := strconv.Atoi(fmt.Sprint(problem.Details["column"]))
+	if lineErr != nil || columnErr != nil || line < 1 || column < 1 {
+		return err.Error()
+	}
+	message, ok := strings.CutSuffix(problem.Message, fmt.Sprintf(" at line %d, column %d", line, column))
+	if !ok {
+		return err.Error()
+	}
+	switch message {
+	case "Expected a predicate":
+		message = tr("需要一个查询条件")
+	case "Expected closing parenthesis":
+		message = tr("缺少右括号")
+	case "Expected a predicate after AND":
+		message = tr("AND 后需要一个查询条件")
+	default:
+		return err.Error()
+	}
+	return fmt.Sprintf(tr("%s（第 %d 行，第 %d 列）"), message, line, column)
 }
 
 func (m *mockup) taskListConnectionNotice() string {

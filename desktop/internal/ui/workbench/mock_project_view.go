@@ -44,9 +44,6 @@ func (m *mockup) usesProjectView() bool {
 
 func (m *mockup) projectViewControls(c *ui.Context) {
 	ui.Row(c.Key("tabs")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-		if m.layout.sidebarHidden {
-			m.taskPanelSelector(c.Key("task-panel"))
-		}
 		ui.Column(c.Key("view-list")).Grow(1).MinWidth(0).Children(func() {
 			m.taskViewStrip(c.Key("views"))
 		})

@@ -1,4 +1,8 @@
 {
+  "需要一个查询条件": "Expected a predicate",
+  "缺少右括号": "Expected closing parenthesis",
+  "AND 后需要一个查询条件": "Expected a predicate after AND",
+  "%s（第 %d 行，第 %d 列）": "%s at line %d, column %d",
   "工作台": "Workbench",
   "此会话已不可用。": "This conversation is no longer available.",
   "会话或提供商状态已变化，请刷新后重试。": "The conversation or provider changed. Refresh and retry.",

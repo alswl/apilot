@@ -177,6 +177,15 @@ func readTaskListPage(ctx context.Context, remote taskQueryRunner, input common.
 
 func (m *mockup) updateTaskListInput(input common.WorkbenchTaskQuery) {
 	q := &m.taskList
+	if m.taskPageSizeOverride == 0 && (q.cancel != nil || q.err != nil) {
+		// Measuring the viewport can change the automatic limit while a query
+		// is in flight or after its diagnostic has changed the search row.
+		atCurrentLimit := input
+		atCurrentLimit.Limit = q.input.Limit
+		if reflect.DeepEqual(q.input, atCurrentLimit) {
+			return
+		}
+	}
 	if reflect.DeepEqual(q.input, input) {
 		return
 	}
@@ -190,11 +199,8 @@ func (m *mockup) updateTaskListInput(input common.WorkbenchTaskQuery) {
 
 func (m *mockup) fitTaskListPage(size int) {
 	q := &m.taskList
-	if size == q.autoLimit {
-		return
-	}
 	q.autoLimit = size
-	if q.input.Limit == 0 || q.input.Limit == size {
+	if q.input.Limit == 0 || q.input.Limit == size || q.cancel != nil || q.err != nil {
 		return
 	}
 	input := m.taskListInput()
@@ -203,7 +209,6 @@ func (m *mockup) fitTaskListPage(size int) {
 		return
 	}
 	if q.result == nil && q.page == 0 {
-		q.stop()
 		q.input.Limit = size
 		return
 	}
