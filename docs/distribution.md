@@ -7,6 +7,11 @@ Use this local build for development verification. Ad-hoc signing requires no
 Apple signing credentials.
 `packaging/darwin/package-downloads.sh` verifies signatures and the image checksum, then
 exports DMG, App ZIP, CLI archive, provenance and SHA256SUMS into `dist/`.
+It requires a clean checkout and checks the Go VCS revision and clean-build
+flag in the App, bundled CLI, GitHub Issues helper and standalone CLI before
+and after archiving. Development packages use `packaging/darwin/build-dev.sh`,
+which builds the fixed commit in an independent local checkout so Go's VCS
+metadata cannot come from the enclosing checkout of a linked worktree.
 
 `desktop/mygo.json` is the shared configuration. `make app` stages the CLI under
 `desktop/resources/darwin-GOARCH/bin/`, then explicitly selects that MyGo build target;

@@ -64,6 +64,7 @@ race: prepare-mygo ## Run the complete suite once, with Go scheduling packages c
 	go -C desktop test -race -vet=off $(TEST_FLAGS) ./...
 
 ##@ Build (macOS + Xcode Command Line Tools)
+version_ldflags = $(if $(APILOT_BUILD_VERSION),-X github.com/alswl/apilot/core/pkg/common.Version=$(APILOT_BUILD_VERSION))
 ifeq ($(shell uname -s),Darwin)
 darwin_target_flags = -O2 -g -mmacosx-version-min=12.0 $(if $(SDKROOT),-isysroot "$(SDKROOT)")
 app build cli: export MACOSX_DEPLOYMENT_TARGET := 12.0
@@ -73,12 +74,12 @@ app build cli: export CGO_LDFLAGS := $(darwin_target_flags)
 endif
 build: prepare-mygo check-version ## Build both binaries with the shared toolkit
 	mkdir -p bin
-	go -C core build -o ../bin/apilot ./cmd/apilot
-	go -C desktop build -o ../bin/apilot-app ./cmd/apilot-app
+	go -C core build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot ./cmd/apilot
+	go -C desktop build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot-app ./cmd/apilot-app
 	@for target in apilot apilot-app; do cp "bin/$$target" "bin/$$target-$(GOOS)-$(GOARCH)"; cp "bin/$$target" "bin/$$target-$(GOOS)-$(GOARCH)-$(VERSION)"; cp "bin/$$target" "bin/$$target-$(VERSION)"; done
 cli: check-version ## Build the standalone CLI with the shared toolkit
 	mkdir -p bin
-	go -C core build -o ../bin/apilot ./cmd/apilot
+	go -C core build $(if $(version_ldflags),-ldflags "$(version_ldflags)") -o ../bin/apilot ./cmd/apilot
 	@cp bin/apilot "bin/apilot-$(GOOS)-$(GOARCH)"; cp bin/apilot "bin/apilot-$(GOOS)-$(GOARCH)-$(VERSION)"; cp bin/apilot "bin/apilot-$(VERSION)"
 download: prepare-mygo ## Download Go dependencies
 	go -C core mod download
@@ -91,7 +92,7 @@ check-app-platform:
 app: prepare-mygo check-app-platform cli ## Build native macOS App and DMG
 	go -C connectors/github-issues build -tags= -o ../../bin/apilot-github-issues ./cmd/apilot-github-issues
 	python3 scripts/prepare-resources.py --os $(GOOS) --arch $(GOARCH)
-	cd desktop && go tool mygo build -platform $(GOOS)/$(GOARCH) -skip-dmg -skip-notarize $(filter-out -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS))
+	cd desktop && MYGO_LDFLAGS="$${MYGO_LDFLAGS:-} $(version_ldflags)" go tool mygo build -platform $(GOOS)/$(GOARCH) -skip-dmg -skip-notarize $(if $(APILOT_SIGNING_IDENTITY),-sign "$${APILOT_SIGNING_IDENTITY}") $(filter-out -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS))
 	python3 packaging/darwin/finalize-connectors.py build/$(GOOS)-$(GOARCH)/Apilot.app --arch $(GOARCH) $(addprefix -,$(filter -skip-dmg -skip-notarize,$(MYGO_BUILD_FLAGS)))
 	python3 scripts/verify-built-app.py --record
 icons: prepare-mygo ## Render committed brand masters

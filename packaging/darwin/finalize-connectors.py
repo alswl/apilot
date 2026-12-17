@@ -3,6 +3,9 @@
 import argparse
 import hashlib
 import json
+import os
+import plistlib
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -31,17 +34,32 @@ def main():
     app = args.app.resolve()
     config = json.loads((ROOT / 'desktop/mygo.json').read_text())
     mac = config.get('macos', {})
-    identity = mac.get('signingIdentity') or '-'
+    identity = os.environ.get('APILOT_SIGNING_IDENTITY') or mac.get('signingIdentity') or '-'
+    version = os.environ.get('APILOT_BUILD_VERSION') or config['version']
+    keychain = os.environ.get('APILOT_NOTARY_KEYCHAIN')
+    notarize = {'keychainProfile': 'apilot-notary', 'keychain': keychain} if keychain else mac.get('notarize')
     production = identity != '-'
     sign = ['codesign', '--force', '--sign', identity]
     sign += ['--options', 'runtime', '--timestamp'] if production else ['--timestamp=none']
 
     helpers = app / 'Contents/Helpers/connectors'
+    source = ROOT / 'packaging/darwin/connectors'
+    allowlist = json.loads((source / 'allowlist.json').read_text())
+    clean = ['--clean'] if production or os.environ.get('APILOT_BUILD_VERSION') else []
+    run('python3', ROOT / 'scripts/verify-build-revision.py', *clean,
+        app / 'Contents/MacOS/Apilot', app / 'Contents/Resources/bin/apilot',
+        *(ROOT / 'bin' / name for name in allowlist.values()))
+    if version != config['version'] or production:
+        numeric = re.split(r'[-+]', version, maxsplit=1)[0]
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', numeric):
+            parser.error(f'Expected a semantic version: {version}')
+        plist = app / 'Contents/Info.plist'
+        data = plistlib.loads(plist.read_bytes())
+        data.update(CFBundleVersion=numeric, CFBundleShortVersionString=numeric)
+        plist.write_bytes(plistlib.dumps(data))
     manifests = app / 'Contents/Resources/connectors'
     for directory in (helpers, manifests):
         directory.mkdir(parents=True, exist_ok=False)
-    source = ROOT / 'packaging/darwin/connectors'
-    allowlist = json.loads((source / 'allowlist.json').read_text())
     for connector_id, name in allowlist.items():
         binary = ROOT / 'bin' / name
         build_info = run('go', 'version', '-m', binary, capture_output=True, text=True).stdout
@@ -62,7 +80,7 @@ def main():
     if args.skip_dmg:
         return
 
-    dmg = app.parent / f"{config['slug']}-{config['version']}-{args.arch}.dmg"
+    dmg = app.parent / f"{config['slug']}-{version}-{args.arch}.dmg"
     with tempfile.TemporaryDirectory(prefix='apilot-dmg-') as temp:
         stage = Path(temp)
         run('ditto', app, stage / app.name)
@@ -71,7 +89,6 @@ def main():
             mac.get('dmgTitle', config['name']), '-srcfolder', stage, dmg)
     if production:
         run(*sign, dmg)
-    notarize = mac.get('notarize')
     if notarize and not args.skip_notarize:
         command = ['xcrun', 'notarytool', 'submit', str(dmg), '--wait',
                    '--keychain-profile', notarize['keychainProfile']]

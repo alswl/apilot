@@ -12,14 +12,16 @@ case "$APPLE_SIGNING_IDENTITY" in
   'Developer ID Application: '*) ;;
   *) echo 'Expected a Developer ID Application identity.' >&2; exit 1 ;;
 esac
+if [ -n "$(git status --porcelain)" ]; then
+  echo 'Signed packaging requires a clean checkout.' >&2
+  exit 1
+fi
 work=$(mktemp -d)
 keychain="$work/apilot-signing.keychain-db"
 keychain_password=$(openssl rand -hex 24)
 security list-keychains -d user > "$work/original-keychains"
-cp desktop/mygo.json "$work/mygo.json"
 cleanup() {
   set +e
-  cp "$work/mygo.json" desktop/mygo.json
   python3 - "$work/original-keychains" <<'PY'
 import shlex, subprocess, sys
 subprocess.run(['security', 'list-keychains', '-d', 'user', '-s', *shlex.split(open(sys.argv[1]).read())], check=True)
@@ -41,22 +43,8 @@ import shlex, subprocess, sys
 subprocess.run(['security', 'list-keychains', '-d', 'user', '-s', sys.argv[2], *shlex.split(open(sys.argv[1]).read())], check=True)
 PY
 xcrun notarytool store-credentials apilot-notary --key "$work/AuthKey.p8" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER_ID" --keychain "$keychain" > /dev/null
-python3 - "$keychain" <<'PY'
-import json, os, re, sys
-from pathlib import Path
-p = Path('desktop/mygo.json')
-c = json.loads(p.read_text())
-c['macos']['signingIdentity'] = os.environ['APPLE_SIGNING_IDENTITY']
-c['macos']['notarize'] = {'keychainProfile': 'apilot-notary', 'keychain': sys.argv[1]}
-# Keep prerelease labels in the UI/CLI while Apple's bundle versions stay numeric.
-bundle_version = re.split('[-+]', c['version'], maxsplit=1)[0]
-assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', bundle_version), 'Expected a semantic version'
-c['macos'].setdefault('infoPlist', {}).update({
-    'CFBundleVersion': bundle_version,
-    'CFBundleShortVersionString': bundle_version,
-})
-p.write_text(json.dumps(c, indent=2) + '\n')
-PY
+export APILOT_SIGNING_IDENTITY="$APPLE_SIGNING_IDENTITY" APILOT_NOTARY_KEYCHAIN="$keychain"
+export GOFLAGS="${GOFLAGS:--mod=readonly -trimpath} -buildvcs=true"
 # MyGo builds the signed App. The packaging step signs the Connector and
 # seals the manifest into the App before building and submitting the DMG.
 make app MYGO_BUILD_FLAGS=

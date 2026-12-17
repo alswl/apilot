@@ -28,6 +28,8 @@ if not app.is_file():
 subprocess.run(['lipo', str(app), '-verify_arch', platform.machine()], check=True)
 bundle = app.parents[2]
 helper = bundle / 'Contents/Helpers/connectors/apilot-github-issues'
+subprocess.run(['python3', ROOT / 'scripts/verify-build-revision.py', app,
+                bundle / 'Contents/Resources/bin/apilot', helper], check=True)
 subprocess.run(['python3', ROOT / 'scripts/verify-macos-target.py', app,
                 bundle / 'Contents/Resources/bin/apilot', helper], check=True)
 subprocess.run(['python3', str(ROOT / 'scripts/verify-bundled-connectors.py'), str(bundle), '--arch', platform.machine()], check=True)
