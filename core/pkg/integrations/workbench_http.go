@@ -280,6 +280,12 @@ func requestWorkbenchHTTP(ctx context.Context, client *Client, method string, pa
 			return nil, common.Err("INVALID_ARGUMENT", "Invalid sync run query")
 		}
 		return client.ListWorkbenchSyncRuns(ctx, &query)
+	case "workbench.usage":
+		var query GetWorkbenchUsageParams
+		if json.Unmarshal(input, &query) != nil {
+			return nil, common.Err("INVALID_ARGUMENT", "Invalid usage query")
+		}
+		return client.GetWorkbenchUsage(ctx, &query)
 	case "workbench.sync.usage":
 		var query ListWorkbenchSyncUsageParams
 		if json.Unmarshal(input, &query) != nil {

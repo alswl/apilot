@@ -23,8 +23,7 @@ import (
 	"github.com/alswl/apilot/core/pkg/services"
 )
 
-// Only the new metadata table is removed from the disposable fixture to
-// represent the immediately preceding schema with already-saved credentials.
+// Remove tables introduced after schema 025 from this disposable fixture.
 func rewindCredentialFixtureSchema(t *testing.T, dir string) {
 	t.Helper()
 	db, err := sql.Open("sqlite3", filepath.Join(dir, "apilot.db"))
@@ -32,7 +31,8 @@ func rewindCredentialFixtureSchema(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("DROP TABLE workbench_credential_imports; PRAGMA user_version=25"); err != nil {
+	if _, err := db.Exec(`DROP TABLE workbench_usage_model_requests; DROP TABLE workbench_usage_coverage;
+		DROP TABLE workbench_credential_imports; PRAGMA user_version=25`); err != nil {
 		t.Fatal(err)
 	}
 }

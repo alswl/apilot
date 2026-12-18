@@ -55,6 +55,7 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 	defer rootCmd.SetIn(nil)
 	cases := []struct{ operation, method, path, command, body string }{
 		{"health", "GET", "/health", "health", ``},
+		{"getWorkbenchUsage", "GET", "/v1/workbench/usage", "usage --view sync --from 2026-11-01T00:00:00Z --to 2026-11-02T00:00:00Z", ``},
 		{"ready", "GET", "/ready", "ready", ``},
 		{"listWorkbenchConnections", "GET", "/v1/workbench/connections", "connection list", ``},
 		{"saveWorkbenchConnection", "PUT", "/v1/workbench/connections", "connection save -", `{"name":"Local","kind":"local"}`},

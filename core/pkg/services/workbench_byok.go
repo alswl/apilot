@@ -417,6 +417,13 @@ func (s *Service) executeWorkbenchBYOK(ctx context.Context, cancel context.Cance
 		err = integrations.BYOKCredentialInvalid
 	default:
 		approved := s.workbenchBYOKPrompt(intent)
+		switch intent.input.Purpose {
+		case "assistant_chat":
+			approved.ReserveUsage = s.reserveWorkbenchUsage("assistant_reply", "")
+		case "short_intent", "task_state":
+			approved.ReserveUsage = s.reserveWorkbenchUsage(intent.input.Purpose, "")
+		}
+
 		approved.Sending = func(active bool) {
 			s.byok.mu.Lock()
 			defer s.byok.mu.Unlock()

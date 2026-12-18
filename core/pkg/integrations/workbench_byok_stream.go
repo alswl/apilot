@@ -9,9 +9,10 @@ import (
 const workbenchAssistantCallsPerRound = 4
 
 type workbenchBYOKCompletion struct {
-	body      []byte
-	text      string
-	toolCalls []workbenchWireToolCall
+	body                      []byte
+	text                      string
+	toolCalls                 []workbenchWireToolCall
+	inputTokens, outputTokens *int64
 }
 
 type workbenchToolDelta struct {
@@ -25,11 +26,12 @@ type workbenchPendingToolCall struct {
 }
 
 type workbenchBYOKStream struct {
-	text       strings.Builder
-	finish     string
-	done       bool
-	allowTools bool
-	calls      [workbenchAssistantCallsPerRound]*workbenchPendingToolCall
+	text          strings.Builder
+	finish        string
+	done          bool
+	allowTools    bool
+	input, output providerTokenCounter
+	calls         [workbenchAssistantCallsPerRound]*workbenchPendingToolCall
 }
 
 // parseWorkbenchBYOKStream checks the full bounded stream before Pi sees it.
@@ -78,7 +80,7 @@ func parseWorkbenchBYOKResponse(body []byte, allowStopOnly, allowTools bool) (wo
 		stream.finish == "" || (!stream.done && !allowStopOnly) {
 		return empty, BYOKInvalidResponse
 	}
-	completion := workbenchBYOKCompletion{body: body, text: strings.TrimSpace(stream.text.String())}
+	completion := workbenchBYOKCompletion{body: body, text: strings.TrimSpace(stream.text.String()), inputTokens: stream.input.value, outputTokens: stream.output.value}
 	for _, call := range stream.calls {
 		if call == nil {
 			continue
@@ -112,6 +114,7 @@ func (s *workbenchBYOKStream) consume(data string) bool {
 		return s.done
 	}
 	var chunk struct {
+		Usage   json.RawMessage  `json:"usage"`
 		Type    string           `json:"type"`
 		Error   *json.RawMessage `json:"error"`
 		Choices *[]struct {
@@ -131,6 +134,9 @@ func (s *workbenchBYOKStream) consume(data string) bool {
 	choices := *chunk.Choices
 	if len(choices) == 0 {
 		// Some providers send a separate usage frame.
+		if s.finish != "" {
+			s.readUsage(chunk.Usage)
+		}
 		return true
 	}
 	choice := choices[0]
@@ -151,6 +157,7 @@ func (s *workbenchBYOKStream) consume(data string) bool {
 		return true
 	}
 	s.finish = *choice.FinishReason
+	s.readUsage(chunk.Usage)
 	return s.finish == "stop" || (s.allowTools && s.finish == "tool_calls")
 }
 
@@ -181,4 +188,36 @@ func (s *workbenchBYOKStream) addToolDelta(delta workbenchToolDelta) bool {
 	}
 	call.arguments.WriteString(delta.Function.Arguments)
 	return true
+}
+
+// A malformed or conflicting value invalidates that direction for this round,
+// without turning an otherwise usable completion into an error.
+type providerTokenCounter struct {
+	value   *int64
+	invalid bool
+}
+
+func (c *providerTokenCounter) read(raw json.RawMessage) {
+	if c.invalid || len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	var count int64
+	if err := json.Unmarshal(raw, &count); err != nil || count < 0 || (c.value != nil && *c.value != count) {
+		c.value, c.invalid = nil, true
+		return
+	}
+	c.value = &count
+}
+
+func (s *workbenchBYOKStream) readUsage(raw json.RawMessage) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	var usage map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &usage); err != nil {
+		s.input, s.output = providerTokenCounter{invalid: true}, providerTokenCounter{invalid: true}
+		return
+	}
+	s.input.read(usage["prompt_tokens"])
+	s.output.read(usage["completion_tokens"])
 }
