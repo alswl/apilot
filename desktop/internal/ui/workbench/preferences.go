@@ -78,8 +78,7 @@ func (m *mockup) openSettings() {
 	})
 	m.preferences.OnClosed(func() {
 		m.shortcutSearch = ""
-		m.assistantPrompt.loaded = false
-		m.assistantPrompt.problem = ""
+		m.assistantPrompt = assistantPromptEditor{}
 		d := &m.delegation
 		m.resetProviderSettings()
 		d.settingsFocus, d.settingsReturnFocus = d.settingsReturnFocus, false
@@ -351,6 +350,8 @@ type assistantPromptEditor struct {
 	draft, saved, problem string
 	revision              int64
 	loaded, busy          bool
+	effective             string
+	restored              bool
 }
 
 func (m *mockup) assistantPromptSettings(c *ui.Context) {
@@ -369,10 +370,10 @@ func (m *mockup) assistantPromptSettings(c *ui.Context) {
 		})
 		components.Muted(c.Key("default"), tr("留空将使用默认提示。更改在下一次发送时生效。"))
 		ui.Row(c.Key("actions")).Wrap().Gap(8).Children(func() {
-			if components.Confirm(c.Key("save"), tr("保存提示")).Disabled(editor.busy || editor.draft == editor.saved).Clicked() {
+			if components.Confirm(c.Key("save"), tr("保存提示")).Disabled(editor.busy || editor.effective == "" || editor.draft == editor.saved).Clicked() {
 				m.saveAssistantPrompt(editor.draft)
 			}
-			if components.Action(c.Key("clear"), tr("清空提示")).Disabled(editor.busy || (editor.draft == "" && editor.saved == "")).Clicked() {
+			if components.Action(c.Key("clear"), tr("恢复默认")).Disabled(editor.busy || editor.effective == "" || editor.saved == "").Clicked() {
 				m.saveAssistantPrompt("")
 			}
 		})
@@ -382,11 +383,22 @@ func (m *mockup) assistantPromptSettings(c *ui.Context) {
 	}
 	if editor.problem != "" {
 		components.Muted(c.Key("problem"), tr(editor.problem))
-		if !editor.loaded || editor.problem == "设置已变化，请重新读取提示。" {
-			if components.Action(c.Key("reload"), tr("重新读取提示")).Clicked() {
-				m.loadAssistantPrompt()
-			}
+		if components.Action(c.Key("reload"), tr("重新读取提示")).Disabled(editor.busy).Clicked() {
+			m.loadAssistantPrompt()
 		}
+	}
+	if editor.loaded && editor.effective != "" {
+		ui.Divider(c)
+		components.Heading(c.Key("effective-title"), tr("有效系统提示"))
+		status := "使用默认提示"
+		if editor.saved != "" {
+			status = "已保存自定义提示"
+		} else if editor.restored {
+			status = "已恢复默认提示"
+		}
+		components.Muted(c.Key("effective-status"), tr(status))
+		components.Muted(c.Key("effective-note"), tr("此处显示已保存设置的基础提示。发送时，助理可按请求加入获准的上下文和内置技能资料。"))
+		components.Body(c.Key("effective-value"), editor.effective).FillWidth().Wrap().Selectable()
 	}
 }
 
@@ -414,25 +426,44 @@ func saveAssistantPrompt(c delegationCaller, revision int64, value string) (comm
 	})
 }
 
+type assistantPromptSnapshot struct {
+	settings common.Settings
+	prompt   common.WorkbenchAssistantPrompt
+}
+
+func readAssistantPrompt(c delegationCaller, work func(delegationCaller) (common.Settings, error)) (assistantPromptSnapshot, error) {
+	settings, err := work(c)
+	if err != nil {
+		return assistantPromptSnapshot{}, err
+	}
+	prompt, err := delegationCall[common.WorkbenchAssistantPrompt](c, "workbench.assistant.prompt", nil)
+	return assistantPromptSnapshot{settings, prompt}, err
+}
+
 func (m *mockup) updateAssistantPrompt(work func(delegationCaller) (common.Settings, error)) {
 	editor := &m.assistantPrompt
 	window := m.preferences
 	editor.busy, editor.problem = true, ""
-	delegationRequest(m, work, func(settings common.Settings, err error) {
-		editor.busy = false
+	delegationRequest(m, func(c delegationCaller) (assistantPromptSnapshot, error) {
+		return readAssistantPrompt(c, work)
+	}, func(snapshot assistantPromptSnapshot, err error) {
 		if window != nil && (window != m.preferences || window.IsDestroyed()) {
-			if m.preferences != nil && !m.preferences.IsDestroyed() {
-				m.preferences.Invalidate()
-			}
 			return
 		}
-		if err == nil {
+		editor.busy = false
+		settings, prompt := snapshot.settings, snapshot.prompt
+		if err == nil && settings.Revision == prompt.SettingsRevision && prompt.EffectivePrompt != "" {
+			editor.restored = settings.AssistantSystemPrompt == "" && (editor.saved != "" || editor.restored)
 			editor.loaded = true
 			editor.draft, editor.saved, editor.revision = settings.AssistantSystemPrompt, settings.AssistantSystemPrompt, settings.Revision
-		} else if common.ProtocolError(err).Code == "STALE_REVISION" {
-			editor.problem = "设置已变化，请重新读取提示。"
+			editor.effective = prompt.EffectivePrompt
 		} else {
-			editor.problem = "无法更新助理设置，请重试。"
+			editor.effective = ""
+			if err == nil || common.ProtocolError(err).Code == "STALE_REVISION" {
+				editor.problem = "设置已变化，请重新读取提示。"
+			} else {
+				editor.problem = "无法确认有效系统提示，请重新读取。"
+			}
 		}
 		if window != nil {
 			window.Invalidate()

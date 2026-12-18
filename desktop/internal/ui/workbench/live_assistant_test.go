@@ -180,6 +180,15 @@ func TestLiveAssistantSettingsIPC(t *testing.T) {
 	if err != nil || initial.AssistantSystemPrompt != "" {
 		t.Fatalf("initial settings: %v", err)
 	}
+	readSnapshot := func(c delegationCaller) (assistantPromptSnapshot, error) {
+		return readAssistantPrompt(c, func(c delegationCaller) (common.Settings, error) {
+			return delegationCall[common.Settings](c, "settings.get", nil)
+		})
+	}
+	base, err := readSnapshot(c)
+	if err != nil || base.prompt.EffectivePrompt == "" || base.prompt.SettingsRevision != initial.Revision {
+		t.Fatalf("default effective prompt: %v", err)
+	}
 	updated, err := saveAssistantPrompt(c, initial.Revision, "合成提示")
 	if err != nil || updated.AssistantSystemPrompt != "合成提示" {
 		t.Fatalf("saved prompt: %v", err)
@@ -200,6 +209,10 @@ func TestLiveAssistantSettingsIPC(t *testing.T) {
 	if err != nil || read != updated {
 		t.Fatalf("reopen settings: %v", err)
 	}
+	custom, err := readSnapshot(c)
+	if err != nil || custom.prompt.EffectivePrompt == base.prompt.EffectivePrompt || !strings.Contains(custom.prompt.EffectivePrompt, "合成提示") || custom.prompt.SettingsRevision != read.Revision {
+		t.Fatalf("persisted custom effective prompt: %v", err)
+	}
 	cleared, err := saveAssistantPrompt(c, read.Revision, "")
 	if err != nil {
 		t.Fatal(err)
@@ -211,6 +224,28 @@ func TestLiveAssistantSettingsIPC(t *testing.T) {
 	read, err = delegationCall[common.Settings](c, "settings.get", nil)
 	if err != nil || read != cleared {
 		t.Fatalf("clear readback: %v", err)
+	}
+	if err := reopened.Close(); err != nil {
+		t.Fatal(err)
+	}
+	afterRestore, err := server.Open(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer afterRestore.Close()
+	restored, err := readSnapshot(services.NewRemote(afterRestore.SocketPath))
+	if err != nil || restored.prompt.SettingsRevision != cleared.Revision || restored.prompt.EffectivePrompt != base.prompt.EffectivePrompt {
+		t.Fatalf("effective default after restart: %v", err)
+	}
+	m := newFramework()
+	m.hosted, m.settingsTab = true, 1
+	m.live = services.NewRemote(afterRestore.SocketPath)
+	m.assistantPrompt = assistantPromptEditor{loaded: true, effective: restored.prompt.EffectivePrompt, restored: true}
+	for _, size := range [][2]int{{750, 550}, {520, 420}} {
+		view := ui.NewTester(m.settings, size[0], size[1])
+		if !view.HasText(tr("已恢复默认提示")) || !view.HasText(tr("有效系统提示")) {
+			t.Fatalf("effective prompt missing at %v", size)
+		}
 	}
 }
 

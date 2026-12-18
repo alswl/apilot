@@ -1,4 +1,11 @@
 {
+  "无法确认有效系统提示，请重新读取。": "Could not confirm the effective system prompt. Reload to try again.",
+  "此处显示已保存设置的基础提示。发送时，助理可按请求加入获准的上下文和内置技能资料。": "This is the base prompt from your saved settings. When you send a message, the assistant can add authorized context and built-in skill material relevant to the request.",
+  "已恢复默认提示": "Default prompt restored",
+  "已保存自定义提示": "Using the saved custom prompt",
+  "使用默认提示": "Using the default prompt",
+  "有效系统提示": "Effective system prompt",
+  "恢复默认": "Restore default",
   "需要一个查询条件": "Expected a predicate",
   "缺少右括号": "Expected closing parenthesis",
   "AND 后需要一个查询条件": "Expected a predicate after AND",
