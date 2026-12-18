@@ -43,6 +43,10 @@ type usageMetric struct {
 }
 
 func (m *mockup) usage(c *ui.Context) {
+	if m.connectorDesktop() {
+		m.liveUsage(c)
+		return
+	}
 	ui.Row(c.Key("bar")).FillWidth().AlignItems(ui.Center).Gap(8).Wrap().Children(func() {
 		components.SegmentedChoice(c.Key("tabs"), tr("用量范围"), []string{tr("模型"), tr("会话"), tr("同步")}, &m.usageTab)
 		ui.Spacer(c).Grow(1)

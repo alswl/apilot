@@ -44,6 +44,7 @@ type mockup struct {
 	taskGroupHidden bool
 	monitor         syncMonitor
 	usageOffsets    [3]ui.ScrollState
+	usageReport     usageReport
 	listSearchOpen  bool
 	labelPickerOpen bool
 	labelQuery      string

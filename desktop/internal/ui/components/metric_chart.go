@@ -3,15 +3,16 @@ package components
 import "github.com/egoist/mygo/ui"
 
 type ChartBar struct {
-	Label, Caption string
-	Value          float64
+	Label, Caption    string
+	Value, Secondary  float64
+	Ink, SecondaryInk ui.Color
 }
 
 // BarChart shows values on a shared zero-based scale, with exact values beside the bars.
 func BarChart(c *ui.Context, title string, bars []ChartBar) {
 	peak := float64(0)
 	for _, bar := range bars {
-		peak = max(peak, bar.Value)
+		peak = max(peak, bar.Value+bar.Secondary)
 	}
 	if peak == 0 {
 		peak = 1
@@ -22,9 +23,16 @@ func BarChart(c *ui.Context, title string, bars []ChartBar) {
 			ui.Row(c.Key(i)).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 				DataText(c.Key("label"), bar.Label).Width(176).Wrap().Tooltip(bar.Label)
 				ui.Row(c.Key("track")).Grow(1).MinWidth(0).Height(8).Radius(4).Background(c.Theme().SurfaceHover).Children(func() {
-					ui.Box(c.Key("bar")).WidthPercent(float32(100 * bar.Value / peak)).FillHeight().Radius(4).Background(c.Theme().Accent)
+					ink := bar.Ink
+					if ink == (ui.Color{}) {
+						ink = c.Theme().Accent
+					}
+					ui.Box(c.Key("bar")).WidthPercent(float32(100 * bar.Value / peak)).FillHeight().Background(ink)
+					if bar.Secondary > 0 {
+						ui.Box(c.Key("secondary")).WidthPercent(float32(100 * bar.Secondary / peak)).FillHeight().Background(bar.SecondaryInk)
+					}
 				})
-				DataText(c.Key("caption"), bar.Caption).Width(66).SingleLine().Tooltip(bar.Caption)
+				DataText(c.Key("caption"), bar.Caption).Width(80).Wrap().Tooltip(bar.Caption)
 			})
 		}
 	})
