@@ -617,6 +617,28 @@ components:
         - host
         - fields
       type: object
+    WorkbenchAssistantPrompt:
+      additionalProperties: false
+      properties:
+        $schema:
+          description: A URL to the JSON Schema for this object.
+          examples:
+            - http://apilot/schemas/WorkbenchAssistantPrompt.json
+          format: uri
+          readOnly: true
+          type: string
+        effective_prompt:
+          type: string
+        settings_revision:
+          format: int64
+          type: integer
+        version:
+          type: string
+      required:
+        - version
+        - settings_revision
+        - effective_prompt
+      type: object
     WorkbenchAttempt:
       additionalProperties: false
       properties:
@@ -4322,6 +4344,25 @@ paths:
                 $ref: "#/components/schemas/ErrorModel"
           description: Service Unavailable
       summary: Renew the originating client's reply lease
+      tags:
+        - Assistant conversations
+  /v1/workbench/assistant-prompt:
+    get:
+      operationId: getWorkbenchAssistantPrompt
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkbenchAssistantPrompt"
+          description: OK
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+      summary: Read the profile's effective assistant prompt before turn-specific context
       tags:
         - Assistant conversations
   /v1/workbench/byok/config:

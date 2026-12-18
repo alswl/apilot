@@ -62,13 +62,42 @@ func TestWorkbenchAssistantBuiltInSkills(t *testing.T) {
 		t.Fatal(err)
 	}
 	system := intent.assistant.Messages[0].Content
-	for _, want := range []string{"# 角色", "# 技能剧本", "任务拆解", "代码评审"} {
+	for _, want := range []string{"aPilot 内置 AI 工作助理", "内置 Skill 索引", "任务拆解", "代码评审"} {
 		if !strings.Contains(system, want) {
 			t.Fatalf("built-in skills prompt missing %q", want)
 		}
 	}
-	if strings.Contains(system, "Custom instructions") {
+	if strings.Contains(system, "用户偏好（受系统范围约束）") {
 		t.Fatal("empty settings should not add custom instructions")
+	}
+}
+
+func TestWorkbenchAssistantLoadsResourcesForCurrentMessage(t *testing.T) {
+	service := &Service{}
+	intent, err := service.prepareWorkbenchAssistant(common.WorkbenchBYOKRunInput{
+		Purpose: "assistant_chat",
+		Messages: []common.AssistantMessage{
+			{Role: "user", Content: "写周报"},
+			{Role: "assistant", Content: "请提供材料"},
+			{Role: "user", Content: "如何恢复默认提示？请总结成待办。"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := intent.assistant.Messages[0].Content
+	for _, want := range []string{"[product.settings]", "[skill.summary]", "没有可验证的知识时说明无法确认"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"[skill.weekly]", "[product.lookup]"} {
+		if strings.Contains(prompt, unwanted) {
+			t.Errorf("unexpected %q", unwanted)
+		}
+	}
+	if len(intent.assistant.Tools) != 0 {
+		t.Fatal("product guidance or skill selection enabled task tools")
 	}
 }
 

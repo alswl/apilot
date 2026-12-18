@@ -1003,6 +1003,17 @@ type WorkbenchAssistantAudit struct {
 	Provider string    `json:"provider"`
 }
 
+// WorkbenchAssistantPrompt defines model for WorkbenchAssistantPrompt.
+type WorkbenchAssistantPrompt struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchAssistantPrompt.json
+	Schema           *string `json:"$schema,omitempty"`
+	EffectivePrompt  string  `json:"effective_prompt"`
+	SettingsRevision int64   `json:"settings_revision"`
+	Version          string  `json:"version"`
+}
+
 // WorkbenchAttempt defines model for WorkbenchAttempt.
 type WorkbenchAttempt struct {
 	Added             int64                     `json:"added"`
@@ -2675,6 +2686,11 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
 	RenewWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetWorkbenchAssistantPrompt Read the profile's effective assistant prompt before turn-specific context
+	//
+	// Corresponds with GET /v1/workbench/assistant-prompt (the `GetWorkbenchAssistantPrompt` operationId).
+	GetWorkbenchAssistantPrompt(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ClearWorkbenchBYOKConfig Remove the configured Provider credential
 	//
 	// Corresponds with DELETE /v1/workbench/byok/config (the `ClearWorkbenchBYOKConfig` operationId).
@@ -3540,6 +3556,21 @@ func (c *Client) GetWorkbenchConversationRequest(ctx context.Context, id string,
 // Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
 func (c *Client) RenewWorkbenchConversationRequest(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRenewWorkbenchConversationRequestRequest(c.Server, id, requestId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchAssistantPrompt Read the profile's effective assistant prompt before turn-specific context
+//
+// Corresponds with GET /v1/workbench/assistant-prompt (the `GetWorkbenchAssistantPrompt` operationId).
+func (c *Client) GetWorkbenchAssistantPrompt(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchAssistantPromptRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -5899,6 +5930,33 @@ func NewRenewWorkbenchConversationRequestRequest(server string, id string, reque
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetWorkbenchAssistantPromptRequest constructs an http.Request for the GetWorkbenchAssistantPrompt method
+func NewGetWorkbenchAssistantPromptRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/assistant-prompt")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -9111,6 +9169,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/workbench/assistant-conversations/{id}/requests/{request_id}/lease (the `RenewWorkbenchConversationRequest` operationId).
 	RenewWorkbenchConversationRequestWithResponse(ctx context.Context, id string, requestId string, params *RenewWorkbenchConversationRequestParams, reqEditors ...RequestEditorFn) (*RenewWorkbenchConversationRequestResponse, error)
 
+	// GetWorkbenchAssistantPromptWithResponse Read the profile's effective assistant prompt before turn-specific context
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/assistant-prompt (the `GetWorkbenchAssistantPrompt` operationId).
+	GetWorkbenchAssistantPromptWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWorkbenchAssistantPromptResponse, error)
+
 	// ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -10986,6 +11051,54 @@ func (r RenewWorkbenchConversationRequestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RenewWorkbenchConversationRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetWorkbenchAssistantPromptResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchAssistantPrompt
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchAssistantPromptResponse) GetJSON200() *WorkbenchAssistantPrompt {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchAssistantPromptResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchAssistantPromptResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchAssistantPromptResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchAssistantPromptResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchAssistantPromptResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -15924,6 +16037,19 @@ func (c *ClientWithResponses) RenewWorkbenchConversationRequestWithResponse(ctx 
 	return ParseRenewWorkbenchConversationRequestResponse(rsp)
 }
 
+// GetWorkbenchAssistantPromptWithResponse Read the profile's effective assistant prompt before turn-specific context
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/assistant-prompt (the `GetWorkbenchAssistantPrompt` operationId).
+func (c *ClientWithResponses) GetWorkbenchAssistantPromptWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetWorkbenchAssistantPromptResponse, error) {
+	rsp, err := c.GetWorkbenchAssistantPrompt(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchAssistantPromptResponse(rsp)
+}
+
 // ClearWorkbenchBYOKConfigWithResponse Remove the configured Provider credential
 //
 // Returns a wrapper object for the known response body format(s).
@@ -18035,6 +18161,39 @@ func ParseRenewWorkbenchConversationRequestResponse(rsp *http.Response) (*RenewW
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchAssistantPromptResponse parses an HTTP response from a GetWorkbenchAssistantPromptWithResponse call
+func ParseGetWorkbenchAssistantPromptResponse(rsp *http.Response) (*GetWorkbenchAssistantPromptResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchAssistantPromptResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchAssistantPrompt
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
 
 	}
 

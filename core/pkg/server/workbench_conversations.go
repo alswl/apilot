@@ -34,6 +34,11 @@ type WorkbenchConversationRequestInput struct {
 
 func registerWorkbenchConversations(api huma.API, s *services.Service) {
 	const tag = "Assistant conversations"
+	registerWorkbench(api, http.MethodGet, workbenchPath+"/assistant-prompt", "getWorkbenchAssistantPrompt",
+		"Read the profile's effective assistant prompt before turn-specific context", tag, nil,
+		func(_ *struct{}) (common.WorkbenchAssistantPrompt, error) {
+			return s.EffectiveWorkbenchAssistantPrompt(), nil
+		})
 	registerWorkbenchContext(api, http.MethodPost, workbenchConversationsPath, "createWorkbenchConversation",
 		"Create a workbench or task conversation", tag, []int{400, 404, 503},
 		func(ctx context.Context, in *workbenchBody[workbenchConversationCreate]) (common.WorkbenchConversation, error) {

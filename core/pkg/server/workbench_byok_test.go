@@ -781,6 +781,25 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(delta + "\n\n"))}, nil
 	})
 	profile := filepath.Join(dir, "profile")
+	// Seed the existing settings schema before starting the candidate service.
+	if err := os.Mkdir(profile, 0700); err != nil {
+		t.Fatal(err)
+	}
+	previous, err := dal.Open(filepath.Join(profile, "apilot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := previous.Settings()
+	if err != nil {
+		previous.Close()
+		t.Fatal(err)
+	}
+	saved.AssistantSystemPrompt = "Custom fixture"
+	saveErr := previous.SaveSettings(saved)
+	closeErr := previous.Close()
+	if saveErr != nil || closeErr != nil {
+		t.Fatalf("seed settings: save=%v close=%v", saveErr, closeErr)
+	}
 	var store *dal.Store
 	openStore := func(path string) (services.Store, error) {
 		var err error
@@ -822,6 +841,23 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.close()
+	ipc, err := Listen(service, config.SocketPath(profile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ipc.Close()
+	settingsClient := services.NewRemote(config.SocketPath(profile))
+	updatePrompt := func(value string) {
+		t.Helper()
+		settings := service.Settings()
+		_, err := settingsClient.Call("settings.update", map[string]any{
+			"expected_revision": settings.Revision,
+			"patch":             map[string]string{"assistant_system_prompt": value},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	client := agentControlSocketClient(t, socket)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -904,20 +940,58 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 	if credentials.reads.Load() != 0 || transportCalls.Load() != 0 {
 		t.Fatal("invalid binding read a credential or attempted transport")
 	}
-	initial := service.Settings()
-	if initial.AssistantSystemPrompt != "" {
-		t.Fatal("unexpected default prompt")
+	// The same synthetic cases can run against the baseline. Only the new
+	// endpoint and candidate prompt assertions differ between revisions.
+	promptPath := workbenchPath + "/assistant-prompt"
+	if os.Getenv("APILOT_TEST_ASSISTANT_BASELINE") == "1" {
+		request(http.MethodGet, promptPath, nil, 404, nil)
 	}
-	initial.AssistantSystemPrompt = "Custom fixture"
-	if _, err := service.SaveSettings(initial); err != nil {
-		t.Fatal(err)
+	assertEffectivePrompt := func(custom string) string {
+		t.Helper()
+		settings := service.Settings()
+		if settings.AssistantSystemPrompt != custom {
+			t.Fatalf("settings readback mismatch: %q", settings.AssistantSystemPrompt)
+		}
+		if os.Getenv("APILOT_TEST_ASSISTANT_BASELINE") == "1" {
+			return ""
+		}
+		var effective struct {
+			Version          string `json:"version"`
+			SettingsRevision int64  `json:"settings_revision"`
+			EffectivePrompt  string `json:"effective_prompt"`
+		}
+		request(http.MethodGet, promptPath, nil, 200, &effective)
+		if effective.Version != "assistant-319-c1" || effective.SettingsRevision != settings.Revision ||
+			!strings.Contains(effective.EffectivePrompt, "aPilot 内置 AI 工作助理") ||
+			strings.Contains(effective.EffectivePrompt, "Custom fixture") != (custom == "Custom fixture") ||
+			strings.Contains(effective.EffectivePrompt, "Replacement fixture") != (custom == "Replacement fixture") {
+			t.Fatalf("unexpected effective prompt: %+v", effective)
+		}
+		return effective.EffectivePrompt
 	}
-	if saved, err := store.Settings(); err != nil || saved.AssistantSystemPrompt != "Custom fixture" {
-		t.Fatalf("settings readback error: %v", err)
-	}
+	effective := assertEffectivePrompt("Custom fixture")
+	request(http.MethodPost, workbenchBYOKRunsPath, []byte(`{"purpose":"assistant_chat","allow_egress":false,"messages":[{"role":"user","content":"fixture"}]}`), 403, nil)
 	request(http.MethodPost, workbenchBYOKRunsPath, []byte("{\"purpose\":\"assistant_chat\",\"allow_egress\":true,\"messages\":[{\"role\":\"user\",\"content\":\"\xff\"}]}"), 400, nil)
 	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, "missing"), 404, nil)
 	request(http.MethodPost, workbenchBYOKRunsPath, start(status.ConfigVersion, "outside-task"), 403, nil)
+	if credentials.reads.Load() != 0 || transportCalls.Load() != 0 {
+		t.Fatal("readback or rejected send accessed credentials or transport")
+	}
+	guideCases := map[string]struct {
+		want  []string
+		avoid string
+	}{
+		"怎样查看我的待办":                                    {[]string{"[product.lookup]", "左侧导航", "「任务」", "「待处理」", "只读"}, "[skill.summary]"},
+		"Where can I see my to-do list?":              {[]string{"[product.lookup]", "左侧导航", "「待处理」"}, "[skill.summary]"},
+		"请总结会议纪要里的待办":                                 {[]string{"[skill.summary]"}, "[product.lookup]"},
+		"Summarize the action items from these notes": {[]string{"[skill.summary]"}, "[product.lookup]"},
+		"请写日报并做进展分析":                                  {[]string{"[skill.weekly]", "当天", "已完成", "阻塞", "下一步"}, "[product.lookup]"},
+		"Write a daily report and analyze progress":   {[]string{"[skill.weekly]", "当天", "已完成", "下一步"}, "[product.lookup]"},
+		"根据这些任务给出优先级建议":                               {[]string{"[skill.breakdown]", "截止时间", "建议排序"}, "[product.lookup]"},
+		"分析这些任务的进展":                                   {[]string{"[skill.weekly]", "缺少起点时只报告当前状态"}, "[product.lookup]"},
+		"Give me a progress analysis":                 {[]string{"[skill.weekly]", "缺少起点时只报告当前状态"}, "[product.lookup]"},
+		"Help me prioritize these tasks":              {[]string{"[skill.breakdown]", "截止时间", "建议排序"}, "[product.lookup]"},
+	}
 	for _, tc := range []struct {
 		id, user string
 		history  bool
@@ -925,23 +999,36 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		fails    bool
 	}{
 		{"", "first", false, false, false},
+		{"", "replacement", false, false, false},
 		{"", "second", true, false, false},
-		{"obsidian-task", "detail", false, true, false},
+		{"", "怎样查看我的待办", false, false, false},
+		{"", "Where can I see my to-do list?", false, false, false},
+		{"", "请总结会议纪要里的待办", false, false, false},
+		{"", "Summarize the action items from these notes", false, false, false},
+		{"", "请写日报并做进展分析", false, false, false},
+		{"", "分析这些任务的进展", false, false, false},
+		{"", "Give me a progress analysis", false, false, false},
+		{"", "Write a daily report and analyze progress", false, false, false},
+		{"", "根据这些任务给出优先级建议", false, false, false},
+		{"", "Help me prioritize these tasks", false, false, false},
+
+		{"obsidian-task", "谁负责？什么时候到期？", false, true, false},
 		{"local-fixture-task", "detail", false, false, false},
 		{"", "tool", false, false, true},
 		{"", "truncated", false, false, true},
 	} {
 		input := common.WorkbenchBYOKRunInput{Purpose: "assistant_chat", AllowEgress: true, ConfigVersion: status.ConfigVersion, ObjectID: tc.id}
+		if tc.user == "replacement" {
+			updatePrompt("Replacement fixture")
+			effective = assertEffectivePrompt("Replacement fixture")
+		}
 		if tc.history {
 			input.Messages = []common.AssistantMessage{{Role: "user", Content: "first"}, {Role: "assistant", Content: "合成回复"}}
-			settings := service.Settings()
-			settings.AssistantSystemPrompt = "　"
-			if _, err := service.SaveSettings(settings); err != nil {
-				t.Fatal(err)
-			}
+			updatePrompt("　")
 			if saved, err := store.Settings(); err != nil || saved.AssistantSystemPrompt != "" {
 				t.Fatalf("clear readback error: %v", err)
 			}
+			effective = assertEffectivePrompt("")
 		}
 		input.Messages = append(input.Messages, common.AssistantMessage{Role: "user", Content: tc.user})
 		body, err := json.Marshal(input)
@@ -979,7 +1066,31 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 			}
 		}
 		prompt := sent.Messages[0].Content
+		if os.Getenv("APILOT_TEST_ASSISTANT_BASELINE") != "1" {
+			switch guide, isGuide := guideCases[tc.user]; {
+			case isGuide:
+				for _, want := range guide.want {
+					if !strings.Contains(prompt, want) {
+						t.Errorf("%q did not load %q", tc.user, want)
+					}
+				}
+				if strings.Contains(prompt, guide.avoid) {
+					t.Errorf("%q unexpectedly loaded %q", tc.user, guide.avoid)
+				}
+			case tc.context:
+				if !strings.Contains(prompt, "[skill.clarification]") || !strings.Contains(prompt, "负责人、日期、指标时标明缺失") {
+					t.Fatal("selected task is missing scoped clarification guidance")
+				}
+			case tc.id != "":
+				if !strings.Contains(prompt, "没有可披露的选中任务快照") {
+					t.Fatal("unsupported selected task did not receive the missing context instruction")
+				}
+			case prompt != effective:
+				t.Fatal("plain chat did not send the effective prompt read over HTTP")
+			}
+		}
 		if strings.Contains(prompt, "Custom fixture") != (tc.user == "first") ||
+			strings.Contains(prompt, "Replacement fixture") != (tc.user == "replacement") ||
 			strings.Contains(prompt, "fixture.md:3") != tc.context || strings.Contains(prompt, "Synthetic task") != tc.context ||
 			strings.Contains(prompt, "private-folder") || strings.Contains(prompt, "PRIVATE_BODY") || (tc.id != "" && strings.Contains(prompt, tc.id)) {
 			t.Fatal("provider prompt has unexpected context")
