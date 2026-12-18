@@ -114,3 +114,49 @@ func TestSyncUsageEmptyAndUnavailable(t *testing.T) {
 		t.Fatal("missing unavailable sync state")
 	}
 }
+
+func TestHostedUsageReadsUTCReportAndRenders(t *testing.T) {
+	runtime, err := server.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	remote := services.NewRemote(runtime.SocketPath)
+	m := newFramework()
+	m.hosted, m.live = true, remote
+	m.useAdaptiveLayout()
+	m.navigate(usagePage)
+
+	for tab := range usageViews {
+		m.usageTab = tab
+		q := m.usageReport.query(tab, time.Now())
+		report, err := connectorCall[common.WorkbenchUsage](remote, "workbench.usage", q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.View != usageViews[tab] || report.Timezone != "UTC" || len(report.Days) != 7 || report.To.Sub(report.From) != 7*24*time.Hour {
+			t.Fatalf("invalid report: %+v", report)
+		}
+		m.usageReport.key, m.usageReport.data = q, report
+		for _, size := range [][2]int{{1190, 730}, {860, 580}, {680, 580}} {
+			view := ui.NewTester(m.view, size[0], size[1])
+			if !view.HasText(tr("按日趋势 · UTC")) {
+				t.Fatalf("missing %s trend at %v: %v", report.View, size, view.Texts())
+			}
+		}
+	}
+}
+
+func TestHostedUsageQueryPreservesFiltersAndUTCMidnight(t *testing.T) {
+	p := usageReport{period: 3, byScope: true, filters: common.WorkbenchSyncQuery{
+		ConnectorID: "connector", ConnectionID: "connection", ScopeID: "scope", Mode: "delta", Status: "failed",
+	}}
+	now := time.Date(2026, 12, 18, 1, 30, 0, 0, time.FixedZone("test", 8*60*60))
+	sync := p.query(2, now)
+	models := p.query(0, now)
+	if sync.To != "2026-12-18T00:00:00Z" || sync.From != "2026-09-19T00:00:00Z" ||
+		models.From != sync.From || models.To != sync.To || sync.GroupBy != "scope" ||
+		sync.ScopeID != "scope" || sync.Status != "failed" || models.ScopeID != "" || models.Status != "" {
+		t.Fatalf("models %+v, sync %+v", models, sync)
+	}
+}
