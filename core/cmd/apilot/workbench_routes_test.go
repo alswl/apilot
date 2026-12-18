@@ -55,7 +55,6 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 	defer rootCmd.SetIn(nil)
 	cases := []struct{ operation, method, path, command, body string }{
 		{"health", "GET", "/health", "health", ``},
-		{"getWorkbenchUsage", "GET", "/v1/workbench/usage", "usage --view sync --from 2026-11-01T00:00:00Z --to 2026-11-02T00:00:00Z", ``},
 		{"ready", "GET", "/ready", "ready", ``},
 		{"listWorkbenchConnections", "GET", "/v1/workbench/connections", "connection list", ``},
 		{"saveWorkbenchConnection", "PUT", "/v1/workbench/connections", "connection save -", `{"name":"Local","kind":"local"}`},
@@ -91,6 +90,7 @@ func TestWorkbenchCLIOperationRoutes(t *testing.T) {
 		{"listWorkbenchSyncRuns", "GET", "/v1/workbench/sync-runs", "sync list --scope item", ``},
 		{"getWorkbenchSyncRun", "GET", "/v1/workbench/sync-runs/item", "sync inspect item", ``},
 		{"listWorkbenchSyncUsage", "GET", "/v1/workbench/sync-usage", "sync usage --scope item", ``},
+		{"getWorkbenchUsage", "GET", "/v1/workbench/usage", "usage --view sync --from 2026-11-01T00:00:00Z --to 2026-11-02T00:00:00Z", ``},
 		{"watchWorkbenchEvents", "GET", "/v1/workbench/events", "watch --once", ``},
 		{"startGitHubAuthorization", "POST", "/v1/workbench/github-authorizations", "github authorization start", ``},
 		{"cancelGitHubAuthorization", "DELETE", "/v1/workbench/github-authorizations/item", "github authorization cancel item", ``},
