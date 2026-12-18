@@ -14,7 +14,10 @@ import (
 	"net/http/httptrace"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/alswl/apilot/core/pkg/common"
 )
 
 const workbenchBYOKMaxResponse = 128 << 10
@@ -37,13 +40,17 @@ type WorkbenchBYOKTool struct {
 // bounded JSON result and the field names disclosed to the provider.
 type WorkbenchBYOKToolHandler func(ctx context.Context, name string, arguments json.RawMessage) (json.RawMessage, []string, error)
 
+// WorkbenchUsageReservation persists a pending round before the transport can send it.
+type WorkbenchUsageReservation func(context.Context, string, string) (func(common.WorkbenchProviderUsage), error)
+
 type WorkbenchBYOKRequest struct {
-	Messages    []WorkbenchBYOKMessage
-	Check       func(context.Context) bool
-	Sending     func(bool)
-	Tools       []WorkbenchBYOKTool
-	ToolHandler WorkbenchBYOKToolHandler
-	maxTokens   int
+	ReserveUsage WorkbenchUsageReservation
+	Messages     []WorkbenchBYOKMessage
+	Check        func(context.Context) bool
+	Sending      func(bool)
+	Tools        []WorkbenchBYOKTool
+	ToolHandler  WorkbenchBYOKToolHandler
+	maxTokens    int
 }
 
 type WorkbenchBYOKError string
@@ -100,13 +107,13 @@ func RunWorkbenchAssistant(ctx context.Context, transport http.RoundTripper, tar
 }
 
 // RunWorkbenchConversationTitle sends one bounded, tool-free title request.
-func RunWorkbenchConversationTitle(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential, instruction, excerpt string, check func(context.Context) bool) (string, error) {
+func RunWorkbenchConversationTitle(ctx context.Context, transport http.RoundTripper, target WorkbenchBYOKTarget, credential, instruction, excerpt string, check func(context.Context) bool, reserve WorkbenchUsageReservation) (string, error) {
 	if len(excerpt) == 0 || len(excerpt) > 512 || check == nil {
 		return "", BYOKEgressDenied
 	}
 	completion, err := requestWorkbenchBYOK(ctx, transport, target, credential, WorkbenchBYOKRequest{
 		Messages: []WorkbenchBYOKMessage{{Role: "system", Content: instruction}, {Role: "user", Content: excerpt}},
-		Check:    check, maxTokens: 64,
+		Check:    check, maxTokens: 64, ReserveUsage: reserve,
 	}, true, nil)
 	return completion.text, err
 }
@@ -116,7 +123,8 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	if target.base.Host == "" {
 		return empty, BYOKEgressDenied
 	}
-	if transport == nil {
+	productionTransport := transport == nil
+	if productionTransport {
 		transport = workbenchBYOKTransport(target)
 	}
 	client := http.Client{
@@ -162,16 +170,9 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 		if settings.Provider == "deepseek" && target.base.Host == "api.deepseek.com" {
 			bodyFields["reasoning_effort"] = "none"
 		}
-		body, err := postWorkbenchBYOK(ctx, client, target, credential, bodyFields, approved.Sending, assistantAudit, disclosed)
-		if err != nil {
-			return empty, err
-		}
-		if !assistant {
-			return parseWorkbenchBYOKStream(body)
-		}
-		parsed, err := parseWorkbenchBYOKResponse(body, true, allowTools)
-		if err != nil {
-			return empty, err
+		parsed, err := runWorkbenchBYOKRound(ctx, client, target, credential, bodyFields, approved, assistantAudit, disclosed, assistant, allowTools, productionTransport)
+		if err != nil || !assistant {
+			return parsed, err
 		}
 		if len(parsed.toolCalls) == 0 {
 			return parsed, nil
@@ -205,9 +206,37 @@ func requestWorkbenchBYOK(ctx context.Context, transport http.RoundTripper, targ
 	return empty, BYOKInvalidResponse
 }
 
+func runWorkbenchBYOKRound(ctx context.Context, client http.Client, target WorkbenchBYOKTarget, credential string, fields map[string]any, approved WorkbenchBYOKRequest, audit func(string, string, []string), disclosed []string, assistant, allowTools, productionTransport bool) (parsed workbenchBYOKCompletion, err error) {
+	dispatch := "not_sent"
+	if approved.ReserveUsage != nil {
+		finish, reserveErr := approved.ReserveUsage(ctx, target.settings.Provider, target.settings.Model)
+		if reserveErr != nil {
+			return parsed, reserveErr
+		}
+		defer func() {
+			usage := common.WorkbenchProviderUsage{Dispatch: dispatch, Outcome: "success"}
+			if err != nil {
+				usage.Outcome = "failed"
+				if errors.Is(ctx.Err(), context.Canceled) {
+					usage.Outcome = "cancelled"
+				}
+			}
+			if dispatch == "confirmed" {
+				usage.Input, usage.Output = parsed.inputTokens, parsed.outputTokens
+			}
+			finish(usage)
+		}()
+	}
+	body, err := postWorkbenchBYOK(ctx, client, target, credential, fields, approved.Sending, audit, disclosed, &dispatch, productionTransport, approved.ReserveUsage != nil)
+	if err != nil {
+		return parsed, err
+	}
+	return parseWorkbenchBYOKResponse(body, assistant, allowTools)
+}
+
 // postWorkbenchBYOK performs one bounded upstream request. The trace fires the
 // audit and sending callbacks on the first successfully written request.
-func postWorkbenchBYOK(ctx context.Context, client http.Client, target WorkbenchBYOKTarget, credential string, bodyFields map[string]any, sending func(bool), audit func(string, string, []string), extra []string) ([]byte, error) {
+func postWorkbenchBYOK(ctx context.Context, client http.Client, target WorkbenchBYOKTarget, credential string, bodyFields map[string]any, sending func(bool), audit func(string, string, []string), extra []string, dispatch *string, productionTransport, metered bool) ([]byte, error) {
 	settings := target.settings
 	payload, err := json.Marshal(bodyFields)
 	if err != nil {
@@ -220,18 +249,21 @@ func postWorkbenchBYOK(ctx context.Context, client http.Client, target Workbench
 	req.Header.Set("Authorization", "Bearer "+credential)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "text/event-stream")
-	if sending != nil || audit != nil {
+	var wrote, connected atomic.Bool
+	if sending != nil || audit != nil || metered {
 		// Trace is invoked on a transport goroutine in some HTTP versions.
 		// Serialize completion with that callback so a late event cannot
 		// leave the UI displaying an already completed request.
 		var mu sync.Mutex
 		started, ended := false, false
 		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			GotConn: func(httptrace.GotConnInfo) { connected.Store(true) },
 			WroteRequest: func(info httptrace.WroteRequestInfo) {
 				mu.Lock()
 				defer mu.Unlock()
 				if !ended && !started && info.Err == nil {
 					started = true
+					wrote.Store(true)
 					if audit != nil {
 						fields := slices.Sorted(maps.Keys(bodyFields))
 						fields = append(fields, "messages[].role", "messages[].content")
@@ -256,6 +288,13 @@ func postWorkbenchBYOK(ctx context.Context, client http.Client, target Workbench
 		return nil, err
 	}
 	res, err := client.Do(req)
+	if res != nil || wrote.Load() {
+		*dispatch = "confirmed"
+	} else if connected.Load() || !productionTransport {
+		// Once a connection was obtained, a failed or partial write may
+		// have reached the provider. Injected transports can omit traces.
+		*dispatch = "unknown"
+	}
 	if err != nil {
 		return nil, BYOKProviderUnavailable
 	}

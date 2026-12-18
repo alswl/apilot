@@ -556,16 +556,16 @@ func (e SyncWorkbenchConnectorConnectionParamsMode) Valid() bool {
 
 // Defines values for ListWorkbenchConnectorOptionsParamsConfigLevel.
 const (
-	Endpoint ListWorkbenchConnectorOptionsParamsConfigLevel = "endpoint"
-	Scope    ListWorkbenchConnectorOptionsParamsConfigLevel = "scope"
+	ListWorkbenchConnectorOptionsParamsConfigLevelEndpoint ListWorkbenchConnectorOptionsParamsConfigLevel = "endpoint"
+	ListWorkbenchConnectorOptionsParamsConfigLevelScope    ListWorkbenchConnectorOptionsParamsConfigLevel = "scope"
 )
 
 // Valid indicates whether the value is a known member of the ListWorkbenchConnectorOptionsParamsConfigLevel enum.
 func (e ListWorkbenchConnectorOptionsParamsConfigLevel) Valid() bool {
 	switch e {
-	case Endpoint:
+	case ListWorkbenchConnectorOptionsParamsConfigLevelEndpoint:
 		return true
-	case Scope:
+	case ListWorkbenchConnectorOptionsParamsConfigLevelScope:
 		return true
 	default:
 		return false
@@ -692,6 +692,63 @@ func (e GetWorkbenchTaskDetailParamsSegment) Valid() bool {
 	case Links:
 		return true
 	case TopFields:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkbenchUsageParamsView.
+const (
+	Models   GetWorkbenchUsageParamsView = "models"
+	Sessions GetWorkbenchUsageParamsView = "sessions"
+	Sync     GetWorkbenchUsageParamsView = "sync"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkbenchUsageParamsView enum.
+func (e GetWorkbenchUsageParamsView) Valid() bool {
+	switch e {
+	case Models:
+		return true
+	case Sessions:
+		return true
+	case Sync:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkbenchUsageParamsGroupBy.
+const (
+	GetWorkbenchUsageParamsGroupByConnection GetWorkbenchUsageParamsGroupBy = "connection"
+	GetWorkbenchUsageParamsGroupByScope      GetWorkbenchUsageParamsGroupBy = "scope"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkbenchUsageParamsGroupBy enum.
+func (e GetWorkbenchUsageParamsGroupBy) Valid() bool {
+	switch e {
+	case GetWorkbenchUsageParamsGroupByConnection:
+		return true
+	case GetWorkbenchUsageParamsGroupByScope:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetWorkbenchUsageParamsMode.
+const (
+	GetWorkbenchUsageParamsModeDelta GetWorkbenchUsageParamsMode = "delta"
+	GetWorkbenchUsageParamsModeFull  GetWorkbenchUsageParamsMode = "full"
+)
+
+// Valid indicates whether the value is a known member of the GetWorkbenchUsageParamsMode enum.
+func (e GetWorkbenchUsageParamsMode) Valid() bool {
+	switch e {
+	case GetWorkbenchUsageParamsModeDelta:
+		return true
+	case GetWorkbenchUsageParamsModeFull:
 		return true
 	default:
 		return false
@@ -2201,6 +2258,71 @@ type WorkbenchTaskWrite struct {
 	Title             *string                `json:"title,omitempty"`
 }
 
+// WorkbenchUsage defines model for WorkbenchUsage.
+type WorkbenchUsage struct {
+	// Schema A URL to the JSON Schema for this object.
+	//
+	// Examples: http://apilot/schemas/WorkbenchUsage.json
+	Schema            *string                `json:"$schema,omitempty"`
+	Coverage          string                 `json:"coverage"`
+	Days              *[]WorkbenchUsageDay   `json:"days"`
+	From              time.Time              `json:"from"`
+	Groups            *[]WorkbenchUsageGroup `json:"groups"`
+	ModelCaptureSince *time.Time             `json:"model_capture_since,omitempty"`
+	Timezone          string                 `json:"timezone"`
+	To                time.Time              `json:"to"`
+	TotalGroups       int64                  `json:"total_groups"`
+	Totals            WorkbenchUsageMetrics  `json:"totals"`
+	View              string                 `json:"view"`
+}
+
+// WorkbenchUsageDay defines model for WorkbenchUsageDay.
+type WorkbenchUsageDay struct {
+	Day     string                `json:"day"`
+	Metrics WorkbenchUsageMetrics `json:"metrics"`
+}
+
+// WorkbenchUsageGroup defines model for WorkbenchUsageGroup.
+type WorkbenchUsageGroup struct {
+	ConnectionId   *string               `json:"connection_id,omitempty"`
+	ConnectorId    *string               `json:"connector_id,omitempty"`
+	ConversationId *string               `json:"conversation_id,omitempty"`
+	Days           *[]WorkbenchUsageDay  `json:"days"`
+	Kind           string                `json:"kind"`
+	Model          *string               `json:"model,omitempty"`
+	Provider       *string               `json:"provider,omitempty"`
+	ScopeId        *string               `json:"scope_id,omitempty"`
+	Totals         WorkbenchUsageMetrics `json:"totals"`
+}
+
+// WorkbenchUsageMetrics defines model for WorkbenchUsageMetrics.
+type WorkbenchUsageMetrics struct {
+	Coverage        string                 `json:"coverage"`
+	DispatchUnknown *int64                 `json:"dispatch_unknown,omitempty"`
+	InputTokens     *WorkbenchUsageSamples `json:"input_tokens,omitempty"`
+	OutputTokens    *WorkbenchUsageSamples `json:"output_tokens,omitempty"`
+	Requests        *int64                 `json:"requests"`
+	Sync            *WorkbenchUsageSync    `json:"sync,omitempty"`
+}
+
+// WorkbenchUsageSamples defines model for WorkbenchUsageSamples.
+type WorkbenchUsageSamples struct {
+	KnownSamples int64  `json:"known_samples"`
+	Total        *int64 `json:"total"`
+}
+
+// WorkbenchUsageSync defines model for WorkbenchUsageSync.
+type WorkbenchUsageSync struct {
+	DurationMs        WorkbenchUsageSamples `json:"duration_ms"`
+	Failed            int64                 `json:"failed"`
+	NoChanges         int64                 `json:"no_changes"`
+	PartialRuns       int64                 `json:"partial_runs"`
+	RequestsKnownRuns int64                 `json:"requests_known_runs"`
+	Running           int64                 `json:"running"`
+	Runs              int64                 `json:"runs"`
+	Success           int64                 `json:"success"`
+}
+
 // ListWorkbenchConversationsParams defines parameters for ListWorkbenchConversations.
 type ListWorkbenchConversationsParams struct {
 	Context ListWorkbenchConversationsParamsContext `form:"context" json:"context"`
@@ -2385,6 +2507,30 @@ type GetWorkbenchTaskDetailParams struct {
 
 // GetWorkbenchTaskDetailParamsSegment defines parameters for GetWorkbenchTaskDetail.
 type GetWorkbenchTaskDetailParamsSegment string
+
+// GetWorkbenchUsageParams defines parameters for GetWorkbenchUsage.
+type GetWorkbenchUsageParams struct {
+	View         GetWorkbenchUsageParamsView     `form:"view" json:"view"`
+	GroupBy      *GetWorkbenchUsageParamsGroupBy `form:"group_by,omitempty" json:"group_by,omitempty"`
+	ConnectorId  *string                         `form:"connector_id,omitempty" json:"connector_id,omitempty"`
+	ConnectionId *string                         `form:"connection_id,omitempty" json:"connection_id,omitempty"`
+	ScopeId      *string                         `form:"scope_id,omitempty" json:"scope_id,omitempty"`
+	Mode         *GetWorkbenchUsageParamsMode    `form:"mode,omitempty" json:"mode,omitempty"`
+	Status       *string                         `form:"status,omitempty" json:"status,omitempty"`
+	From         *string                         `form:"from,omitempty" json:"from,omitempty"`
+	To           *string                         `form:"to,omitempty" json:"to,omitempty"`
+	Limit        *int64                          `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset       *int64                          `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetWorkbenchUsageParamsView defines parameters for GetWorkbenchUsage.
+type GetWorkbenchUsageParamsView string
+
+// GetWorkbenchUsageParamsGroupBy defines parameters for GetWorkbenchUsage.
+type GetWorkbenchUsageParamsGroupBy string
+
+// GetWorkbenchUsageParamsMode defines parameters for GetWorkbenchUsage.
+type GetWorkbenchUsageParamsMode string
 
 // CreateWorkbenchAgentDelegationJSONRequestBody defines body for CreateWorkbenchAgentDelegation for application/json ContentType.
 type CreateWorkbenchAgentDelegationJSONRequestBody = WorkbenchAgentDelegationInput
@@ -3176,6 +3322,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/workbench/tasks/{id}/state (the `SetWorkbenchTaskState` operationId).
 	SetWorkbenchTaskState(ctx context.Context, id string, body SetWorkbenchTaskStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkbenchUsage Read recorded model, session or connector usage with UTC daily buckets
+	//
+	// Corresponds with GET /v1/workbench/usage (the `GetWorkbenchUsage` operationId).
+	GetWorkbenchUsage(ctx context.Context, params *GetWorkbenchUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // Health Check whether the HTTP service is listening
@@ -4877,6 +5028,21 @@ func (c *Client) SetWorkbenchTaskStateWithBody(ctx context.Context, id string, c
 // Corresponds with POST /v1/workbench/tasks/{id}/state (the `SetWorkbenchTaskState` operationId).
 func (c *Client) SetWorkbenchTaskState(ctx context.Context, id string, body SetWorkbenchTaskStateJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetWorkbenchTaskStateRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkbenchUsage Read recorded model, session or connector usage with UTC daily buckets
+//
+// Corresponds with GET /v1/workbench/usage (the `GetWorkbenchUsage` operationId).
+func (c *Client) GetWorkbenchUsage(ctx context.Context, params *GetWorkbenchUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkbenchUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8957,6 +9123,176 @@ func NewSetWorkbenchTaskStateRequestWithBody(server string, id string, contentTy
 	return req, nil
 }
 
+// NewGetWorkbenchUsageRequest constructs an http.Request for the GetWorkbenchUsage method
+func NewGetWorkbenchUsageRequest(server string, params *GetWorkbenchUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/workbench/usage")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", false, "view", params.View, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.GroupBy != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "group_by", *params.GroupBy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ConnectorId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connector_id", *params.ConnectorId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ConnectionId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "connection_id", *params.ConnectionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ScopeId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "scope_id", *params.ScopeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Mode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "mode", *params.Mode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", false, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -9749,6 +10085,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/workbench/tasks/{id}/state (the `SetWorkbenchTaskState` operationId).
 	SetWorkbenchTaskStateWithResponse(ctx context.Context, id string, body SetWorkbenchTaskStateJSONRequestBody, reqEditors ...RequestEditorFn) (*SetWorkbenchTaskStateResponse, error)
+
+	// GetWorkbenchUsageWithResponse Read recorded model, session or connector usage with UTC daily buckets
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/workbench/usage (the `GetWorkbenchUsage` operationId).
+	GetWorkbenchUsageWithResponse(ctx context.Context, params *GetWorkbenchUsageParams, reqEditors ...RequestEditorFn) (*GetWorkbenchUsageResponse, error)
 }
 
 type HealthResponse struct {
@@ -15725,6 +16068,68 @@ func (r SetWorkbenchTaskStateResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkbenchUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkbenchUsage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *ErrorModel
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ErrorModel
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *ErrorModel
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkbenchUsageResponse) GetJSON200() *WorkbenchUsage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetWorkbenchUsageResponse) GetApplicationproblemJSON400() *ErrorModel {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetWorkbenchUsageResponse) GetApplicationproblemJSON422() *ErrorModel {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetWorkbenchUsageResponse) GetApplicationproblemJSON500() *ErrorModel {
+	return r.ApplicationproblemJSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkbenchUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkbenchUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkbenchUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkbenchUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // HealthWithResponse Check whether the HTTP service is listening
 //
 // Returns a wrapper object for the known response body format(s).
@@ -17114,6 +17519,19 @@ func (c *ClientWithResponses) SetWorkbenchTaskStateWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseSetWorkbenchTaskStateResponse(rsp)
+}
+
+// GetWorkbenchUsageWithResponse Read recorded model, session or connector usage with UTC daily buckets
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/workbench/usage (the `GetWorkbenchUsage` operationId).
+func (c *ClientWithResponses) GetWorkbenchUsageWithResponse(ctx context.Context, params *GetWorkbenchUsageParams, reqEditors ...RequestEditorFn) (*GetWorkbenchUsageResponse, error) {
+	rsp, err := c.GetWorkbenchUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkbenchUsageResponse(rsp)
 }
 
 // ParseHealthResponse parses an HTTP response from a HealthWithResponse call
@@ -21858,6 +22276,53 @@ func ParseSetWorkbenchTaskStateResponse(rsp *http.Response) (*SetWorkbenchTaskSt
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkbenchUsageResponse parses an HTTP response from a GetWorkbenchUsageWithResponse call
+func ParseGetWorkbenchUsageResponse(rsp *http.Response) (*GetWorkbenchUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkbenchUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkbenchUsage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorModel
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ErrorModel

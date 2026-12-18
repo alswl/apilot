@@ -127,6 +127,7 @@ func workbenchRouterWithEvents(s *services.Service, events *workbenchEvents) (ht
 	config.Servers = []*huma.Server{{URL: "http://apilot", Description: "HTTP over the Apilot Unix domain socket"}}
 	api := humachi.New(router, config)
 	registerWorkbenchHTTP(api, s)
+	registerWorkbenchUsage(api, s)
 	registerWorkbenchAgentControl(api, s)
 	registerWorkbenchBYOK(api, s)
 	registerWorkbenchConversations(api, s)

@@ -62,7 +62,7 @@ func checkWorkbenchCredentialUpgrade(t *testing.T, baseline int) {
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
-	next, err := Open(path)
+	next, err := openAtSchema(path, 26)
 	if err != nil {
 		t.Fatal(err)
 	}

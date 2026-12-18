@@ -387,6 +387,7 @@ func (s *Service) runConversationReply(ctx context.Context, stop context.CancelF
 		r.Status, r.Code = "failed", "credential_unavailable"
 		return "", r
 	}
+	approved.ReserveUsage = s.reserveWorkbenchUsage("assistant_reply", id)
 	reply, err := integrations.RunWorkbenchAssistant(ctx, s.byok.dependencies.Transport, target, key, approved, nil)
 	switch {
 	case ctx.Err() != nil:

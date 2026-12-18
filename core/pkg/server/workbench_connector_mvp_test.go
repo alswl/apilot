@@ -415,6 +415,18 @@ func TestWorkbenchRemainingMVPRunsAndUsage(t *testing.T) {
 			t.Fatalf("OPS usage: %+v", item)
 		}
 	}
+	var daily common.WorkbenchUsage
+	api.call(http.MethodGet, "/usage?view=sync&group_by=scope&connection_id="+id+
+		"&connector_id=fixture&scope_id="+pay+"&mode=full"+usageWindow(time.Now().UTC().Truncate(24*time.Hour)), nil, &daily)
+	if len(daily.Groups) != 1 || len(daily.Days) != 1 || daily.Groups[0].ScopeID != pay {
+		t.Fatalf("unexpected scope trend: %+v", daily)
+	}
+	metrics := daily.Days[0].Metrics
+	if metrics.Sync.Runs != 2 || metrics.Sync.Success != 1 || metrics.Sync.Failed != 1 ||
+		metrics.Sync.PartialRuns != 1 || metrics.Sync.RequestsKnownRuns != 1 ||
+		metrics.Requests == nil || *metrics.Requests != 2 || metrics.Sync.DurationMS.Known != 2 {
+		t.Fatalf("unexpected usage totals: %+v", metrics.Sync)
+	}
 	api.call(http.MethodGet, "/sync-runs?from="+time.Now().UTC().Add(time.Hour).Format(time.RFC3339), nil, &history)
 	if len(history.Items) != 0 {
 		t.Fatalf("future range: %+v", history)

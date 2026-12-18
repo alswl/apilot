@@ -64,7 +64,7 @@ func (s *Service) runConversationTitle(parent context.Context, store workbenchCo
 	if err != nil || key == "" {
 		return
 	}
-	value, err := integrations.RunWorkbenchConversationTitle(ctx, s.byok.dependencies.Transport, target, key, conversationTitleInstruction, excerpt, func(ctx context.Context) bool { return allowed(ctx, true) })
+	value, err := integrations.RunWorkbenchConversationTitle(ctx, s.byok.dependencies.Transport, target, key, conversationTitleInstruction, excerpt, func(ctx context.Context) bool { return allowed(ctx, true) }, s.reserveWorkbenchUsage("assistant_title", id))
 	if err == nil && allowed(ctx, false) {
 		title = usableConversationTitle(value)
 	}

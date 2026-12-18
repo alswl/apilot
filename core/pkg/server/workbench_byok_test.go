@@ -485,9 +485,20 @@ data: {"id":"fixture","object":"chat.completion.chunk","created":1,"model":%q,"c
 	waitOutbound(probePrompt)
 	finish(run, "timed_out", "timed_out")
 
+	modelUsagePath := workbenchPath + "/usage?view=models" + usageWindow(time.Now().UTC().Truncate(24*time.Hour))
+	var modelUsage common.WorkbenchUsage
+	request(http.MethodGet, modelUsagePath, nil, 200, &modelUsage)
+	if modelUsage.Totals.Requests == nil || *modelUsage.Totals.Requests != 0 || len(modelUsage.Groups) != 0 {
+		t.Fatalf("connection probes created usage: %+v", modelUsage)
+	}
 	configure(invalidOutputKey)
 	invalid := finish(start(taskState), "failed", "invalid_response")
 	waitOutbound("Current state: open. Requested state: done.")
+	request(http.MethodGet, modelUsagePath, nil, 200, &modelUsage)
+	if modelUsage.Totals.Requests == nil || *modelUsage.Totals.Requests != 1 || modelUsage.Totals.InputTokens.Total != nil {
+		t.Fatalf("actual Pi inference was not counted independently of its missing usage: %+v", modelUsage)
+	}
+
 	if invalid.ProposalID != "" {
 		t.Fatal("untyped model output created a task proposal")
 	}
