@@ -38,10 +38,10 @@ var assistantResources = []struct {
 	content  string
 }{
 	{"product.settings", []string{"助理系统提示", "恢复默认", "回复风格", "提供商设置", "assistant settings", "default prompt", "reply style", "reset the prompt"}, "在现有工作台偏好设置的助理设置中编辑「助理系统提示」，使用「保存提示」保存，或用「清空提示」恢复默认。更改在下一次发送时生效。「提供商设置」可进入现有 AI 提供商设置。"},
-	{"product.lookup", []string{"查询权限", "任务查询", "授权查询", "task lookup", "task search"}, "工作台会话只有在本次发送获准查询任务时才可查询。已有 task_sources 和 task_search 仅可读取。任务会话仅可能获得经校验的 Obsidian 标题、状态及来源位置。"},
-	{"skill.breakdown", []string{"任务拆解", "行动计划", "action plan", "break down"}, "给出目标、按顺序的步骤与依赖、优先级、验收条件及风险。未给负责人与日期时标为待定。"},
-	{"skill.weekly", []string{"周报", "weekly report", "weekly update"}, "先列周期内已确认的结果，其次进展和阻塞，再给下一步。仅使用给定的量化数据，缺失负责人或时间写未提供。"},
-	{"skill.summary", []string{"摘要", "总结", "归纳", "待办", "summarize", "summarise", "summary", "action items"}, "给出结论、决定、待办和未决问题。负责人或期限只有材料明确给出时才使用。"},
+	{"product.lookup", []string{"查询权限", "任务查询", "授权查询", "查看我的待办", "看我的待办", "我的待办在哪", "查看待办", "task lookup", "task search", "where can i see my to-do", "where can i see my tasks", "where do i find my tasks", "how do i view my tasks", "how can i see my to-do"}, "查看工作台待办时，从左侧导航进入「任务」（Tasks），在任务列表选择「待处理」（To do），进行中的任务可切换「处理中」（In progress），需要扩大范围时用「全部任务」（All tasks）。可用搜索和来源筛选缩小范围；列表为空时检查筛选、连接和同步状态。列表显示当前连接范围内的任务，不能据此认定全都分配给用户。若用户想让助理列出任务，只有本次发送获准查询工作台任务时才能调用只读 task_sources 和 task_search，否则请用户从任务列表提供所需事实。任务会话仅可能取得经校验的 Obsidian 标题、状态及来源位置。"},
+	{"skill.breakdown", []string{"任务拆解", "行动计划", "优先级建议", "任务优先级", "先做哪", "action plan", "break down", "prioritize these tasks", "prioritise these tasks", "task priorities", "priority recommendations", "what should i do first"}, "对任务拆解给出目标、步骤、依赖、验收条件及风险。对优先级建议，根据已知截止时间、阻塞依赖和影响给出建议排序及逐项理由，区分现有优先级与建议。缺少负责人、日期或排序依据时标明待定。建议不改变任务状态或优先级。"},
+	{"skill.weekly", []string{"周报", "日报", "进展分析", "分析进展", "分析任务进展", "分析这些任务的进展", "weekly report", "weekly update", "daily report", "daily update", "progress analysis", "analyze progress", "analyse progress"}, "日报使用用户所指当天，周报使用用户所指周期；周期不清楚就标明。输出已完成结果、进行中事项、阻塞和下一步。分析进展时用已确认状态或可对照的快照说明变化；缺少起点时只报告当前状态。只使用给定数据，缺失的负责人、时间或指标标为未提供。"},
+	{"skill.summary", []string{"摘要", "总结", "归纳", "整理待办", "提取待办", "列出待办", "summarize", "summarise", "summary", "action items"}, "给出结论、决定、待办和未决问题。负责人或期限只有材料明确给出时才使用。"},
 	{"skill.compare", []string{"方案对比", "比较方案", "compare options", "compare approaches"}, "按影响、成本、风险及可逆性比较材料中的方案。明确推荐依据和未确认假设。"},
 	{"skill.troubleshoot", []string{"排障", "故障排查", "troubleshoot"}, "列现象、可检验假设、验证顺序及所需信息。将实际证据与推测分开。"},
 	{"skill.review", []string{"代码评审", "代码审查", "code review", "review this code"}, "按严重程度列出位置、影响和最小修正。仅评审用户提供的材料。"},

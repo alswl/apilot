@@ -977,6 +977,21 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 	if credentials.reads.Load() != 0 || transportCalls.Load() != 0 {
 		t.Fatal("readback or rejected send accessed credentials or transport")
 	}
+	guideCases := map[string]struct {
+		want  []string
+		avoid string
+	}{
+		"怎样查看我的待办":                                    {[]string{"[product.lookup]", "左侧导航", "「任务」", "「待处理」", "只读"}, "[skill.summary]"},
+		"Where can I see my to-do list?":              {[]string{"[product.lookup]", "左侧导航", "「待处理」"}, "[skill.summary]"},
+		"请总结会议纪要里的待办":                                 {[]string{"[skill.summary]"}, "[product.lookup]"},
+		"Summarize the action items from these notes": {[]string{"[skill.summary]"}, "[product.lookup]"},
+		"请写日报并做进展分析":                                  {[]string{"[skill.weekly]", "当天", "已完成", "阻塞", "下一步"}, "[product.lookup]"},
+		"Write a daily report and analyze progress":   {[]string{"[skill.weekly]", "当天", "已完成", "下一步"}, "[product.lookup]"},
+		"根据这些任务给出优先级建议":                               {[]string{"[skill.breakdown]", "截止时间", "建议排序"}, "[product.lookup]"},
+		"分析这些任务的进展":                                   {[]string{"[skill.weekly]", "缺少起点时只报告当前状态"}, "[product.lookup]"},
+		"Give me a progress analysis":                 {[]string{"[skill.weekly]", "缺少起点时只报告当前状态"}, "[product.lookup]"},
+		"Help me prioritize these tasks":              {[]string{"[skill.breakdown]", "截止时间", "建议排序"}, "[product.lookup]"},
+	}
 	for _, tc := range []struct {
 		id, user string
 		history  bool
@@ -986,6 +1001,17 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		{"", "first", false, false, false},
 		{"", "replacement", false, false, false},
 		{"", "second", true, false, false},
+		{"", "怎样查看我的待办", false, false, false},
+		{"", "Where can I see my to-do list?", false, false, false},
+		{"", "请总结会议纪要里的待办", false, false, false},
+		{"", "Summarize the action items from these notes", false, false, false},
+		{"", "请写日报并做进展分析", false, false, false},
+		{"", "分析这些任务的进展", false, false, false},
+		{"", "Give me a progress analysis", false, false, false},
+		{"", "Write a daily report and analyze progress", false, false, false},
+		{"", "根据这些任务给出优先级建议", false, false, false},
+		{"", "Help me prioritize these tasks", false, false, false},
+
 		{"obsidian-task", "谁负责？什么时候到期？", false, true, false},
 		{"local-fixture-task", "detail", false, false, false},
 		{"", "tool", false, false, true},
@@ -1041,7 +1067,16 @@ func TestWorkbenchAssistantUnixAPI(t *testing.T) {
 		}
 		prompt := sent.Messages[0].Content
 		if os.Getenv("APILOT_TEST_ASSISTANT_BASELINE") != "1" {
-			switch {
+			switch guide, isGuide := guideCases[tc.user]; {
+			case isGuide:
+				for _, want := range guide.want {
+					if !strings.Contains(prompt, want) {
+						t.Errorf("%q did not load %q", tc.user, want)
+					}
+				}
+				if strings.Contains(prompt, guide.avoid) {
+					t.Errorf("%q unexpectedly loaded %q", tc.user, guide.avoid)
+				}
 			case tc.context:
 				if !strings.Contains(prompt, "[skill.clarification]") || !strings.Contains(prompt, "负责人、日期、指标时标明缺失") {
 					t.Fatal("selected task is missing scoped clarification guidance")
