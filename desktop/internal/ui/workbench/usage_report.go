@@ -12,6 +12,12 @@ import (
 var usageViews = [...]string{"models", "sessions", "sync"}
 var usagePeriods = [...]int{7, 1, 30, 90}
 
+const (
+	syncResultMetric = iota
+	syncDurationMetric
+	syncRoundsMetric
+)
+
 type usageReport struct {
 	period, metric                        int
 	byScope, showFilters                  bool
@@ -160,6 +166,9 @@ func (m *mockup) usageSyncFilters(c *ui.Context, state *usageReport) {
 		statuses := map[string]string{"全部结果": "", "成功": "success", "失败": "failed", "进行中": "running"}
 		if usageChoice(c.Key("status"), &state.status, statuses, "全部结果", 115) {
 			state.filters.Status = statuses[state.status]
+			if state.filters.Status == "running" && state.metric == syncResultMetric {
+				state.metric = syncRoundsMetric
+			}
 		}
 	})
 }
@@ -168,6 +177,7 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 	p := &m.usageReport
 	d := p.data
 	t := d.Totals
+	syncLabels := []string{"同步结果", "耗时 ms", "轮次"}
 	theme := c.Theme()
 	metrics := func(labels []string, values []string) {
 		items := make([]components.Metric, 0, len(labels))
@@ -198,7 +208,7 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 				p.byScope = group == 1
 				m.loadUsage(p.query(m.usageTab, time.Now()))
 			}
-			components.SegmentedChoice(c.Key("units"), tr("图表指标"), usageLabels([]string{"同步结果", "耗时 ms"}), &p.metric)
+			components.SegmentedChoice(c.Key("units"), tr("图表指标"), usageLabels(syncLabels), &p.metric)
 			ui.Spacer(c).Grow(1)
 			if components.Action(c.Key("log"), tr("同步日志")).Clicked() {
 				query := p.key.WorkbenchSyncQuery
@@ -229,41 +239,23 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 	}
 	labels := []string{"请求", "输入 Token", "输出 Token"}
 	if m.usageTab == 2 {
-		labels = []string{"同步结果", "耗时 ms"}
+		labels = syncLabels
 	} else {
 		components.SegmentedChoice(c.Key("units"), tr("图表指标"), usageLabels(labels), &p.metric)
 	}
-	primary := func(v common.WorkbenchUsageMetrics) *int64 {
-		if v.Sync != nil {
-			if p.metric == 1 {
-				return v.Sync.DurationMS.Total
-			}
-			return &v.Sync.Runs
-		}
-		switch p.metric {
-		case 1:
-			if v.InputTokens != nil {
-				return v.InputTokens.Total
-			}
-			return nil
-		case 2:
-			if v.OutputTokens != nil {
-				return v.OutputTokens.Total
-			}
-			return nil
-		default:
-			return v.Requests
-		}
-	}
+
 	name := []string{"按模型", "按会话", "按连接"}[m.usageTab]
 	if m.usageTab == 2 && p.byScope {
 		name = "按范围"
 	}
 	bars := make([]components.ChartBar, 0, len(d.Groups))
 	for _, group := range d.Groups {
-		value := primary(group.Totals)
+		value := usageMetricValue(group.Totals, p.metric)
 		caption := usageValue(value, "")
-		if m.usageTab == 2 && p.metric == 0 && group.Totals.Sync != nil {
+		if group.Totals.Sync != nil && p.metric == syncRoundsMetric {
+			caption = fmt.Sprintf(tr("%d 轮"), group.Totals.Sync.Runs)
+		}
+		if m.usageTab == 2 && p.metric == syncResultMetric && group.Totals.Sync != nil {
 			caption = fmt.Sprintf(tr("%d 成 / %d 败"), group.Totals.Sync.Success, group.Totals.Sync.Failed)
 		}
 		label := m.usageGroupName(group)
@@ -271,7 +263,7 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 		if value != nil {
 			bar.Value = float64(*value)
 		}
-		if m.usageTab == 2 && p.metric == 0 && group.Totals.Sync != nil {
+		if m.usageTab == 2 && p.metric == syncResultMetric && group.Totals.Sync != nil {
 			bar.Value = float64(group.Totals.Sync.Success)
 			bar.Ink = theme.Success
 			bar.Secondary = float64(group.Totals.Sync.Failed)
@@ -280,7 +272,7 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 		bars = append(bars, bar)
 	}
 	if len(bars) > 0 {
-		if m.usageTab == 2 && p.metric == 0 {
+		if m.usageTab == 2 && p.metric == syncResultMetric {
 			components.Muted(c.Key("bar-key"), tr("柱形从左到右表示成功和失败。"))
 		}
 		components.BarChart(c.Key("bars"), tr(name)+" · "+tr(labels[p.metric]), bars)
@@ -295,8 +287,8 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 	failed := components.DailySeries{Label: tr("失败"), Ink: theme.Danger}
 	for _, day := range d.Days {
 		days = append(days, day.Day)
-		value := primary(day.Metrics)
-		if day.Metrics.Sync != nil && p.metric == 0 {
+		value := usageMetricValue(day.Metrics, p.metric)
+		if day.Metrics.Sync != nil && p.metric == syncResultMetric {
 			mainLine.Label, mainLine.Ink = tr("成功"), theme.Success
 			value = &day.Metrics.Sync.Success
 			failed.Values = append(failed.Values, &day.Metrics.Sync.Failed)
@@ -323,6 +315,29 @@ func (m *mockup) liveUsageBody(c *ui.Context) {
 				m.openConnectorRuns(query, "")
 			}
 		})
+	}
+}
+
+func usageMetricValue(v common.WorkbenchUsageMetrics, metric int) *int64 {
+	if v.Sync != nil {
+		if metric == syncDurationMetric {
+			return v.Sync.DurationMS.Total
+		}
+		return &v.Sync.Runs
+	}
+	switch metric {
+	case 1:
+		if v.InputTokens != nil {
+			return v.InputTokens.Total
+		}
+		return nil
+	case 2:
+		if v.OutputTokens != nil {
+			return v.OutputTokens.Total
+		}
+		return nil
+	default:
+		return v.Requests
 	}
 }
 

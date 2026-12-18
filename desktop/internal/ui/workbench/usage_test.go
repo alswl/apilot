@@ -1,6 +1,9 @@
 package workbench
 
 import (
+	"database/sql"
+	"slices"
+
 	"os"
 	"path/filepath"
 	"testing"
@@ -158,5 +161,94 @@ func TestHostedUsageQueryPreservesFiltersAndUTCMidnight(t *testing.T) {
 		models.From != sync.From || models.To != sync.To || sync.GroupBy != "scope" ||
 		sync.ScopeID != "scope" || sync.Status != "failed" || models.ScopeID != "" || models.Status != "" {
 		t.Fatalf("models %+v, sync %+v", models, sync)
+	}
+}
+
+func TestHostedSyncUsageRoundsChart(t *testing.T) {
+	previousLanguage := englishUI.Swap(false)
+	t.Cleanup(func() { englishUI.Store(previousLanguage) })
+	profile := t.TempDir()
+	runtime, err := server.Open(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+	db, err := sql.Open("sqlite3", filepath.Join(profile, "apilot.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	_, err = db.Exec(`
+		INSERT INTO workbench_connector_connections(id,connector_id,endpoint_ref,account_ref)
+		VALUES('parent','github-issues','fixture','synthetic');
+		INSERT INTO workbench_connections(id,version,config,connector_connection_id,scope_ref)
+		VALUES('scope',1,'{}','parent','scope');
+		INSERT INTO workbench_sync_runs(id,scope_id,trigger,mode,status,started_at,duration_ms)
+		VALUES ('active','scope','manual','full','running','2026-12-15T09:00:00Z',NULL),
+		       ('succeeded','scope','manual','full','success','2026-12-15T08:00:00Z',0),
+		       ('failed','scope','manual','full','failed','2026-12-16T08:00:00Z',NULL);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := newFramework()
+	m.live = services.NewRemote(runtime.SocketPath)
+	m.usageTab = 2
+	query := common.WorkbenchUsageQuery{View: "sync", GroupBy: "connection", WorkbenchSyncQuery: common.WorkbenchSyncQuery{
+		From: "2026-12-15T00:00:00Z", To: "2026-12-17T00:00:00Z", Limit: 50,
+	}}
+	for _, tc := range []struct {
+		status  string
+		total   int64
+		daily   []int64
+		caption string
+	}{
+		{"", 3, []int64{2, 1}, "3 轮"},
+		{"running", 1, []int64{1, 0}, "1 轮"},
+	} {
+		query.Status = tc.status
+		report, err := connectorCall[common.WorkbenchUsage](m.live, "workbench.usage", query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(report.Groups) != 1 || report.Groups[0].Totals.Sync.Runs != tc.total || report.Groups[0].Totals.Sync.Running != 1 {
+			t.Fatalf("%q group count: %+v", tc.status, report.Groups)
+		}
+		bar := usageMetricValue(report.Groups[0].Totals, syncRoundsMetric)
+		if bar == nil || *bar != tc.total {
+			t.Fatalf("%q grouped bar = %v, want %d", tc.status, bar, tc.total)
+		}
+		var counts []int64
+		for _, day := range report.Days {
+			value := usageMetricValue(day.Metrics, syncRoundsMetric)
+			if value == nil {
+				t.Fatalf("%q day %s has no rounds value", tc.status, day.Day)
+			}
+			counts = append(counts, *value)
+		}
+		if !slices.Equal(counts, tc.daily) {
+			t.Fatalf("%q daily rounds = %v, want %v", tc.status, counts, tc.daily)
+		}
+		t.Logf("%q: grouped bar %d, daily runs %v", tc.status, *bar, counts)
+		m.usageReport.key, m.usageReport.data = query, report
+		m.usageReport.metric = syncResultMetric
+		view := ui.NewTester(m.liveUsageBody, 680, 580)
+		if !view.HasText(tr("轮次")) {
+			t.Fatalf("%q: API returned %d runs across %v, but no rounds chart is selectable", tc.status, tc.total, counts)
+		}
+		click(t, view, tr("轮次"))
+		if !view.HasText(tr("按连接")+" · "+tr("轮次")) || !view.HasText(tc.caption) || !view.HasText("● "+tr("轮次")) {
+			t.Fatalf("%q chart: %v", tc.status, view.Texts())
+		}
+		if tc.status == "running" {
+			click(t, view, tr("同步日志"))
+			if m.connectorRuns == nil || m.connectorRuns.query != query.WorkbenchSyncQuery {
+				t.Fatalf("log did not keep the running usage query")
+			}
+			runs, err := connectorCall[connectorItems[common.WorkbenchSyncRun]](m.live, "workbench.sync.list", m.connectorRuns.query)
+			if err != nil || len(runs.Items) != 1 || runs.Items[0].ID != "active" || runs.Items[0].Status != "running" {
+				t.Fatalf("filtered log: %+v, %v", runs, err)
+			}
+		}
 	}
 }
