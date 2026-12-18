@@ -85,6 +85,8 @@ func CallWorkbenchHTTPContext(ctx context.Context, socket, method string, params
 
 func requestWorkbenchHTTP(ctx context.Context, client *Client, method string, params any) (*http.Response, error) {
 	switch method {
+	case "workbench.assistant.prompt":
+		return client.GetWorkbenchAssistantPrompt(ctx)
 	case "workbench.health":
 		return client.Health(ctx)
 	case "workbench.ready":
