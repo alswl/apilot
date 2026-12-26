@@ -152,6 +152,10 @@ func (m *mockup) newTaskDialog(c *ui.Context) {
 			})
 		})
 	})
+	if m.newTaskOpen && !open && m.page == tasksPage && !m.inspector && m.taskSelection != "" {
+		m.restoreTaskFocus = true
+		c.Invalidate()
+	}
 	m.newTaskOpen = open
 }
 

@@ -117,6 +117,7 @@ type mockup struct {
 	taskPageCriteria                                          taskPageCriteria
 	sourceEditor                                              *taskSourceEdit
 	labelEditor                                               *labelEdit
+	restoreLabelFocus                                         string
 	pendingTaskEdits                                          map[string]bool
 	taskWatches                                               map[string]bool
 	taskWatchOnly                                             bool
@@ -180,6 +181,7 @@ type mockup struct {
 	assistantContext                                          int
 	assistantOpen                                             bool
 	assistantNeedsFocus                                       bool
+	restoreAssistantFocus                                     bool
 	assistantScroll                                           ui.ScrollState
 	settingsTab, usageTab                                     int
 	languageChoice                                            string
@@ -603,7 +605,11 @@ func (m *mockup) view(c *ui.Context) {
 			if components.IconButton(c.Key("preferences"), "gearshape", tr("设置"), false).Clicked() {
 				m.openSettings()
 			}
-			if components.IconButton(c.Key("assistant"), "sparkles", tr("问助理"), false).Clicked() {
+			assistant := components.IconButton(c.Key("assistant"), "sparkles", tr("问助理"), false)
+			if m.restoreAssistantFocus && m.assistantTaskID == "" {
+				assistant.Focus()
+			}
+			if assistant.Clicked() {
 				m.openAssistant()
 			}
 			if m.devEvents != nil {
@@ -650,6 +656,8 @@ func (m *mockup) view(c *ui.Context) {
 		ui.Divider(c.Key("status-divider"))
 		m.statusBar(c.Key("status-bar"))
 	})
+	// Only the first frame after dismissal can restore a still-visible opener.
+	m.restoreAssistantFocus, m.restoreLabelFocus = false, ""
 	commands := m.activeCommands()
 	m.dispatchKeyboard(c, commands)
 	m.commandPalette(c.Key("command-palette"), commands)

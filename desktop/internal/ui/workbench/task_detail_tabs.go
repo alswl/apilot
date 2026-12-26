@@ -263,7 +263,11 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 		}
 	case taskAssistantTab:
 		if m.liveAssistantEnabled() {
-			if components.Action(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
+			ask := components.Action(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务"))
+			if m.restoreAssistantFocus && m.assistantTaskID == object.ID {
+				ask.Focus()
+			}
+			if ask.Clicked() {
 				m.openLiveAssistantDialog(object.ID)
 			}
 			if m.conversations.api != nil {

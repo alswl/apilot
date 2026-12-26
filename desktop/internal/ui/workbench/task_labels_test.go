@@ -29,6 +29,9 @@ func TestGitHubLabelPickerSearchAndCancel(t *testing.T) {
 	if m.labelEditor != nil || !m.fullTask || !slices.Equal(m.objects[2].Labels, []string{"refund", "documentation"}) {
 		t.Fatal("Escape should discard the draft and retain the task detail")
 	}
+	if !p.Focused("管理标签") {
+		t.Fatal("Escape should return focus to the task's label action")
+	}
 }
 
 func TestObsidianLabelPickerAddsNestedTag(t *testing.T) {

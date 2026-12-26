@@ -6,6 +6,30 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestFilteredTaskListKeyboardReturn(t *testing.T) {
+	m := newMockup()
+	m.useAdaptiveLayout()
+	m.enableMockIssueList()
+	m.taskSelection = "refund"
+	p := ui.NewTester(m.view, 680, 580)
+	p.Key(0, ui.KeySlash)
+	p.Type("label:refund")
+	p.Key(0, ui.KeyEscape)
+	rows := m.pagedTaskRows(m.taskRows())
+	if len(rows) == 0 || m.search != "label:refund" || p.Focused(tr("搜索任务")) {
+		t.Fatal("Escape should leave the results filtered and move focus out of search")
+	}
+	title := m.sourceText(m.objects[rows[0]].Title)
+	p.Key(0, ui.KeyN)
+	if !m.newTaskOpen || !p.Focused(tr("任务名称")) {
+		t.Fatal("new-task shortcut should be available after leaving search")
+	}
+	p.Key(0, ui.KeyEscape)
+	if m.newTaskOpen || !p.Focused(title) || m.search != "label:refund" {
+		t.Fatal("cancelling creation should return to the filtered task")
+	}
+}
+
 func TestMockIssueListQueryAndDetail(t *testing.T) {
 	m := newMockup()
 	m.useAdaptiveLayout()

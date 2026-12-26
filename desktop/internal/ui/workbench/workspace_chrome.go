@@ -191,13 +191,15 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 	if !m.assistantOpen {
 		return
 	}
-	ui.Modal(c, &m.assistantOpen, func() {
+	// Following a task link transfers focus to the task. Only dismissal returns to the opener.
+	open := true
+	ui.Modal(c, &open, func() {
 		components.DialogBody(c, 558).Height(430).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 				components.SectionHeading(c, "sparkles", tr("问助理"))
 				ui.Spacer(c).Grow(1)
 				if components.IconButton(c.Key("close"), "xmark", tr("关闭助理"), false).Clicked() {
-					m.assistantOpen = false
+					open = false
 				}
 			})
 			if m.liveAssistantEnabled() {
@@ -210,6 +212,11 @@ func (m *mockup) assistantDialog(c *ui.Context) {
 			}
 		})
 	})
+	if !open {
+		m.assistantOpen = false
+		m.restoreAssistantFocus = true
+		c.Invalidate()
+	}
 }
 
 func (m *mockup) liveAssistantDialogContent(c *ui.Context) {

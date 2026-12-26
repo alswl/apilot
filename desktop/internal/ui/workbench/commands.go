@@ -99,6 +99,21 @@ func (m *mockup) openSearch() {
 	m.restoreTaskFocus, m.keyboard.focusSearch = false, true
 }
 
+// A filtered page can exclude the previously selected task.
+func (m *mockup) leaveTaskSearch(c *ui.Context, input ui.Element) {
+	if !input.Shortcut(0, ui.KeyEscape) {
+		return
+	}
+	rows := m.pagedTaskRows(m.taskRows())
+	m.keyboard.editingText = false
+	m.keyboard.focusNavigation = len(rows) == 0
+	m.restoreTaskFocus = len(rows) > 0
+	if len(rows) > 0 && !slices.ContainsFunc(rows, func(i int) bool { return m.objects[i].ID == m.taskSelection }) {
+		m.taskSelection = m.objects[rows[0]].ID
+	}
+	c.Invalidate()
+}
+
 func (m *mockup) moveSelection(delta int) {
 	rows := m.taskNavigationRows()
 	if len(rows) == 0 {

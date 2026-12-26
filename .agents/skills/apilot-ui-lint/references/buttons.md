@@ -51,6 +51,19 @@ Use the SCENES map in the scorer and the shared page plan from score-scroll.py. 
 [{"Kind":"action","Label":"Close","W":64,"H":30,"X":390,"Y":212,"Want":64}]
 ```
 
+For an **intentional equal-width group**, assign the same nonempty `Group` to at least two peer text actions in one snapshot. Keep ordinary actions ungrouped. Exclude icons, split arrows, navigation and unrelated rows. Measure each `Want` independently with the equal-width constraint removed. Keep the label, font, weight, icon, spacing and border intact.
+
+```json
+[
+  {"Kind":"action","Group":"decision","Label":"Cancel","X":300,"W":106,"H":30,"Want":65,"Clipped":false},
+  {"Kind":"action","Group":"decision","Label":"Save changes","X":414,"W":106,"H":30,"Want":106,"Clipped":false}
+]
+```
+
+Each group's target is its largest `Want` with a 64 pt minimum. Allow 3 pt either side of that target. A width spread over 1 pt also fails the scene (`unequal`). See `pages[page].groups[case][name]` for the target, spread and members. Report the group once. The usual height, bounds and hit checks still apply to each member.
+
+Use `Clipped: true` for observed clipping, which fails even when widths pass. Only set `false` after verifying the visible text. Omitted or null means unmeasured and leaves the geometry check intact. Report `pages[page].clipping` separately. It counts measured, unmeasured and clipped non-icon controls in available snapshots. Match kind, label, group and multiplicity across versions. If an old snapshot needs group annotation, annotate copies of both versions under the same rule and preserve the original scores.
+
 Run from the lint skill folder.
 
 ```sh

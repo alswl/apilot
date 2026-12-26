@@ -174,7 +174,7 @@ func (m *mockup) connectorRunDetail(c *ui.Context, p *connectorRunPanel) {
 	r := p.detail
 	components.Heading(c.Key("name"), m.connectionName(r.ScopeID)+" · "+connectorStatus(r.Status))
 	components.Muted(c.Key("time"), connectorStatus(r.Mode)+" · "+r.StartedAt.Local().Format(time.DateTime)+" · "+r.ID)
-	components.Muted(c.Key("trigger"), tr("触发方式")+" · "+r.Trigger)
+	components.Muted(c.Key("trigger"), tr("触发方式")+" · "+syncTriggerLabel(r.Trigger))
 	if r.FinishedAt != nil {
 		components.Muted(c.Key("finished"), r.FinishedAt.Local().Format(time.DateTime))
 	}

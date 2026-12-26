@@ -110,8 +110,8 @@ func TestWorkspaceAssistantModalAndSyncStatus(t *testing.T) {
 		t.Fatal("the dialog should focus its composer and record the reply in the task conversation")
 	}
 	click(t, p, "关闭助理")
-	if m.assistantOpen || m.taskSelection != "refund" {
-		t.Fatal("closing the dialog should leave the task selected")
+	if m.assistantOpen || m.taskSelection != "refund" || !p.Focused("问助理") {
+		t.Fatal("closing the dialog should restore the opener and leave the task selected")
 	}
 	click(t, p, "2 个来源已同步")
 	if m.page != connectionsPage || !p.HasText("GitHub") || !p.HasText("Obsidian Tasks") || !p.HasText("能力") {
@@ -145,8 +145,12 @@ func TestWorkspaceAssistantModalAndSyncStatus(t *testing.T) {
 		t.Fatal("the assistant should open the current Now conversation when no task is selected")
 	}
 	p.Key(0, ui.KeyEscape)
-	if m.assistantOpen || m.page != usagePage {
-		t.Fatal("Escape should close the conversation dialog and preserve the current page")
+	if m.assistantOpen || m.page != usagePage || !p.Focused("问助理") {
+		t.Fatal("Escape should restore the toolbar assistant on the current page")
+	}
+	p.Key(0, ui.KeySpace)
+	if !m.assistantOpen {
+		t.Fatal("Space should reopen the assistant after Escape")
 	}
 }
 
