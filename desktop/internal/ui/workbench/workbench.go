@@ -588,6 +588,8 @@ func (m *mockup) view(c *ui.Context) {
 			if m.adaptiveLayout() {
 				m.sidebarToggle(c.Key("sidebar-toggle"))
 			}
+			width, height := c.Size()
+			m.layout.singleTaskPane = m.useSingleTaskPane(width, height)
 			m.workspaceBreadcrumb(c.Key("breadcrumb"))
 			hint := tr("命令面板")
 			if keys := m.keyboard.display("command.palette"); keys != "" {
@@ -617,7 +619,7 @@ func (m *mockup) view(c *ui.Context) {
 			} else if !m.framework {
 				m.debugPane(c.Key("debug"))
 			}
-			if m.unifiedTasks() && !m.taskBoard {
+			if m.unifiedTasks() && !m.taskBoard && !m.layout.singleTaskPane {
 				m.detailToggle(c.Key("detail-toggle"))
 			}
 		})

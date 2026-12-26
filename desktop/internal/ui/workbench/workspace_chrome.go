@@ -45,8 +45,11 @@ func (m *mockup) workspaceBreadcrumb(c *ui.Context) {
 				}
 			}
 		case tasksPage:
-			if index := m.currentTaskIndex(); index >= 0 && !m.layout.detailHidden && (!m.taskBoard || m.layout.detailExpanded) {
+			if index := m.currentTaskIndex(); index >= 0 && !m.layout.detailHidden && (!m.taskBoard || m.layout.detailExpanded) && (!m.layout.singleTaskPane || m.inspector) {
 				current, back = m.sourceText(m.objects[index].Title), m.showTaskList
+				if m.layout.singleTaskPane {
+					back = m.leaveTaskDetail
+				}
 				if len(m.taskBackStack) > 0 {
 					back = func() { m.returnRelatedPending = true }
 					page = m.returnTaskTitle()

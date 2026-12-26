@@ -19,7 +19,16 @@ func TestFilteredTaskListKeyboardReturn(t *testing.T) {
 	if len(rows) == 0 || m.search != "label:refund" || p.Focused(tr("搜索任务")) {
 		t.Fatal("Escape should leave the results filtered and move focus out of search")
 	}
-	title := m.sourceText(m.objects[rows[0]].Title)
+	title := ""
+	for _, index := range rows {
+		if m.objects[index].ID == m.taskSelection {
+			title = m.sourceText(m.objects[index].Title)
+			break
+		}
+	}
+	if title == "" || !p.Focused(title) {
+		t.Fatal("Escape should focus the selected visible result")
+	}
 	p.Key(0, ui.KeyN)
 	if !m.newTaskOpen || !p.Focused(tr("任务名称")) {
 		t.Fatal("new-task shortcut should be available after leaving search")

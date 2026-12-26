@@ -78,6 +78,40 @@ func TestAdaptiveSplitDividerChangesPaneSize(t *testing.T) {
 	}
 }
 
+func TestShortWindowTaskDetailReturnsToFilteredList(t *testing.T) {
+	m := newMockup()
+	m.useAdaptiveLayout()
+	m.enableMockIssueList()
+	m.objects = append(m.objects, loadExtendedTasks()...)
+	m.search = "label:refund"
+	m.taskSelection = "refund"
+	p := ui.NewTester(m.view, 680, 580)
+	title := m.sourceText(m.objects[0].Title)
+	if !m.layout.singleTaskPane || m.taskPageSize <= 1 || !p.HasText("每页数量") {
+		t.Fatal("the short window should devote its workspace to task results")
+	}
+	click(t, p, title)
+	if !m.inspector || !p.Focused(title) || p.HasText("每页数量") {
+		t.Fatal("opening the task should replace the list and focus the title")
+	}
+	click(t, p, "询问当前工作")
+	p.Type("保留草稿")
+	p.SetSize(1190, 730)
+	p.SetSize(680, 580)
+	click(t, p, "返回 列表")
+	if m.inspector || m.search != "label:refund" || m.taskSelection != "refund" || !p.Focused(title) {
+		t.Fatal("returning should restore the selected result and preserve the filter")
+	}
+	p.Key(0, ui.KeyEnter)
+	if !m.inspector || m.assistantThreadFor(0).draft != "保留草稿" {
+		t.Fatal("reopening after resizing should preserve the task draft")
+	}
+	p.Key(0, ui.KeyEscape)
+	if m.inspector || !p.Focused(title) {
+		t.Fatal("Escape should return to the selected result")
+	}
+}
+
 func TestAdaptiveNowNavigationOpensBriefAndPreservesTasks(t *testing.T) {
 	m := newMockup()
 	m.useAdaptiveLayout()

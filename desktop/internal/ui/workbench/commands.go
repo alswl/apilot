@@ -79,7 +79,7 @@ func (m *mockup) focusTaskConnectionEntry(focus func()) {
 
 func (m *mockup) closeInspector() {
 	m.endTaskSourceVisit()
-	if m.taskBoard || m.usesTaskListDiscovery() {
+	if m.taskBoard || m.usesTaskListDiscovery() || m.layout.singleTaskPane {
 		m.layout.detailExpanded, m.layout.revealSelection = false, false
 	}
 	m.layout.detailReturnHidden = false

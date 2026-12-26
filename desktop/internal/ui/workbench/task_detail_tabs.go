@@ -188,11 +188,12 @@ func (m *mockup) detailSizeButton(c *ui.Context) {
 		icon, label = "arrow.down.right.and.arrow.up.left", "还原任务详情"
 	}
 	hint := tr(label)
-	if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+	backToList := m.layout.singleTaskPane || m.usesTaskListDiscovery() && m.layout.detailExpanded
+	if backToList {
 		icon, hint = "chevron.left", fmt.Sprintf(tr("返回 %s"), tr("列表"))
 	}
 	if components.IconButton(c, icon, hint, false).Clicked() {
-		if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+		if backToList {
 			m.leaveTaskDetail()
 		} else {
 			m.layout.detailExpanded = !m.layout.detailExpanded
