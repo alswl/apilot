@@ -288,6 +288,35 @@ func TestTaskListDiscoveryCreatesBlankViewBesideList(t *testing.T) {
 	}
 }
 
+func TestTaskListEscapeRestoresVisibleResult(t *testing.T) {
+	for _, width := range []int{680, 1190} {
+		m := hostedTaskListFixture(t)
+		m.taskPageSizeOverride = 10
+		q := &m.taskList
+		q.text = "rollout"
+		m.updateTaskListInput(m.taskListInput())
+		q.result = &common.WorkbenchTaskQueryResult{QueryTotal: 2, Items: []common.WorkbenchQueryItem{
+			{Task: m.objects[1]}, {Task: m.objects[0]},
+		}}
+		p := ui.NewTester(m.view, width, 580)
+		for _, selected := range []string{"", m.objects[0].ID} {
+			m.taskSelection = selected
+			p.Key(0, ui.KeySlash)
+			if !p.Focused(tr("搜索任务")) {
+				t.Fatal("search should take focus")
+			}
+			p.Key(0, ui.KeyEscape)
+			want := m.objects[1]
+			if selected != "" {
+				want = m.objects[0]
+			}
+			if !p.Focused(want.Title) || m.taskSelection != want.ID || q.text != "rollout" || m.inspector {
+				t.Fatalf("width %d: Escape should focus %q without opening it or clearing the search", width, want.Title)
+			}
+		}
+	}
+}
+
 func TestTaskListDiscoveryKeepsSearchFocusOnInvalidation(t *testing.T) {
 	m := hostedTaskListFixture(t)
 	m.updateTaskListInput(m.taskListInput())

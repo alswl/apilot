@@ -8,13 +8,14 @@ import (
 )
 
 const (
-	sidebarWidth      = 188
-	sidebarDivider    = 1
-	layoutListMin     = 488
-	layoutDetailMin   = 352
-	queryListStackMin = 330
-	layoutBriefSize   = 54
-	taskResultsGap    = 8
+	sidebarWidth       = 188
+	sidebarDivider     = 1
+	layoutListMin      = 488
+	layoutDetailMin    = 352
+	queryListStackMin  = 330
+	taskSplitMinHeight = 620
+	layoutBriefSize    = 54
+	taskResultsGap     = 8
 )
 
 type taskViewportGeometry struct {
@@ -22,7 +23,7 @@ type taskViewportGeometry struct {
 	windowHeight, listWidth, stackShare float32
 	views                               int
 	source, status                      string
-	stacked, detailHidden               bool
+	stacked, detailHidden, singlePane   bool
 	displayOptions, searchFields, tags  bool
 }
 
@@ -35,6 +36,7 @@ type workbenchLayout struct {
 	listHeight                   float32
 	focusDetail, focusAssistant  bool
 	stacked, revealSelection     bool
+	singleTaskPane               bool
 	taskViewport                 taskViewportGeometry
 }
 
@@ -47,6 +49,21 @@ func (m *mockup) useAdaptiveLayout() {
 
 func (m *mockup) unifiedTasks() bool {
 	return m.adaptiveLayout() && m.page == tasksPage
+}
+
+func (m *mockup) useSingleTaskPane(width, height float32) bool {
+	if !m.unifiedTasks() || m.taskBoard || m.usesTaskListDiscovery() {
+		return false
+	}
+	// Keep recovery actions visible when an already selected task has a source conflict.
+	if !m.inspector && m.connectorConflicts[m.taskSelection].Conflict != nil {
+		return false
+	}
+	if !m.layout.sidebarHidden {
+		width -= sidebarWidth + sidebarDivider
+	}
+	// Short stacked panes leave too little room below the list filters and detail header.
+	return width < layoutListMin+layoutDetailMin+1 && height < taskSplitMinHeight
 }
 
 func (m *mockup) sidebarToggle(c *ui.Context) {
@@ -93,7 +110,7 @@ func (m *mockup) layoutWorkspace(c *ui.Context, width float32) {
 			m.pageContent(c)
 			return
 		}
-		if m.layout.detailExpanded && !m.layout.detailHidden && m.currentTaskIndex() >= 0 {
+		if !m.layout.detailHidden && (m.layout.detailExpanded || m.layout.singleTaskPane && m.inspector) && m.currentTaskIndex() >= 0 {
 			m.layoutTaskDetail(c.Key("expanded-detail"))
 			return
 		}
@@ -105,8 +122,9 @@ func (m *mockup) layoutWorkspace(c *ui.Context, width float32) {
 			availableHeight -= layoutBriefSize + 1
 		}
 		m.layout.listHeight = availableHeight
-		if m.layout.detailHidden || m.taskBoard || m.usesTaskListDiscovery() {
+		if m.layout.detailHidden || m.taskBoard || m.usesTaskListDiscovery() || m.layout.singleTaskPane {
 			m.layout.listWidth = width
+			m.layout.stacked = false
 			m.layoutTaskList(c.Key("list-only"))
 			return
 		}
@@ -180,7 +198,7 @@ func (m *mockup) layoutTaskList(c *ui.Context) {
 		_, height := c.Size()
 		geometry := taskViewportGeometry{
 			windowHeight: height, listWidth: m.layout.listWidth, stackShare: m.layout.stackShare, views: len(m.savedTaskViews), panel: m.tasksPanel,
-			source: m.sourceFilter, status: m.statusFilter, stacked: m.layout.stacked, detailHidden: m.layout.detailHidden, displayOptions: m.taskDisplayOpen, searchFields: m.searchExpanded, tags: m.showChangeTags,
+			source: m.sourceFilter, status: m.statusFilter, stacked: m.layout.stacked, detailHidden: m.layout.detailHidden, singlePane: m.layout.singleTaskPane, displayOptions: m.taskDisplayOpen, searchFields: m.searchExpanded, tags: m.showChangeTags,
 		}
 		if geometry != m.layout.taskViewport {
 			m.layout.taskViewport = geometry
@@ -235,7 +253,7 @@ func (m *mockup) layoutTaskDetail(c *ui.Context) {
 				title.Focus()
 				m.layout.focusDetail = false
 			}
-			if m.inspector && (m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && m.delegation.active != object.ID && title.Shortcut(0, ui.KeyEscape) {
+			if m.inspector && (m.layout.singleTaskPane || m.usesTaskListDiscovery() || m.activeTaskQuery() != nil) && m.activeDetailFieldEditor() == nil && m.delegation.active != object.ID && title.Shortcut(0, ui.KeyEscape) {
 				m.escapeTaskDetail()
 				c.Invalidate()
 			}

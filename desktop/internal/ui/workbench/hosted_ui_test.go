@@ -38,6 +38,40 @@ func TestSyncOverviewCalendarAndOutcomes(t *testing.T) {
 	}
 }
 
+func TestSyncMonitorLabels(t *testing.T) {
+	old := englishUI.Load()
+	t.Cleanup(func() { englishUI.Store(old) })
+	for _, tc := range []struct {
+		english                   bool
+		cancelled, manual, denied string
+	}{
+		{false, "已取消", "手动", "权限不足"},
+		{true, "Cancelled", "Manual", "Access denied"},
+	} {
+		englishUI.Store(tc.english)
+		m := connectorUIFixture()
+		m.navigate(connectionsPage)
+		now := time.Date(2026, 12, 26, 12, 15, 0, 0, time.Local)
+		v := &syncView{asOf: now, slot: -1, rows: []common.WorkbenchSyncRun{
+			{ID: "run1", ScopeID: "pay", Status: "cancelled", Trigger: "manual", StartedAt: now},
+			{ID: "run2", ScopeID: "ops", Status: "access_denied", StartedAt: now},
+		}}
+		m.monitor = syncMonitor{kind: managedGitHub, tabs: map[string]*syncView{managedGitHub: v}}
+		p := ui.NewTester(m.view, 1190, 730)
+		if connectorLabel(githubIssues) != "GitHub Issues" || !p.HasText(tc.cancelled) {
+			t.Fatal("the source and latest sync should use display names")
+		}
+		prefix := tr("同步详情 ") + "12/26 12:15 · "
+		if _, ok := p.AccessByRole(ui.RoleButton, prefix+tc.denied+" · example/ops"); !ok {
+			t.Fatal("each sync row should identify its status and scope")
+		}
+		click(t, p, prefix+tc.cancelled+" · example/pay")
+		if v.detail != "run1" || !strings.Contains(strings.Join(p.Texts(), "\n"), tc.manual) {
+			t.Fatal("the selected sync should show its localized trigger")
+		}
+	}
+}
+
 func TestHostedMonitorNoSyntheticRuns(t *testing.T) {
 	old := englishUI.Swap(false)
 	defer englishUI.Store(old)
@@ -57,7 +91,7 @@ func TestHostedMonitorNoSyntheticRuns(t *testing.T) {
 		if !p.HasText("同步中") {
 			t.Fatal(width, p.Texts())
 		}
-		click(t, p, "同步详情 run1")
+		click(t, p, "同步详情 "+now.Format("01/02 15:04")+" · 同步中")
 		if v.detail != "run1" {
 			t.Fatal("run details did not expand")
 		}

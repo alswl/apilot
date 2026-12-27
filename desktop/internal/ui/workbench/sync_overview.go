@@ -338,9 +338,9 @@ func (m *mockup) syncOverview(c *ui.Context) {
 			})
 		})
 	})
-	v.history(c.Key("history"), rows, small, base)
+	v.history(c.Key("history"), rows, small, base, m.connectionName)
 }
-func (v *syncView) history(c *ui.Context, rows []common.WorkbenchSyncRun, small bool, base time.Time) {
+func (v *syncView) history(c *ui.Context, rows []common.WorkbenchSyncRun, small bool, base time.Time, connectionName func(string) string) {
 	t := c.Theme()
 	var filtered []common.WorkbenchSyncRun
 	for _, r := range rows {
@@ -404,16 +404,26 @@ func (v *syncView) history(c *ui.Context, rows []common.WorkbenchSyncRun, small 
 	components.ScrollPane(c.Key("records-body"), &v.records, 8, func() {
 		for _, r := range filtered[v.page*step : min(len(filtered), (v.page+1)*step)] {
 			k := c.Key(r.ID)
-			b := components.DataRow(k, tr("同步详情 ")+r.ID, r.StartedAt.Local().Format("01/02 15:04")+" · "+r.Status, 32, v.detail == r.ID)
+			ink, icon, label := syncAppearance(t, r)
+			stamp := r.StartedAt.Local().Format("01/02 15:04")
+			scope := connectionName(r.ScopeID)
+			summary := stamp + " · " + label
+			if scope != "" {
+				summary += " · " + scope
+			}
+			b := components.DataRow(k, tr("同步详情 ")+summary, summary, 32, v.detail == r.ID)
 			b.Children(func() {
 				ui.Row(k).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-					ink, icon, label := syncAppearance(t, r)
-					components.DataText(k.Key("time"), r.StartedAt.Local().Format("01/02 15:04")).Width(92).TextColor(t.Text)
+					components.DataText(k.Key("time"), stamp).Width(92).TextColor(t.Text)
 					components.Symbol(k.Key("mark"), icon, ink)
-					components.DataText(k.Key("status"), label).Width(74).SingleLine().Tooltip(label).TextColor(ink)
-					components.DataText(k.Key("scope"), r.ScopeID).Tooltip(r.ScopeID).Grow(1).MinWidth(0).TextColor(t.Text).SingleLine().Ellipsis("…")
+					components.DataText(k.Key("status"), label).Width(90).SingleLine().Tooltip(label).TextColor(ink)
+					components.DataText(k.Key("scope"), scope).Tooltip(scope).Grow(1).MinWidth(0).TextColor(t.Text).SingleLine().Ellipsis("…")
 					if !small {
-						components.DataText(k.Key("mode"), map[string]string{"delta": tr("增量"), "full": tr("全量")}[r.Mode]+" · "+r.Trigger).Width(148).SingleLine().TextColor(t.Text)
+						mode := syncTriggerLabel(r.Trigger)
+						if r.Mode == "full" || r.Mode == "delta" {
+							mode = map[string]string{"delta": tr("增量"), "full": tr("全量")}[r.Mode] + " · " + mode
+						}
+						components.DataText(k.Key("mode"), mode).Width(148).SingleLine().Ellipsis("…").Tooltip(mode).TextColor(t.Text)
 						components.DataText(k.Key("fetch"), fmt.Sprintf(tr("抓取 %d"), r.Fetched)).Width(80).TextColor(t.Text)
 					}
 					components.DataText(k.Key("changed"), fmt.Sprintf(tr("变更 %d"), r.Changed)).Width(65).TextColor(t.Text)
@@ -438,12 +448,12 @@ func (v *syncView) history(c *ui.Context, rows []common.WorkbenchSyncRun, small 
 				if r.FinishedAt != nil {
 					finish = r.FinishedAt.Local().Format("15:04:05")
 				}
-				detail := fmt.Sprintf(tr("%s  ·  %s – %s  ·  %s  ·  抓取 %d  ·  请求 %d 次"), r.ID, r.StartedAt.Local().Format("15:04:05"), finish, r.Trigger, r.Fetched, r.Requests)
+				detail := fmt.Sprintf(tr("%s  ·  %s – %s  ·  %s  ·  抓取 %d  ·  请求 %d 次"), r.ID, r.StartedAt.Local().Format("15:04:05"), finish, syncTriggerLabel(r.Trigger), r.Fetched, r.Requests)
 				if r.ErrorKind != "" {
-					detail += " · " + r.ErrorKind
+					detail += " · " + connectorStatus(r.ErrorKind)
 				}
 				if r.FailedStage != "" {
-					detail += "  ·  " + r.FailedStage
+					detail += "  ·  " + connectorStatus(r.FailedStage)
 				}
 				ui.Text(k.Key("detail"), detail).Wrap().FontSize(12).Padding(10).Background(t.Background).Radius(6)
 			}
@@ -464,15 +474,46 @@ func (v *syncView) emptyMessage() string {
 	}
 	return tr("近 7 天暂无同步记录")
 }
+func syncTriggerLabel(trigger string) string {
+	switch trigger {
+	case "manual":
+		return tr("手动")
+	case "initial":
+		return tr("首次同步")
+	case "periodic":
+		return tr("定时")
+	case "startup":
+		return tr("启动时")
+	case "resume":
+		return tr("恢复时")
+	case "saved", "configuration":
+		return tr("配置变更")
+	case "source_changed":
+		return tr("来源变化")
+	case "mapping":
+		return tr("映射变更")
+	case "relogin":
+		return tr("重新登录")
+	case "invalid_checkpoint":
+		return tr("重新获取数据")
+	default:
+		return tr("未知")
+	}
+}
+
 func syncAppearance(t *ui.Theme, r common.WorkbenchSyncRun) (ui.Color, string, string) {
-	if r.Status == "success" {
+	switch r.Status {
+	case "success":
 		return t.Success, "checkmark.circle.fill", tr("成功")
-	}
-	if syncFailure(r.Status) {
+	case "auth_required", "access_denied":
+		return t.Danger, "exclamationmark.circle.fill", connectorStatus(r.Status)
+	case "failed", "sync_not_started":
 		return t.Danger, "exclamationmark.circle.fill", tr("失败")
-	}
-	if r.Status == "running" {
+	case "running":
 		return t.TextMuted, "clock", tr("同步中")
+	case "queued", "cancelled", "interrupted", "superseded":
+		return t.TextMuted, "minus.circle", connectorStatus(r.Status)
+	default:
+		return t.TextMuted, "minus.circle", tr("未知")
 	}
-	return t.TextMuted, "minus.circle", r.Status
 }

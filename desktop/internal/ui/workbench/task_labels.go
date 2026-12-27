@@ -35,6 +35,9 @@ func (m *mockup) taskLabelProperty(c *ui.Context, o *sourceObject) {
 			ui.Spacer(c).Grow(1)
 			if m.editableSource(*o) && !m.sourceWritePending(o.ID) {
 				button := components.IconButton(c.Key("edit"), "tag", tr("管理标签"), false)
+				if m.restoreLabelFocus == o.ID {
+					button.Focus()
+				}
 				if keys := m.keyboard.display("task.labels"); keys != "" {
 					button.Tooltip(tr("管理标签") + " · " + keys)
 				}
@@ -291,8 +294,10 @@ func (m *mockup) labelsDialog(c *ui.Context) {
 			})
 		})
 	})
-	if !open {
+	if !open && m.labelEditor != nil {
+		m.restoreLabelFocus = m.labelEditor.taskID
 		m.labelEditor = nil
+		c.Invalidate()
 	}
 }
 

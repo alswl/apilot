@@ -489,6 +489,9 @@ func TestLiveAssistantTaskDialogHistoryIsolated(t *testing.T) {
 		if input.ObjectID != wantID || len(input.Messages) != 3 || input.Messages[1].Content != "dialog-only "+object.ID {
 			t.Fatalf("dialog payload mixes context or history: %+v", input)
 		}
-		m.assistantOpen = false
+		view.Key(0, ui.KeyEscape)
+		if m.assistantOpen || !view.Focused(tr("在弹窗中询问此任务")) {
+			t.Fatal("Escape must return to the task-specific assistant action")
+		}
 	}
 }

@@ -39,6 +39,7 @@ func (m *mockup) taskListDiscoveryControls(c *ui.Context) {
 				q.cancelEdgeDetail()
 				m.restoreTaskFocus = false
 			}
+			m.leaveTaskSearch(c, input)
 			if q.text != "" && components.IconButton(c.Key("clear-text"), "xmark.circle", tr("清除搜索"), false).Clicked() {
 				q.text = ""
 				input.Focus()

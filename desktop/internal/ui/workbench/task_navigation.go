@@ -100,6 +100,12 @@ func (m *mockup) escapeTaskDetail() {
 		m.editingDue = false
 	case len(m.taskBackStack) > 0:
 		m.returnRelatedPending = true
+	case m.layout.singleTaskPane:
+		if m.activeTaskQuery() != nil {
+			m.showTaskList()
+		} else {
+			m.leaveTaskDetail()
+		}
 	case (m.taskBoard || m.usesTaskListDiscovery()) && m.layout.detailExpanded:
 		m.leaveTaskDetail()
 	case m.layout.detailExpanded:

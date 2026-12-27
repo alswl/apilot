@@ -26,6 +26,7 @@ func (m *mockup) mockIssueListControls(c *ui.Context) {
 			m.keyboard.focusSearch = false
 		}
 		m.keyboard.editingText = input.Focused()
+		m.leaveTaskSearch(c, input)
 	})
 	ui.Row(c.Key("filters")).FillWidth().Wrap().AlignItems(ui.Center).Gap(6).Children(func() {
 		counts, valid := m.mockIssueStateCounts()

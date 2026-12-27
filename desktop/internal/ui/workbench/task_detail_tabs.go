@@ -188,11 +188,12 @@ func (m *mockup) detailSizeButton(c *ui.Context) {
 		icon, label = "arrow.down.right.and.arrow.up.left", "还原任务详情"
 	}
 	hint := tr(label)
-	if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+	backToList := m.layout.singleTaskPane || m.usesTaskListDiscovery() && m.layout.detailExpanded
+	if backToList {
 		icon, hint = "chevron.left", fmt.Sprintf(tr("返回 %s"), tr("列表"))
 	}
 	if components.IconButton(c, icon, hint, false).Clicked() {
-		if m.usesTaskListDiscovery() && m.layout.detailExpanded {
+		if backToList {
 			m.leaveTaskDetail()
 		} else {
 			m.layout.detailExpanded = !m.layout.detailExpanded
@@ -263,7 +264,11 @@ func (m *mockup) taskDetailTabs(c *ui.Context, object *sourceObject, detail *tas
 		}
 	case taskAssistantTab:
 		if m.liveAssistantEnabled() {
-			if components.Action(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务")).Clicked() {
+			ask := components.Action(c.Key("task-assistant-dialog"), tr("在弹窗中询问此任务"))
+			if m.restoreAssistantFocus && m.assistantTaskID == object.ID {
+				ask.Focus()
+			}
+			if ask.Clicked() {
 				m.openLiveAssistantDialog(object.ID)
 			}
 			if m.conversations.api != nil {

@@ -962,7 +962,7 @@ func (m *mockup) managedScope(c *ui.Context, parent common.WorkbenchConnectorCon
 
 func connectorLabel(id string) string {
 	switch id {
-	case managedGitHub, common.WorkbenchGitHubRepository:
+	case managedGitHub, githubIssues, common.WorkbenchGitHubRepository:
 		return "GitHub Issues"
 	case managedFixture:
 		return tr("本地测试来源")

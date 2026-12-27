@@ -318,17 +318,18 @@ func (m *mockup) nowSidebar(c *ui.Context) {
 		}
 	})
 	if !m.nowSessionsHidden {
-		ui.Column(c.Key("sessions")).FillWidth().Padding(0, 0, 4, 18).Gap(4).Children(func() {
+		ui.Column(c.Key("sessions")).FillWidth().Gap(4).Children(func() {
 			order := m.nowSessionOrder()
 			for _, index := range order[:min(len(order), nowRecentLimit)] {
 				session := m.nowSessions[index]
-				if m.nowSidebarLink(c.Key(index), tr(session.title), "bubble", "bubble.left", m.page == nowPage && !m.nowLibraryOpen && m.nowSessionIndex == index) {
+				selected := m.page == nowPage && !m.nowLibraryOpen && m.nowSessionIndex == index
+				if navigationRow(c.Key(index), tr(session.title), "bubble.left", true, selected, nil).Clicked() {
 					m.openNowSession(index)
 				}
 			}
 		})
 	}
-	if len(m.nowSessions) >= nowRecentLimit && m.nowSidebarLink(c.Key("all"), tr("所有会话"), "square.stack", "", m.page == nowPage && m.nowLibraryOpen) {
+	if len(m.nowSessions) >= nowRecentLimit && navigationRow(c.Key("all"), tr("所有会话"), "square.stack", true, m.page == nowPage && m.nowLibraryOpen, nil).Clicked() {
 		m.openNowLibrary()
 	}
 }
@@ -389,7 +390,7 @@ func (m *mockup) nowLibrary(c *ui.Context) {
 					continue
 				}
 				found = true
-				if m.nowSidebarLink(c.Key(i), title, "bubble", "bubble.left", i == m.nowSessionIndex) {
+				if nowLibraryRow(c.Key(i), title, i == m.nowSessionIndex) {
 					m.openNowSession(i)
 				}
 			}
@@ -400,7 +401,7 @@ func (m *mockup) nowLibrary(c *ui.Context) {
 	})
 }
 
-func (m *mockup) nowSidebarLink(c *ui.Context, title, icon, fallback string, active bool) bool {
+func nowLibraryRow(c *ui.Context, title string, active bool) bool {
 	button := ui.ButtonBase(c).Label(title).Tooltip(title).Grow(1).MinWidth(0).MinHeight(30).Radius(6).Padding(4, 6).Justify(ui.Start)
 	components.SelectionFeedback(c, button, active)
 	color := c.Theme().TextMuted
@@ -409,7 +410,7 @@ func (m *mockup) nowSidebarLink(c *ui.Context, title, icon, fallback string, act
 	}
 	button.Children(func() {
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			components.SymbolWithFallback(c, icon, fallback, color)
+			components.SymbolWithFallback(c, "bubble", "bubble.left", color)
 			label := components.DataText(c, title).TextColor(c.Theme().Text).SingleLine().Ellipsis("…").MinWidth(0)
 			if active {
 				label.FontWeight(600)
